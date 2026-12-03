@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.1 草稿
+# FocusFlow（個人實作版）資料庫設計 v0.2
 
-> 狀態：**草稿，待確認**。SQL 在 [`../db/schema.sql`](../db/schema.sql)，尚未在 PostgreSQL 上實際執行。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -41,6 +41,11 @@ erDiagram
         text password_hash
         varchar role "student/teacher/admin"
         boolean is_active
+    }
+    login_attempts {
+        varchar email PK
+        int failed_count
+        timestamptz window_start
         timestamptz locked_until
     }
     courses {
@@ -108,10 +113,11 @@ erDiagram
 | videobatches.items[]、status | `video_batches`＋`video_batch_items` | 陣列拆表；批次狀態由明細推算，不另存 |
 | video_segments_text（以字串對應影片、chunkId 不唯一） | `segments`，FK 指向 videos，`UNIQUE(video_id, seq)` | 補上真正的外鍵與唯一性 |
 | questions＋conversations＋messages（三者部分重複） | `conversations`＋`questions`（一列＝一問一答）＋`question_sources` | 網頁與 LINE 共用 questions，每日上限可直接計數；引用改為子表 |
+| users 內的登入失敗次數與鎖定時間 | 獨立的 `login_attempts`（以 email 為主鍵，與 users 無外鍵） | 手冊規定以「同一 Email」累計，Email 不存在也要計；放在 users 做不到，且可避免從回應差異得知 Email 是否已註冊（v0.2） |
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
 
-共 **19 張表＋2 個檢視表**。
+共 **20 張表＋2 個檢視表**。
 
 ## 尚未拍板 / 需要確認
 

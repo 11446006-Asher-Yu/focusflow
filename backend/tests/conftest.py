@@ -1,0 +1,50 @@
+"""測試用資料庫：必須設定 TEST_DATABASE_URL，且資料庫名稱要以 _test 結尾（避免清到正式資料）。"""
+import os
+
+import pytest
+
+TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
+if not TEST_URL.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
+    pytest.exit("請設定 TEST_DATABASE_URL，且資料庫名稱須以 _test 結尾", returncode=2)
+os.environ["DATABASE_URL"] = TEST_URL
+os.environ.setdefault("JWT_SECRET", "test-secret-only-for-pytest-0123456789")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import pool  # noqa: E402
+from app.main import app  # noqa: E402
+from app.security import hash_password  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def client():
+    with TestClient(app) as c:
+        pool.wait()
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def clean_db(client):
+    with pool.connection() as conn:
+        conn.execute("TRUNCATE users, login_attempts RESTART IDENTITY CASCADE")
+    yield
+
+
+@pytest.fixture
+def make_user():
+    def _make(email, password="password123", role="student", name="測試者", active=True):
+        with pool.connection() as conn:
+            return conn.execute(
+                "INSERT INTO users (name, email, password_hash, role, is_active) VALUES (%s,%s,%s,%s,%s) RETURNING user_id",
+                (name, email, hash_password(password), role, active),
+            ).fetchone()[0]
+    return _make
+
+
+@pytest.fixture
+def sql():
+    def _sql(query, params=()):
+        with pool.connection() as conn:
+            cur = conn.execute(query, params)
+            return cur.fetchall() if cur.description else None
+    return _sql

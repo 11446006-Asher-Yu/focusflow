@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：草稿，尚未在 PostgreSQL 上實際執行過
+-- 狀態：v0.2，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       不含短影音、問題回報、頭貼、視覺片段、上層片段。
@@ -20,10 +20,18 @@ CREATE TABLE users (
     role                VARCHAR(10)  NOT NULL DEFAULT 'student'
                         CHECK (role IN ('student', 'teacher', 'admin')),
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
-    failed_login_count  INT          NOT NULL DEFAULT 0 CHECK (failed_login_count >= 0),
-    locked_until        TIMESTAMPTZ,                         -- 連續登入失敗鎖定
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- 登入失敗計數：手冊 UC-01 E3 以「同一 Email」累計，連不存在的 Email 也要計，
+-- 所以不放在 users，另開一張以 email 為主鍵的表（也不會洩漏 Email 是否已註冊）。
+-- 規則：window_start 起 15 分鐘內失敗 5 次 → locked_until = 現在＋15 分鐘；登入成功即刪除該列。
+CREATE TABLE login_attempts (
+    email         VARCHAR(255) PRIMARY KEY,                 -- 已轉小寫
+    failed_count  INT         NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+    window_start  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    locked_until  TIMESTAMPTZ
 );
 
 -- 忘記密碼：一位使用者同時最多一筆進行中的重設（1:0..1）

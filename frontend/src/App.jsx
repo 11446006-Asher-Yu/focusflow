@@ -1,32 +1,43 @@
-import { useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, ROLE_HOME, useAuth } from './auth.jsx'
+import AdminEntry from './pages/AdminEntry.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import Login from './pages/Login.jsx'
+import Register from './pages/Register.jsx'
+import { Unavailable, Loading } from './pages/Status.jsx'
+
+// 只允許特定角色進入；未登入導回登入頁，角色不符導回自己的首頁
+function RequireRole({ role, children }) {
+  const { state, user } = useAuth()
+  if (state === 'initializing') return <Loading />
+  if (state === 'unavailable') return <Unavailable />
+  if (state !== 'authenticated') return <Navigate to="/login" replace />
+  if (user.role !== role) return <Navigate to={ROLE_HOME[user.role]} replace />
+  return children
+}
+
+function Home() {
+  const { state, user } = useAuth()
+  if (state === 'initializing') return <Loading />
+  if (state === 'unavailable') return <Unavailable />
+  if (state === 'authenticated') return <Navigate to={ROLE_HOME[user.role]} replace />
+  return <Navigate to="/login" replace />
+}
 
 export default function App() {
-  const [health, setHealth] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .then(setHealth)
-      .catch((err) => setError(err.message))
-  }, [])
-
   return (
-    <main>
-      <h1>FocusFlow</h1>
-      <p>課程影片 AI 問答與時間點回溯（個人實作版）</p>
-      <div className="status">
-        {error && <span>後端連線失敗：{error}</span>}
-        {!error && !health && <span>檢查後端狀態中…</span>}
-        {health && (
-          <span>
-            後端：{health.status}／資料庫：{health.database}
-          </span>
-        )}
-      </div>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/admin" element={<AdminEntry />} />
+          <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
+          <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }

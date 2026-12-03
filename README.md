@@ -4,7 +4,7 @@
 
 依據學長姐「FocusFlow AI」系統手冊的需求，由本人從零實作（資料庫管理課期末作業）。
 
-> 開發中。目前完成：專案骨架、資料庫綱要草稿。
+> 開發中。目前完成：專案骨架、資料庫綱要 v0.2、學生註冊與三種角色登入（含登入失敗鎖定），已部署到 https://focusflow-demo.duckdns.org 。
 
 ## 技術
 
@@ -21,7 +21,7 @@
 ```
 backend/    FastAPI 後端
 frontend/   React 前端
-db/         schema.sql（資料庫綱要）
+db/         schema.sql（資料庫綱要）、migrations/（對既有資料庫的變更）
 docs/       設計文件（資料庫設計與 ERD）
 ```
 
@@ -55,6 +55,29 @@ docs/       設計文件（資料庫設計與 ERD）
    npm run dev                   # http://localhost:5173，/api 會轉給後端
    ```
 
-4. 驗證：開啟 http://localhost:5173，頁面顯示「後端：ok／資料庫：up」。
+4. 驗證：開啟 http://localhost:5173，登入頁下方顯示「後端：ok／資料庫：up」。
+
+## 帳號
+
+- 學生：在 `/register` 自行註冊。
+- 教師、管理員：不開放自助註冊，由管理員在主機上建立（密碼會以不顯示的方式詢問）：
+
+  ```bash
+  cd backend
+  python -m app.cli create-user --role teacher --email teacher@example.com --name 王老師
+  ```
+
+- 管理員入口：`/admin`。
+- 登入失敗：同一 Email 15 分鐘內失敗 5 次即鎖定 15 分鐘（可在 `.env` 調整）。
+
+## 測試
+
+後端測試需要一個名稱以 `_test` 結尾的 PostgreSQL 資料庫（測試會清空資料表）：
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+TEST_DATABASE_URL=postgresql://使用者:密碼@localhost:5432/focusflow_test pytest -q
+```
 
 金鑰只放在 `backend/.env`，不提交到 GitHub。
