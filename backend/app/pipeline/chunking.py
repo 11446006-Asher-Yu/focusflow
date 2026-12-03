@@ -14,6 +14,7 @@ _LATIN_WORD = re.compile(r"[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*")
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 _KANA_HANGUL = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
 ENGLISH_WORD_WEIGHT = 2
+MIN_TAIL_LENGTH = 15          # 最後一段短於這個長度時併入前一段
 
 
 @dataclass
@@ -63,6 +64,7 @@ def _join(parts: list[str]) -> str:
 def chunk_sentences(sentences: list[Sentence], max_chars: int, max_sentences: int,
                     max_seconds: float) -> list[Chunk]:
     chunks: list[Chunk] = []
+    counts: list[int] = []        # 每個片段的句數
     current: list[Sentence] = []
     current_lang = ""
     current_len = 0
@@ -72,6 +74,7 @@ def chunk_sentences(sentences: list[Sentence], max_chars: int, max_sentences: in
             start, end = current[0].start, current[-1].end
             chunks.append(Chunk(start=start, end=max(end, start + 0.01), text=_join([s.text for s in current]),
                                 language=current_lang))
+            counts.append(len(current))
             current.clear()
 
     for s in sentences:
@@ -94,4 +97,13 @@ def chunk_sentences(sentences: list[Sentence], max_chars: int, max_sentences: in
         current.append(s)
         current_len += length
     flush()
+
+    # 結尾太短的片段（例如只有「拜拜」）沒有可搜尋的內容，併入前一段；合併後仍須符合句數與秒數上限
+    if (len(chunks) >= 2 and text_length(chunks[-1].text) < MIN_TAIL_LENGTH
+            and chunks[-1].language in (chunks[-2].language, "other")
+            and counts[-1] + counts[-2] <= max_sentences
+            and chunks[-1].end - chunks[-2].start <= max_seconds):
+        tail = chunks.pop()
+        prev = chunks[-1]
+        chunks[-1] = Chunk(start=prev.start, end=tail.end, text=_join([prev.text, tail.text]), language=prev.language)
     return chunks

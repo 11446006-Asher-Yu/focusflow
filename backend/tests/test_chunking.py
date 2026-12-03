@@ -72,3 +72,26 @@ def test_english_chunk_limit_uses_word_weight():
     words = " ".join(["word"] * 60)                     # 60 個單字 = 120
     chunks = chunk_sentences([S(0, 5, words), S(5, 10, words)], 220, 6, 45)
     assert len(chunks) == 2                              # 合起來 240 > 220
+
+
+# ---------------- 小問題修正：結尾短片段、標點
+
+def test_tiny_tail_merged_into_previous():
+    sents = [S(0, 40, "一" * 200), S(40, 50, "二" * 100), S(50, 50.4, "拜拜")]
+    chunks = chunk_sentences(sents, 220, 6, 45)
+    assert [len(c.text) for c in chunks] == [200, 102]
+    assert chunks[-1].end == 50.4
+
+
+def test_tiny_tail_kept_when_language_differs():
+    sents = [S(0, 40, "一" * 200), S(40, 41, "OK bye")]
+    chunks = chunk_sentences(sents, 220, 6, 45)
+    assert [c.language for c in chunks] == ["zh", "en"]
+
+
+def test_normalize_punctuation():
+    from app.pipeline.stt import normalize_punctuation
+    assert normalize_punctuation("大家好,我是GP,我是一個Youtuber,在上字幕") == "大家好，我是GP，我是一個Youtuber，在上字幕"
+    assert normalize_punctuation("記得, 影片要公開.OK,接著") == "記得，影片要公開。OK，接著"
+    assert normalize_punctuation("版本 3.12 很好") == "版本 3.12 很好"           # 小數點不變
+    assert normalize_punctuation("Hello, world. It works!") == "Hello, world. It works!"   # 英文不變

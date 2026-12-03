@@ -21,7 +21,8 @@ log = logging.getLogger(__name__)
 # 提示詞用來引導用字；Whisper 的中文常預設輸出簡體，之後仍會再用 OpenCC 轉一次。
 WHISPER_OPTIONS = {
     "zh": {"language": "zh", "multilingual": False,
-           "initial_prompt": "以下是繁體中文的課程講解內容。"},
+           # 提示詞本身帶標點，Whisper 才會跟著加標點（實測：不帶標點時 37 句完全沒有標點）
+           "initial_prompt": "以下是繁體中文的課程講解內容，請使用全形標點符號。例如：大家好，今天我們要介紹資料庫的正規化。"},
     "en": {"language": "en", "multilingual": False,
            "initial_prompt": "The following is a university lecture."},
     "mixed": {"language": None, "multilingual": True,
@@ -70,6 +71,22 @@ def _to_traditional(text: str) -> str:
     return _converter.convert(text)
 
 
+_HALF_TO_FULL = {",": "，", "?": "？", "!": "！", ":": "：", ";": "；"}
+
+
+def normalize_punctuation(text: str) -> str:
+    """Whisper 在中文裡常輸出半形標點（實測多為半形逗號），緊鄰中文字時改成全形。
+
+    英文句子裡的標點、小數點與網址不受影響：只處理前一個或後一個字是中文字的標點，
+    句點只在前一個字是中文字、後面不是數字時才改成「。」。
+    """
+    han = _HAN.pattern
+    text = re.sub(rf"(?<={han})([,?!:;])|([,?!:;])(?={han})",
+                  lambda m: _HALF_TO_FULL[m.group(1) or m.group(2)], text)
+    text = re.sub(rf"(?<={han})\.(?!\d)", "。", text)
+    return re.sub(rf"([，。？！：；、])\s+", r"\1", text)   # 全形標點後面不需要空白
+
+
 def _load_wav(wav: Path):
     """讀取 FFmpeg 產生的 16 kHz 單聲道 16-bit WAV，轉成 Whisper 要的 float32 陣列。
 
@@ -98,7 +115,7 @@ def transcribe(wav: Path, speech_language: str = "zh") -> list[Sentence]:
         for seg in segments:          # 產生器：實際辨識在這裡逐段進行
             text = seg.text.strip()
             if _HAN.search(text):     # 只有含中文字的句子才轉正體；英文不受影響
-                text = _to_traditional(text)
+                text = normalize_punctuation(_to_traditional(text))
             if text:
                 sentences.append(Sentence(start=round(seg.start, 2), end=round(seg.end, 2), text=text))
         log.info("transcribed %s (%s): %d sentences, first detected language=%s",

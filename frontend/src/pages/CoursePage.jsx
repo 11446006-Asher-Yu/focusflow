@@ -152,16 +152,16 @@ function VideoRow({ video: v, onChanged }) {
     else setError(errorMessage(res))
   }
 
-  async function changeLanguage(e) {
+  // 重新辨識：可選同一種語言（套用新的辨識設定），也可改語言（上傳時選錯）
+  async function retranscribe(e) {
     const lang = e.target.value
-    if (lang === v.speech_language) return
-    if (!window.confirm(`改成「${SPEECH_LANGUAGE[lang]}」並重新辨識？目前的逐字稿會被刪除。`)) {
-      e.target.value = v.speech_language
-      return
-    }
+    e.target.value = ''
+    if (!lang) return
+    const what = lang === v.speech_language ? `以「${SPEECH_LANGUAGE[lang]}」重新辨識` : `改成「${SPEECH_LANGUAGE[lang]}」並重新辨識`
+    if (!window.confirm(`${what}？目前的逐字稿會被刪除。`)) return
     const res = await api(`/api/videos/${v.video_id}`, { method: 'PATCH', body: { speech_language: lang } })
     if (res.ok) { setSegments(null); setOpen(false); setError(''); onChanged() }
-    else { e.target.value = v.speech_language; setError(errorMessage(res)) }
+    else setError(errorMessage(res))
   }
 
   async function toggle() {
@@ -185,9 +185,11 @@ function VideoRow({ video: v, onChanged }) {
         </span>
         <span className="spacer" />
         {(v.status === 'completed' || v.status === 'failed') && (
-          <select aria-label="更改語言並重新辨識" defaultValue={v.speech_language} key={v.speech_language}
-                  onChange={changeLanguage} className="compact">
-            {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => <option key={k} value={k}>改為{label}</option>)}
+          <select aria-label="重新辨識" defaultValue="" onChange={retranscribe} className="compact">
+            <option value="">重新辨識…</option>
+            {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => (
+              <option key={k} value={k}>{k === v.speech_language ? `以${label}重新辨識（目前）` : `改為${label}`}</option>
+            ))}
           </select>
         )}
         {v.segment_count > 0 && (
