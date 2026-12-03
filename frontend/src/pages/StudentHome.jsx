@@ -16,7 +16,11 @@ export default function StudentHome() {
 
   return (
     <>
-      <h2>我的課程</h2>
+      <div className="heading-row">
+        <h2>我的課程</h2>
+        <span className="spacer" />
+        <Link className="button-link" to="/line">LINE 綁定</Link>
+      </div>
       {error && <p className="error">{error}</p>}
       {!error && courses === null && <p className="muted">載入中…</p>}
       {courses?.length === 0 && <p className="muted">目前沒有課程。教師把你加入課程並發布後，課程會出現在這裡。</p>}

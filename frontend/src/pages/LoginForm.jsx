@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
 
@@ -7,6 +7,7 @@ import { ROLE_HOME, useAuth } from '../auth.jsx'
 export default function LoginForm({ roles, submitLabel = '登入' }) {
   const { signIn } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [role, setRole] = useState(roles[0].value)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -21,7 +22,7 @@ export default function LoginForm({ roles, submitLabel = '登入' }) {
     setBusy(false)
     if (res.ok) {
       signIn(res.data.access_token, res.data.user)
-      navigate(ROLE_HOME[res.data.user.role], { replace: true })
+      navigate(safeFrom(location.state?.from) ?? ROLE_HOME[res.data.user.role], { replace: true })
     } else {
       setError(errorMessage(res))
       setPassword('')
@@ -51,4 +52,9 @@ export default function LoginForm({ roles, submitLabel = '登入' }) {
       <button type="submit" disabled={busy}>{busy ? '登入中…' : submitLabel}</button>
     </form>
   )
+}
+
+// 只接受站內路徑，避免被導到別的網站
+export function safeFrom(from) {
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : null
 }

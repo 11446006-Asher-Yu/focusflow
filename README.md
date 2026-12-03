@@ -4,7 +4,7 @@
 
 依據學長姐「FocusFlow AI」系統手冊的需求，由本人從零實作（資料庫管理課期末作業）。
 
-> 開發中。目前完成：資料庫綱要 v0.3、學生註冊與三種角色登入（含登入失敗鎖定）、教師建立課程與上傳影片、修課名單、影片處理流程（逐字稿、切段、向量化）、課程問答，已部署到 https://focusflow-demo.duckdns.org 。
+> 開發中。目前完成：資料庫綱要 v0.3、學生註冊與三種角色登入（含登入失敗鎖定）、教師建立課程與上傳影片、修課名單、影片處理流程（逐字稿、切段、向量化）、課程問答、LINE Bot，已部署到 https://focusflow-demo.duckdns.org 。
 
 ## 技術
 
@@ -65,6 +65,17 @@ deploy/     主機設定：systemd 服務、nginx、部署腳本
 5. 影片處理完成、重新辨識或課程新增影片時，自動清除該課程的快取；教師也可手動清除
 
 資料庫設計重點：用 `pg_advisory_xact_lock` 鎖住同一位使用者，再檢查今日次數並建立提問，同時送出兩題也不會超過上限；失敗的提問不扣次數，可重新產生；引用片段存成快照（`question_sources`），影片刪除後提問紀錄仍完整。
+
+## LINE Bot
+
+學生在網站「LINE 綁定」頁取得一次性綁定碼（10 分鐘有效、只能用一次），掃 QR code 或按按鈕把「綁定 XXXX-XXXX」傳給官方帳號完成綁定；從課程問答頁的「在 LINE 提問」進來，綁定後會直接選定那門課。
+
+- 「切換課程」：列出有效修課且已發布的課程（LINE 按鈕最多 4 門），點選後再確認一次修課資格與課程是否有影片
+- 選好課程後直接輸入問題：和網頁共用同一套次數限制、快取、檢索與生成；回答附影片連結（`/videos/:id?t=秒數`，未登入會先登入再回到該影片）
+- 追問會帶入切換課程之後的最近幾題；切換課程或被移出名單時清空
+- 「目前課程」、「說明」
+
+webhook：`POST /api/line/webhook`，以 Channel secret 驗證 `X-Line-Signature`，先回 200、事件在背景處理；回覆憑證失效時改用推播。需要在 `backend/.env` 設定 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_BOT_ID`、`PUBLIC_BASE_URL`，並在 LINE Developers 把 Webhook URL 設成 `https://你的網域/api/line/webhook`。
 
 worker 需要額外套件（含原生模組，建議只裝在 Linux 主機）：`pip install -r requirements-worker.txt`。
 

@@ -246,7 +246,7 @@ def revoke_enrollment(course_id: int, student_id: int, user: Manager):
             raise _error(404, "enrollment_not_found", "這位學生不在修課名單上")
         # LINE 上正在使用這門課的話一併取消，下次提問要重新選課
         cur.execute(
-            """UPDATE line_accounts SET active_course_id = NULL, chat_state = 'idle'
+            """UPDATE line_accounts SET active_course_id = NULL, chat_state = 'idle', context_since = now()
                WHERE user_id = %s AND active_course_id = %s""",
             (student_id, course_id),
         )

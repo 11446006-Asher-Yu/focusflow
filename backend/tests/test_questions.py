@@ -200,3 +200,14 @@ def test_play_url_and_media_token(client, course):
     token = url.split("t=")[1]
     assert client.get(f"/api/media/videos/{c['vid'] + 1}?t={token}").status_code == 403   # 只能看這支影片
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_unexpected_error_marks_failed(client, course, ai, monkeypatch, sql):
+    """回答流程發生非預期錯誤：記為失敗（不扣次數），不會卡在 pending。"""
+    def boom(*a):
+        raise RuntimeError("bug")
+    monkeypatch.setattr(qa, "generate_answer", boom)
+    r = client.post(f"/api/courses/{course['cid']}/questions", json={"question": "什麼是外鍵"},
+                    headers=course["student"])
+    assert r.status_code == 201 and r.json()["question"]["status"] == "failed"
+    assert r.json()["status"]["remaining"] == 5

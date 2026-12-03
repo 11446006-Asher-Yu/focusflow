@@ -66,7 +66,9 @@ def has_limit(user: dict) -> bool:
 
 # ---------------------------------------------------------------- 1. 建立提問
 
-def create_question(user: dict, course_id: int, text: str, conversation_id: int | None) -> dict:
+def create_question(user: dict, course_id: int, text: str, conversation_id: int | None,
+                    channel: str = "web") -> dict:
+    """建立提問。網頁的提問屬於某個對話串；LINE 的提問不分對話串（追問脈絡見 _history）。"""
     text = text.strip()
     if not text:
         raise QAError(400, "question_empty", "請輸入問題")
@@ -78,7 +80,9 @@ def create_question(user: dict, course_id: int, text: str, conversation_id: int 
         if has_limit(user) and used_today(cur, user["user_id"]) >= settings.daily_question_limit:
             raise QAError(429, "daily_limit_exceeded",
                           f"今天的 {settings.daily_question_limit} 次提問已用完，明天再來（網頁與 LINE 合併計算）")
-        if conversation_id is not None:
+        if channel == "line":
+            conversation_id = None
+        elif conversation_id is not None:
             cur.execute("SELECT conversation_id FROM conversations WHERE conversation_id = %s AND user_id = %s "
                         "AND course_id = %s", (conversation_id, user["user_id"], course_id))
             if cur.fetchone() is None:
@@ -90,18 +94,29 @@ def create_question(user: dict, course_id: int, text: str, conversation_id: int 
             conversation_id = cur.fetchone()["conversation_id"]
         cur.execute(
             """INSERT INTO questions (user_id, course_id, conversation_id, channel, question_text)
-               VALUES (%s, %s, %s, 'web', %s) RETURNING question_id""",
-            (user["user_id"], course_id, conversation_id, text),
+               VALUES (%s, %s, %s, %s, %s) RETURNING question_id""",
+            (user["user_id"], course_id, conversation_id, channel, text),
         )
         question_id = cur.fetchone()["question_id"]
         cur.execute("INSERT INTO usage_logs (user_id, course_id, event, metadata) VALUES (%s, %s, 'ask', %s)",
-                    (user["user_id"], course_id, Jsonb({"question_id": question_id, "channel": "web"})))
+                    (user["user_id"], course_id, Jsonb({"question_id": question_id, "channel": channel})))
     return {"question_id": question_id, "conversation_id": conversation_id}
 
 
 # ---------------------------------------------------------------- 2～4. 回答
 
 def _history(cur, question: dict) -> list[tuple[str, str]]:
+    if question["channel"] == "line":
+        # LINE：目前課程、切換課程之後的最近幾題（手冊：切換課程時清空對話紀錄）
+        cur.execute(
+            """SELECT q.question_text, q.answer_text FROM questions q
+               JOIN line_accounts la ON la.user_id = q.user_id
+               WHERE q.user_id = %s AND q.course_id = %s AND q.channel = 'line' AND q.question_id < %s
+                 AND q.asked_at >= la.context_since AND q.status IN ('answered', 'no_match')
+               ORDER BY q.question_id DESC LIMIT %s""",
+            (question["user_id"], question["course_id"], question["question_id"], settings.qa_history_turns),
+        )
+        return [(r["question_text"], r["answer_text"]) for r in reversed(cur.fetchall())]
     cur.execute(
         """SELECT question_text, answer_text FROM questions
            WHERE conversation_id = %s AND question_id < %s AND status IN ('answered', 'no_match')
@@ -182,7 +197,16 @@ def _faq_hit(cur, faq: dict, question_id: int) -> None:
 
 
 def answer_question(question_id: int) -> None:
-    """執行回答流程；可預期的失敗記為 failed（不扣次數），學生可按「重新產生」。"""
+    """執行回答流程；可預期的失敗記為 failed（不扣次數），學生可按「重新產生」。
+    非預期的錯誤也記為 failed，避免提問卡在 pending（pending 會算進今日次數）。"""
+    try:
+        _answer(question_id)
+    except Exception:
+        log.exception("question %s: unexpected error", question_id)
+        _finish(question_id, "failed", None, [], error_code="internal_error")
+
+
+def _answer(question_id: int) -> None:
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute("SELECT * FROM questions WHERE question_id = %s", (question_id,))
         q = cur.fetchone()

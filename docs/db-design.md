@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.5
+# FocusFlow（個人實作版）資料庫設計 v0.6
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -128,6 +128,6 @@ erDiagram
 
 1. ~~**向量維度**~~：已確定 768。Gemini API 文件說明 `gemini-embedding-2` 支援 `output_dimensionality=768`（官方建議值之一）並自動正規化，可建 HNSW 索引；手冊的 3072 維超過 pgvector `vector` 型別的 HNSW 上限。
 2. **課程刪除**：有提問紀錄的課程禁止實體刪除（questions 用 RESTRICT），改用「封存」。手冊是允許刪除課程但保留紀錄。
-3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line' 的最近幾筆。
+3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line'、同一門課、`line_accounts.context_since` 之後的最近幾筆。切換課程時只要把 context_since 改成現在，就等於清空對話紀錄，不必刪資料（v0.6）。綁定碼只存 SHA-256。
 4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
 5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。

@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     line_channel_secret: str = ""
     line_channel_access_token: str = ""
+    line_bot_id: str = ""                        # 官方帳號 ID（例如 @408zauec），用來產生加好友與傳送綁定碼的連結
+    public_base_url: str = "http://localhost:5173"   # 網站對外網址，LINE 回答裡的影片連結用
+    line_bind_minutes: int = 10                  # 綁定碼有效時間（手冊 UC-05）
 
 
 settings = Settings()

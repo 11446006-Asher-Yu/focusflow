@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.5，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.6，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       不含短影音、問題回報、頭貼、視覺片段、上層片段。
@@ -208,6 +208,7 @@ CREATE TABLE questions (
     answered_at      TIMESTAMPTZ,
     CHECK (channel = 'web' OR conversation_id IS NULL)
 );
+CREATE INDEX idx_questions_line_history ON questions(user_id, course_id, asked_at) WHERE channel = 'line';
 CREATE INDEX idx_questions_user_time   ON questions(user_id, asked_at);     -- 每日提問上限
 CREATE INDEX idx_questions_course_time ON questions(course_id, asked_at DESC);
 
@@ -250,17 +251,20 @@ CREATE TABLE line_accounts (
     active_course_id  BIGINT REFERENCES courses(course_id) ON DELETE SET NULL,
     chat_state        VARCHAR(30) NOT NULL DEFAULT 'idle'
                       CHECK (chat_state IN ('idle', 'awaiting_course_selection')),
+    context_since     TIMESTAMPTZ NOT NULL DEFAULT now(),   -- LINE 多輪對話起點；切換課程時重設
     bound_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 一次性綁定碼（10 分鐘有效；PostgreSQL 沒有 TTL，改由排程定期刪除過期資料）
 CREATE TABLE line_bind_tokens (
-    token       CHAR(64)    PRIMARY KEY,
+    token       CHAR(64)    PRIMARY KEY,                    -- 綁定碼的 SHA-256（不存明碼）
     user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    course_id   BIGINT      REFERENCES courses(course_id) ON DELETE CASCADE,  -- 綁定後直接選定的課程
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at  TIMESTAMPTZ NOT NULL,
     CHECK (expires_at > created_at)
 );
+CREATE INDEX idx_line_bind_tokens_user ON line_bind_tokens(user_id);
 
 -- ---------------------------------------------------------------------
 -- 7. 通知與使用紀錄
