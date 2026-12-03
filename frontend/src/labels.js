@@ -1,5 +1,13 @@
 export const COURSE_STATUS = { draft: '草稿', published: '已發布', archived: '已封存' }
 export const VIDEO_STATUS = { queued: '待處理', processing: '處理中', completed: '完成', failed: '失敗' }
+// 影片語言（老師上傳時選）與片段實際辨識出的語言
+export const SPEECH_LANGUAGE = { zh: '中文', en: '英文', mixed: '中英混合' }
+export const SPEECH_LANGUAGE_HINT = {
+  zh: '以中文授課，可夾英文術語',
+  en: '全程英文授課',
+  mixed: '中文、英文整段交替（逐段偵測語言，處理較慢）',
+}
+export const SEGMENT_LANGUAGE = { zh: '中', en: '英', other: '其他' }
 
 // 秒數 → mm:ss 或 h:mm:ss
 export function fmtTime(sec) {

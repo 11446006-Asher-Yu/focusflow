@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.2，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）
+-- 狀態：v0.4，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       不含短影音、問題回報、頭貼、視覺片段、上層片段。
@@ -86,6 +86,9 @@ CREATE TABLE videos (
     file_hash         CHAR(64),                    -- SHA-256，用來偵測重複上傳
     youtube_video_id  VARCHAR(20),                 -- 貼連結或自動上傳後取得
     duration_sec      NUMERIC(10,2) CHECK (duration_sec >= 0),
+    -- 影片語言（v0.4）：zh 中文（可夾英文術語）、en 英文、mixed 中英混合（逐段偵測語言）
+    speech_language   VARCHAR(10)  NOT NULL DEFAULT 'zh'
+                      CHECK (speech_language IN ('zh', 'en', 'mixed')),
     -- 處理狀態（手冊 FR-10）：queued → processing → completed / failed
     status            VARCHAR(12)  NOT NULL DEFAULT 'queued'
                       CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
@@ -155,6 +158,7 @@ CREATE TABLE segments (
     start_sec        NUMERIC(10,2) NOT NULL CHECK (start_sec >= 0),
     end_sec          NUMERIC(10,2) NOT NULL,
     text             TEXT          NOT NULL,
+    language         VARCHAR(10)   CHECK (language IN ('zh', 'en', 'other')),  -- 依文字判斷（v0.4）
     embedding        vector(768),                                 -- 向量化完成前可為 NULL
     embedding_model  VARCHAR(100),
     UNIQUE (video_id, seq),

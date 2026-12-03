@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.3
+# FocusFlow（個人實作版）資料庫設計 v0.4
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -65,6 +65,7 @@ erDiagram
         bigint uploaded_by FK
         varchar source_type "upload/youtube"
         varchar youtube_video_id
+        varchar speech_language "zh/en/mixed"
         varchar status "queued/processing/completed/failed"
         int attempt_count
     }
@@ -80,6 +81,7 @@ erDiagram
         numeric start_sec
         numeric end_sec
         text text
+        varchar language "zh/en/other"
         vector embedding "768 維，HNSW cosine"
     }
     questions {
@@ -115,6 +117,7 @@ erDiagram
 | questions＋conversations＋messages（三者部分重複） | `conversations`＋`questions`（一列＝一問一答）＋`question_sources` | 網頁與 LINE 共用 questions，每日上限可直接計數；引用改為子表 |
 | users 內的登入失敗次數與鎖定時間 | 獨立的 `login_attempts`（以 email 為主鍵，與 users 無外鍵） | 手冊規定以「同一 Email」累計，Email 不存在也要計；放在 users 做不到，且可避免從回應差異得知 Email 是否已註冊（v0.2） |
 | videos.fileHash 只用來比對 | `videos.file_hash` 部分唯一索引（`WHERE file_hash IS NOT NULL`） | 同一個檔案只處理一次；重複上傳改為把既有影片掛到課程，兩人同時上傳也不會建出兩筆（v0.3） |
+| 手冊只處理中文 | `videos.speech_language`（老師上傳時選）、`segments.language`（依片段文字判斷） | 支援英文授課與中英混合授課；影片實際出現哪些語言由 segments 彙總，不在 videos 重複存一份（v0.4） |
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
 

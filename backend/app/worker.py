@@ -33,7 +33,7 @@ def claim(conn) -> dict | None:
                                  started_at = now(), updated_at = now()
                WHERE video_id = (SELECT video_id FROM videos WHERE status = 'queued'
                                  ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
-               RETURNING video_id, title, source_type, file_path, duration_sec, attempt_count"""
+               RETURNING video_id, title, source_type, file_path, duration_sec, speech_language, attempt_count"""
         )
         return cur.fetchone()
 
@@ -61,8 +61,8 @@ def transcribe_to_segments(conn, video: dict) -> int:
         wav = Path(tmp) / "audio.wav"
         log.info("video %s: extracting audio", video["video_id"])
         stt.extract_audio(src, wav, float(video["duration_sec"] or 0))
-        log.info("video %s: transcribing", video["video_id"])
-        sentences = stt.transcribe(wav)
+        log.info("video %s: transcribing (%s)", video["video_id"], video["speech_language"])
+        sentences = stt.transcribe(wav, video["speech_language"])
 
     chunks = chunk_sentences(sentences, settings.chunk_max_chars, settings.chunk_max_sentences,
                              settings.chunk_max_seconds)
@@ -73,8 +73,9 @@ def transcribe_to_segments(conn, video: dict) -> int:
         conn.execute("DELETE FROM segments WHERE video_id = %s", (video["video_id"],))
         with conn.cursor() as cur:
             cur.executemany(
-                "INSERT INTO segments (video_id, seq, start_sec, end_sec, text) VALUES (%s, %s, %s, %s, %s)",
-                [(video["video_id"], i, c.start, c.end, c.text) for i, c in enumerate(chunks)],
+                """INSERT INTO segments (video_id, seq, start_sec, end_sec, text, language)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                [(video["video_id"], i, c.start, c.end, c.text, c.language) for i, c in enumerate(chunks)],
             )
     log.info("video %s: %d segments saved", video["video_id"], len(chunks))
     return len(chunks)

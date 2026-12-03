@@ -13,6 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from psycopg.rows import dict_row
+from pydantic import BaseModel
 
 from ..config import resolve_path, settings
 from ..db import pool
@@ -26,13 +27,16 @@ ManageUser = Annotated[dict, Depends(require_roles("teacher", "admin"))]
 ALLOWED_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 CHUNK = 1024 * 1024
 NOTIFY_CHANNEL = "video_queued"
+SPEECH_LANGUAGES = {"zh", "en", "mixed"}   # 中文／英文／中英混合（見 app/pipeline/stt.py）
 
-VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.duration_sec, v.status,
+VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.duration_sec, v.speech_language, v.status,
                    v.attempt_count, v.error_code, v.error_message, v.queued_at, v.started_at,
                    v.completed_at, v.failed_at, v.created_at, cv.position,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segment_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
-                                                     AND s.embedding IS NOT NULL) AS embedded_count"""
+                                                     AND s.embedding IS NOT NULL) AS embedded_count,
+                   (SELECT array_agg(DISTINCT s.language ORDER BY s.language) FROM segments s
+                     WHERE s.video_id = v.video_id AND s.language IS NOT NULL) AS detected_languages"""
 
 
 def _err(code: int, key: str, message: str) -> HTTPException:
@@ -69,11 +73,14 @@ def probe(path: Path) -> dict:
 
 @router.post("/courses/{course_id}/videos", status_code=status.HTTP_201_CREATED)
 def upload_video(course_id: int, request: Request, user: ManageUser,
-                 file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = ""):
+                 file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = "",
+                 speech_language: Annotated[str, Form()] = "zh"):
     max_bytes = settings.max_upload_mb * 1024 * 1024
     if int(request.headers.get("content-length") or 0) > max_bytes + CHUNK:
         raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
 
+    if speech_language not in SPEECH_LANGUAGES:
+        raise _err(400, "invalid_language", "影片語言只能是中文、英文或中英混合")
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_manage(cur, course_id, user)
 
@@ -108,11 +115,12 @@ def upload_video(course_id: int, request: Request, user: ManageUser,
 
         with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
-                """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec)
-                   VALUES (%s, %s, 'upload', %s, %s, %s)
+                """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
+                                       speech_language)
+                   VALUES (%s, %s, 'upload', %s, %s, %s, %s)
                    ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
                    RETURNING video_id""",
-                (user["user_id"], title, str(final_path), file_hash, info["duration"]),
+                (user["user_id"], title, str(final_path), file_hash, info["duration"], speech_language),
             )
             row = cur.fetchone()
             duplicate = row is None
@@ -190,12 +198,41 @@ def retry_video(video_id: int, user: ManageUser):
     return {"status": "queued"}
 
 
+class VideoUpdate(BaseModel):
+    speech_language: str
+
+
+@router.patch("/videos/{video_id}")
+def update_video(video_id: int, body: VideoUpdate, user: ManageUser):
+    """更改影片語言並重新辨識：刪除舊逐字稿，放回佇列（選錯語言時用；重複上傳無法重新選）。"""
+    if body.speech_language not in SPEECH_LANGUAGES:
+        raise _err(400, "invalid_language", "影片語言只能是中文、英文或中英混合")
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        video = get_video_for_manage(cur, video_id, user)
+        if video["status"] in ("queued", "processing"):
+            raise _err(409, "video_busy", "影片處理中，完成或失敗後才能更改語言")
+        if video["source_type"] == "upload" and not Path(video["file_path"]).exists():
+            raise _err(409, "source_missing", "原始影片檔已不存在，請重新上傳")
+        # 先以條件式 UPDATE 改狀態（同時鎖住這筆），確定沒被 worker 搶走才刪舊逐字稿
+        cur.execute(
+            """UPDATE videos SET speech_language = %s, status = 'queued', queued_at = now(), error_code = NULL,
+                                 error_message = NULL, failed_at = NULL, completed_at = NULL, updated_at = now()
+               WHERE video_id = %s AND status IN ('completed', 'failed')""",
+            (body.speech_language, video_id),
+        )
+        if cur.rowcount == 0:
+            raise _err(409, "video_busy", "影片處理中，完成或失敗後才能更改語言")
+        cur.execute("DELETE FROM segments WHERE video_id = %s", (video_id,))
+        cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))
+    return {"status": "queued", "speech_language": body.speech_language}
+
+
 @router.get("/videos/{video_id}/segments")
 def list_segments(video_id: int, user: ManageUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_video_for_manage(cur, video_id, user)
         cur.execute(
-            """SELECT seq, start_sec, end_sec, text, embedding IS NOT NULL AS embedded
+            """SELECT seq, start_sec, end_sec, text, language, embedding IS NOT NULL AS embedded
                FROM segments WHERE video_id = %s ORDER BY seq""",
             (video_id,),
         )

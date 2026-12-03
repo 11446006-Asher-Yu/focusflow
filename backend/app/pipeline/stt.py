@@ -4,6 +4,7 @@ faster-whisper 與 OpenCC 只裝在 worker 主機（requirements-worker.txt）�
 """
 import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -13,8 +14,21 @@ from .chunking import Sentence
 
 log = logging.getLogger(__name__)
 
-# 引導 Whisper 輸出繁體中文（Whisper 的中文常預設輸出簡體）；之後仍會再用 OpenCC 轉一次
-INITIAL_PROMPT = "以下是繁體中文的課程講解內容。"
+# 影片語言（videos.speech_language）→ Whisper 設定
+#   zh：固定中文。句子裡夾的英文術語 Whisper 多半會直接寫成英文。
+#   en：固定英文。
+#   mixed：不固定語言，每段（約 30 秒）重新偵測（faster-whisper 的 multilingual 選項）。
+# 提示詞用來引導用字；Whisper 的中文常預設輸出簡體，之後仍會再用 OpenCC 轉一次。
+WHISPER_OPTIONS = {
+    "zh": {"language": "zh", "multilingual": False,
+           "initial_prompt": "以下是繁體中文的課程講解內容。"},
+    "en": {"language": "en", "multilingual": False,
+           "initial_prompt": "The following is a university lecture."},
+    "mixed": {"language": None, "multilingual": True,
+              "initial_prompt": "以下是繁體中文與英文夾雜的課程講解。This lecture mixes Chinese and English."},
+}
+LANGUAGES = tuple(WHISPER_OPTIONS)
+_HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 
 _model = None
 _converter = None
@@ -72,18 +86,23 @@ def _load_wav(wav: Path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(wav: Path) -> list[Sentence]:
+def transcribe(wav: Path, speech_language: str = "zh") -> list[Sentence]:
+    opts = WHISPER_OPTIONS.get(speech_language)
+    if opts is None:
+        raise PipelineError("invalid_language", f"不支援的影片語言：{speech_language}")
     try:
         segments, info = _get_model().transcribe(
-            _load_wav(wav), language=settings.whisper_language or None, beam_size=settings.whisper_beam_size,
-            vad_filter=True, initial_prompt=INITIAL_PROMPT,
+            _load_wav(wav), beam_size=settings.whisper_beam_size, vad_filter=True, **opts,
         )
         sentences = []
         for seg in segments:          # 產生器：實際辨識在這裡逐段進行
-            text = _to_traditional(seg.text.strip())
+            text = seg.text.strip()
+            if _HAN.search(text):     # 只有含中文字的句子才轉正體；英文不受影響
+                text = _to_traditional(text)
             if text:
                 sentences.append(Sentence(start=round(seg.start, 2), end=round(seg.end, 2), text=text))
-        log.info("transcribed %s: %d sentences, language=%s", wav.name, len(sentences), info.language)
+        log.info("transcribed %s (%s): %d sentences, first detected language=%s",
+                 wav.name, speech_language, len(sentences), info.language)
         return sentences
     except PipelineError:
         raise

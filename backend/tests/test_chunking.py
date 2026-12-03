@@ -37,3 +37,38 @@ def test_spacing_between_english_words_and_blank_skipped():
 
 def test_empty():
     assert chunk_sentences([], 220, 6, 45) == []
+
+
+# ---------------- 語言（v0.4）
+
+def test_detect_language():
+    from app.pipeline.chunking import detect_language
+    assert detect_language("第三正規化要消除遞移相依") == "zh"
+    assert detect_language("這個 foreign key 參照另一張表") == "zh"      # 中文夾英文術語仍算中文
+    assert detect_language("A foreign key references another table.") == "en"
+    assert detect_language("これは日本語です") == "other"
+    assert detect_language("……") == "other"
+
+
+def test_text_length_weights_english_words():
+    from app.pipeline.chunking import text_length
+    assert text_length("資料庫") == 3
+    assert text_length("primary key") == 4            # 英文一個單字算 2
+    assert text_length("使用 Python 套件") == 6
+
+
+def test_language_change_starts_new_chunk():
+    sents = [S(0, 3, "今天介紹正規化"), S(3, 6, "Now let's look at an example."),
+             S(6, 8, "This is the second form."), S(8, 10, "回到中文說明")]
+    chunks = chunk_sentences(sents, 220, 6, 45)
+    assert [(c.language, c.text) for c in chunks] == [
+        ("zh", "今天介紹正規化"),
+        ("en", "Now let's look at an example. This is the second form."),
+        ("zh", "回到中文說明"),
+    ]
+
+
+def test_english_chunk_limit_uses_word_weight():
+    words = " ".join(["word"] * 60)                     # 60 個單字 = 120
+    chunks = chunk_sentences([S(0, 5, words), S(5, 10, words)], 220, 6, 45)
+    assert len(chunks) == 2                              # 合起來 240 > 220

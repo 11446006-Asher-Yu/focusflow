@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
-import { COURSE_STATUS, VIDEO_STATUS, fmtSize, fmtTime } from '../labels.js'
+import {
+  COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
+} from '../labels.js'
 import { Layout } from './Dashboard.jsx'
 
 const MAX_MB = 500
@@ -71,6 +73,7 @@ function UploadPanel({ courseId, onUploaded }) {
   const fileRef = useRef(null)
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
+  const [language, setLanguage] = useState('zh')
   const [progress, setProgress] = useState(null)
   const [message, setMessage] = useState(null)
 
@@ -93,12 +96,15 @@ function UploadPanel({ courseId, onUploaded }) {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('title', title)
+    fd.append('speech_language', language)
     setProgress(0)
     setMessage(null)
     const res = await upload(`/api/courses/${courseId}/videos`, fd, setProgress)
     setProgress(null)
     if (res.ok) {
-      setMessage({ error: false, text: res.data.duplicate ? '這支影片之前上傳過，已直接加入本課程，不會重新處理。' : '上傳完成，已排入處理。' })
+      setMessage({ error: false, text: res.data.duplicate
+          ? '這支影片之前上傳過，已直接加入本課程，不會重新處理（語言沿用之前的設定，可在影片列表更改）。'
+          : '上傳完成，已排入處理。' })
       setFile(null)
       setTitle('')
       if (fileRef.current) fileRef.current.value = ''
@@ -116,6 +122,12 @@ function UploadPanel({ courseId, onUploaded }) {
           <input ref={fileRef} type="file" accept="video/*" onChange={pick} disabled={progress !== null} />
         </label>
         <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={progress !== null} /></label>
+        <label>影片語言
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={progress !== null}>
+            {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+          <span className="muted small">{SPEECH_LANGUAGE_HINT[language]}</span>
+        </label>
         {progress !== null && (
           <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
             <div style={{ width: `${progress * 100}%` }} />
@@ -140,6 +152,18 @@ function VideoRow({ video: v, onChanged }) {
     else setError(errorMessage(res))
   }
 
+  async function changeLanguage(e) {
+    const lang = e.target.value
+    if (lang === v.speech_language) return
+    if (!window.confirm(`改成「${SPEECH_LANGUAGE[lang]}」並重新辨識？目前的逐字稿會被刪除。`)) {
+      e.target.value = v.speech_language
+      return
+    }
+    const res = await api(`/api/videos/${v.video_id}`, { method: 'PATCH', body: { speech_language: lang } })
+    if (res.ok) { setSegments(null); setOpen(false); setError(''); onChanged() }
+    else { e.target.value = v.speech_language; setError(errorMessage(res)) }
+  }
+
   async function toggle() {
     if (!open && segments === null) {
       const res = await api(`/api/videos/${v.video_id}/segments`)
@@ -155,7 +179,17 @@ function VideoRow({ video: v, onChanged }) {
         <strong>{v.title}</strong>
         <span className={`badge ${v.status}`}>{VIDEO_STATUS[v.status]}</span>
         {v.duration_sec && <span className="muted small-inline">{fmtTime(v.duration_sec)}</span>}
+        <span className="muted small-inline">
+          {SPEECH_LANGUAGE[v.speech_language]}
+          {v.detected_languages?.length > 0 && `（辨識出：${v.detected_languages.map((l) => SEGMENT_LANGUAGE[l]).join('、')}）`}
+        </span>
         <span className="spacer" />
+        {(v.status === 'completed' || v.status === 'failed') && (
+          <select aria-label="更改語言並重新辨識" defaultValue={v.speech_language} key={v.speech_language}
+                  onChange={changeLanguage} className="compact">
+            {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => <option key={k} value={k}>改為{label}</option>)}
+          </select>
+        )}
         {v.segment_count > 0 && (
           <button className="ghost" onClick={toggle}>{open ? '收起逐字稿' : `逐字稿（${v.segment_count} 段）`}</button>
         )}
@@ -170,7 +204,11 @@ function VideoRow({ video: v, onChanged }) {
       {open && segments && (
         <ol className="transcript">
           {segments.map((s) => (
-            <li key={s.seq}><span className="ts">{fmtTime(s.start_sec)}</span>{s.text}</li>
+            <li key={s.seq}>
+              <span className="ts">{fmtTime(s.start_sec)}</span>
+              {v.speech_language === 'mixed' && s.language && <span className="lang">{SEGMENT_LANGUAGE[s.language]}</span>}
+              {s.text}
+            </li>
           ))}
         </ol>
       )}

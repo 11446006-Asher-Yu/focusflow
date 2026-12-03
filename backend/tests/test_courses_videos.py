@@ -65,10 +65,10 @@ def sample_video(tmp_path_factory):
     return with_audio, silent
 
 
-def upload(client, headers, cid, path, title="第一講"):
+def upload(client, headers, cid, path, title="第一講", **extra):
     with open(path, "rb") as f:
         return client.post(f"/api/courses/{cid}/videos", headers=headers,
-                           files={"file": (path.name, f, "video/mp4")}, data={"title": title})
+                           files={"file": (path.name, f, "video/mp4")}, data={"title": title, **extra})
 
 
 @needs_ffmpeg
@@ -111,8 +111,9 @@ def test_worker_transcribes_then_waits_for_key_then_completes(client, auth, sql,
 
     calls = {"stt": 0}
 
-    def fake_transcribe(wav):
+    def fake_transcribe(wav, speech_language):
         calls["stt"] += 1
+        assert speech_language == "zh"
         assert wav.exists() and wav.stat().st_size > 0          # 真的有用 ffmpeg 抽出音訊
         return [Sentence(0.0, 1.0, "資料庫正規化"), Sentence(1.0, 2.0, "第三正規化")]
     monkeypatch.setattr(stt, "transcribe", fake_transcribe)
@@ -150,7 +151,7 @@ def test_worker_no_speech_and_claim_skip_locked(client, auth, sql, sample_video,
     t1 = auth("t1@example.com", "teacher")
     cid = create_course(client, t1)
     upload(client, t1, cid, sample_video[0])
-    monkeypatch.setattr(stt, "transcribe", lambda wav: [])
+    monkeypatch.setattr(stt, "transcribe", lambda wav, lang: [])
 
     with pool.connection() as a, pool.connection() as b:
         a.autocommit = b.autocommit = True
@@ -167,3 +168,51 @@ def test_embedding_requires_key():
     with pytest.raises(PipelineError) as e:
         embed_texts(["x"])
     assert e.value.code == "embedding_unconfigured"
+
+
+# ---------------- 影片語言（v0.4）
+
+@needs_ffmpeg
+def test_speech_language_upload_change_and_mixed_segments(client, auth, sql, sample_video, monkeypatch):
+    from app.pipeline import stt
+    t1 = auth("t1@example.com", "teacher")
+    t2 = auth("t2@example.com", "teacher")
+    cid = create_course(client, t1)
+    assert upload(client, t1, cid, sample_video[0], speech_language="fr").json()["detail"]["code"] == "invalid_language"
+    v = upload(client, t1, cid, sample_video[0], speech_language="mixed").json()["video"]
+    assert v["speech_language"] == "mixed" and v["detected_languages"] is None
+
+    seen = []
+
+    def fake_transcribe(wav, speech_language):
+        seen.append(speech_language)
+        return [Sentence(0, 2, "今天介紹外鍵"), Sentence(2, 4, "A foreign key references a primary key.")]
+    monkeypatch.setattr(stt, "transcribe", fake_transcribe)
+    monkeypatch.setattr(worker, "embed_texts",
+                        lambda texts: [[1.0] + [0.0] * (settings.embedding_dim - 1) for _ in texts])
+
+    def run():
+        with pool.connection() as conn:
+            conn.autocommit = True
+            worker.process(conn, worker.claim(conn))
+
+    # 處理中不能改語言
+    vid = v["video_id"]
+    assert client.patch(f"/api/videos/{vid}", json={"speech_language": "en"}, headers=t1).status_code == 409
+    run()
+    assert seen == ["mixed"]
+    assert sql("SELECT seq, language FROM segments ORDER BY seq") == [(0, "zh"), (1, "en")]
+    segs = client.get(f"/api/videos/{vid}/segments", headers=t1).json()["segments"]
+    assert [s["language"] for s in segs] == ["zh", "en"]
+    listed = client.get(f"/api/courses/{cid}/videos", headers=t1).json()["videos"][0]
+    assert listed["detected_languages"] == ["en", "zh"]
+
+    # 選錯語言：改成英文 → 舊逐字稿刪除、重新排隊、重新辨識
+    assert client.patch(f"/api/videos/{vid}", json={"speech_language": "xx"}, headers=t1).status_code == 400
+    assert client.patch(f"/api/videos/{vid}", json={"speech_language": "en"}, headers=t2).status_code == 404
+    r = client.patch(f"/api/videos/{vid}", json={"speech_language": "en"}, headers=t1)
+    assert r.json() == {"status": "queued", "speech_language": "en"}
+    assert sql("SELECT count(*) FROM segments") == [(0,)]
+    run()
+    assert seen == ["mixed", "en"]
+    assert sql("SELECT status, speech_language FROM videos") == [("completed", "en")]

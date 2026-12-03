@@ -31,8 +31,13 @@ deploy/     主機設定：systemd 服務、nginx、部署腳本
 教師上傳影片（500 MB 以內）後，影片進入 `queued`，由獨立的 worker 程序處理（`python -m app.worker`）：
 
 1. FFmpeg 抽出 16 kHz 單聲道音訊
-2. Faster-Whisper（small、CPU、int8、中文）轉成帶時間戳的逐句文字，再以 OpenCC 轉為台灣正體
-3. 依時間合併相鄰句子切段（每段最多 220 字、6 句、45 秒，一句不會被切開）
+2. Faster-Whisper（small、CPU、int8）轉成帶時間戳的逐句文字，含中文的句子再以 OpenCC 轉為台灣正體。語言由教師上傳時選擇：
+   - 中文（預設，可夾英文術語）
+   - 英文
+   - 中英混合（每段約 30 秒重新偵測語言，較慢）
+
+   選錯可以在影片列表改語言，系統會重新辨識。
+3. 依時間合併相鄰句子切段（每段最多 6 句、45 秒，長度上限 220：中文一字算 1、英文一個單字算 2；一句不會被切開；語言改變時另起一段，並記錄每段的語言）
 4. Gemini `gemini-embedding-2` 轉成 768 維向量，存進 pgvector（HNSW 索引）
 5. 狀態 `queued → processing → completed`，失敗為 `failed`，教師可重試
 
