@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { fmtTime } from '../labels.js'
+import ClipPlayer from './ClipPlayer.jsx'
 import { Layout } from './Dashboard.jsx'
 
 // 課程問答頁（手冊 UC-04）：左側對話列表，右側一問一答與引用片段；點引用開啟影片並跳到該時間點
@@ -175,32 +176,11 @@ function QuestionItem({ q, onPlay, onRetried }) {
 }
 
 function VideoPlayer({ clip, onClose }) {
-  const ref = useRef(null)
-  const [url, setUrl] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let alive = true
-    api(`/api/videos/${clip.video_id}/play`).then((res) => {
-      if (!alive) return
-      if (res.ok) setUrl(res.data.url)
-      else setError(errorMessage(res))
-    })
-    return () => { alive = false }
-  }, [clip.video_id])
-
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-
-  function seek() {
-    if (ref.current) {
-      ref.current.currentTime = Number(clip.start_sec) || 0
-      ref.current.play().catch(() => { /* 瀏覽器不允許自動播放時由使用者按播放 */ })
-    }
-  }
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={clip.video_title} onClick={onClose}>
@@ -211,8 +191,7 @@ function VideoPlayer({ clip, onClose }) {
           <span className="spacer" />
           <button className="ghost" onClick={onClose}>關閉</button>
         </div>
-        {error && <p className="error">{error}</p>}
-        {url && <video ref={ref} src={url} controls preload="metadata" onLoadedMetadata={seek} />}
+        <ClipPlayer videoId={clip.video_id} start={Number(clip.start_sec) || 0} />
       </div>
     </div>
   )

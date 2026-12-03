@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
+import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 
@@ -45,6 +46,7 @@ export default function Dashboard() {
   const { user } = useAuth()
   if (user.role === 'teacher') return <Layout><TeacherHome /></Layout>
   if (user.role === 'student') return <Layout><StudentHome /></Layout>
+  if (user.role === 'admin') return <Layout><AdminHome /></Layout>
   return (
     <Layout>
       <h2>{user.name}，歡迎回來</h2>

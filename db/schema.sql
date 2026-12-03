@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.6，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.7，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       不含短影音、問題回報、頭貼、視覺片段、上層片段。
@@ -123,11 +123,27 @@ CREATE INDEX idx_course_videos_video ON course_videos(video_id);
 -- 自動上傳 YouTube 的狀態（1:0..1，只有本機上傳且啟用自動上傳的影片才有）
 CREATE TABLE youtube_uploads (
     video_id         BIGINT PRIMARY KEY REFERENCES videos(video_id) ON DELETE CASCADE,
-    status           VARCHAR(10) NOT NULL CHECK (status IN ('uploading', 'uploaded', 'failed')),
+    status           VARCHAR(10) NOT NULL
+                     CHECK (status IN ('pending', 'uploading', 'uploaded', 'failed')),
     attempt_count    INT         NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    retryable        BOOLEAN     NOT NULL DEFAULT TRUE,     -- 失敗時影片內容確定還沒送出，才可以安全重試
+    error_code       VARCHAR(50),
     last_error       TEXT,
+    privacy_status   VARCHAR(20),                           -- YouTube 實際回報的隱私狀態
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_attempt_at  TIMESTAMPTZ,
     uploaded_at      TIMESTAMPTZ
+);
+CREATE INDEX idx_youtube_uploads_pending ON youtube_uploads(created_at) WHERE status = 'pending';
+
+-- 系統代為上傳 YouTube 的授權（全系統一份；管理員在網站上同意 Google 授權後寫入）
+CREATE TABLE youtube_credentials (
+    credential_id  SMALLINT     PRIMARY KEY DEFAULT 1 CHECK (credential_id = 1),
+    channel_id     VARCHAR(64),
+    channel_title  VARCHAR(200),
+    refresh_token  TEXT         NOT NULL,                   -- 不回傳給前端
+    connected_by   BIGINT       REFERENCES users(user_id) ON DELETE SET NULL,
+    connected_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 -- 多影片批次上傳（手冊 FR-09，一批最多 10 支；批次整體狀態由明細推算，不另存）

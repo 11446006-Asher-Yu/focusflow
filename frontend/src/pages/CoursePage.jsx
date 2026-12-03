@@ -28,7 +28,12 @@ export default function CoursePage() {
   useEffect(() => { load() }, [load])
 
   // 有影片在排隊或處理中時，每 5 秒更新一次
-  const busy = videos.some((v) => v.status === 'queued' || v.status === 'processing')
+  const busy = videos.some((v) => v.status === 'queued' || v.status === 'processing'
+    || ['pending', 'uploading'].includes(v.youtube_upload?.status))
+  const [ytReady, setYtReady] = useState(false)
+  useEffect(() => {
+    api('/api/youtube/ready').then((res) => { if (res.ok) setYtReady(res.data.ready) })
+  }, [])
   useEffect(() => {
     if (!busy) return undefined
     const id = setInterval(load, POLL_MS)
@@ -65,7 +70,7 @@ export default function CoursePage() {
       <h3>影片</h3>
       {videos.length === 0 && <p className="muted">還沒有影片。</p>}
       <ul className="list videos">
-        {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} />)}
+        {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} ytReady={ytReady} />)}
       </ul>
 
       <RosterPanel courseId={courseId} />
@@ -145,7 +150,7 @@ function UploadPanel({ courseId, onUploaded }) {
   )
 }
 
-function VideoRow({ video: v, onChanged }) {
+function VideoRow({ video: v, onChanged, ytReady }) {
   const [segments, setSegments] = useState(null)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -206,6 +211,7 @@ function VideoRow({ video: v, onChanged }) {
       {v.segment_count > 0 && v.embedded_count < v.segment_count && v.status !== 'processing' && (
         <p className="muted small">已向量化 {v.embedded_count}／{v.segment_count} 段</p>
       )}
+      <YouTubeStatus video={v} ready={ytReady} onChanged={onChanged} onError={setError} />
       {error && <p className="error small">{error}</p>}
       {open && segments && (
         <ol className="transcript">
@@ -220,4 +226,53 @@ function VideoRow({ video: v, onChanged }) {
       )}
     </li>
   )
+}
+
+// YouTube 自動上傳狀態（手冊圖 7-4-9）：上傳結果不影響影片處理狀態，網站在上傳完成前播放主機上的檔案
+const YT_MAX_ATTEMPTS = 3
+
+function YouTubeStatus({ video: v, ready, onChanged, onError }) {
+  const yu = v.youtube_upload
+  const [busy, setBusy] = useState(false)
+
+  async function upload() {
+    setBusy(true)
+    const res = await api(`/api/videos/${v.video_id}/youtube`, { method: 'POST' })
+    setBusy(false)
+    if (res.ok) onChanged()
+    else onError(errorMessage(res))
+  }
+
+  if (v.youtube_video_id) {
+    return (
+      <p className="small yt-line">
+        YouTube：已上傳{yu?.privacy_status === 'unlisted' && '（不公開）'}{' '}
+        <a href={`https://youtu.be/${v.youtube_video_id}`} target="_blank" rel="noreferrer">開啟</a>
+        {yu?.privacy_status === 'private' && (
+          <span className="error">　YouTube 把影片設成「私人」，無法嵌入播放，網站會繼續播放主機上的檔案。</span>
+        )}
+      </p>
+    )
+  }
+  if (yu?.status === 'pending') return <p className="muted small yt-line">YouTube：等待上傳</p>
+  if (yu?.status === 'uploading') return <p className="muted small yt-line">YouTube：上傳中…</p>
+  if (yu?.status === 'failed') {
+    const canRetry = ready && yu.retryable && yu.attempt_count < YT_MAX_ATTEMPTS
+    return (
+      <p className="small yt-line">
+        <span className="error">YouTube 上傳失敗：{yu.error}</span>{' '}
+        {canRetry && <button className="ghost small-btn" onClick={upload} disabled={busy}>重試上傳</button>}
+        {!yu.retryable && <span className="muted">（需由管理員到 YouTube Studio 確認）</span>}
+      </p>
+    )
+  }
+  if (ready && v.status === 'completed' && v.source_type === 'upload') {
+    return (
+      <p className="small yt-line">
+        <button className="ghost small-btn" onClick={upload} disabled={busy}>{busy ? '排入中…' : '上傳到 YouTube'}</button>
+        <span className="muted">　以「不公開」上傳，學生在網站上用 YouTube 播放</span>
+      </p>
+    )
+  }
+  return null
 }

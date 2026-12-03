@@ -39,7 +39,11 @@ VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.dur
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
                                                      AND s.embedding IS NOT NULL) AS embedded_count,
                    (SELECT array_agg(DISTINCT s.language ORDER BY s.language) FROM segments s
-                     WHERE s.video_id = v.video_id AND s.language IS NOT NULL) AS detected_languages"""
+                     WHERE s.video_id = v.video_id AND s.language IS NOT NULL) AS detected_languages,
+                   (SELECT jsonb_build_object('status', yu.status, 'retryable', yu.retryable,
+                                              'attempt_count', yu.attempt_count, 'error', yu.last_error,
+                                              'privacy_status', yu.privacy_status)
+                      FROM youtube_uploads yu WHERE yu.video_id = v.video_id) AS youtube_upload"""
 
 
 def _err(code: int, key: str, message: str) -> HTTPException:
@@ -275,9 +279,14 @@ def get_video_for_view(cur, video_id: int, user: dict) -> dict:
 def play_url(video_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         video = get_video_for_view(cur, video_id, user)
+        cur.execute("SELECT privacy_status FROM youtube_uploads WHERE video_id = %s", (video_id,))
+        upload = cur.fetchone()
+    # 已上傳 YouTube（且不是私人影片，私人影片無法嵌入）就用 YouTube 播放，由 YouTube 承擔串流頻寬
+    if video["youtube_video_id"] and (upload is None or upload["privacy_status"] != "private"):
+        return {"type": "youtube", "youtube_id": video["youtube_video_id"]}
     if video["source_type"] != "upload":
         raise _err(409, "not_playable", "這支影片無法在網站上播放")
-    return {"url": f"/api/media/videos/{video_id}?t={create_media_token(user['user_id'], video_id)}"}
+    return {"type": "file", "url": f"/api/media/videos/{video_id}?t={create_media_token(user['user_id'], video_id)}"}
 
 
 @router.get("/media/videos/{video_id}")

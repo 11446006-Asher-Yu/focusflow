@@ -7,12 +7,16 @@
 等待：LISTEN video_queued；API 上傳或重試時 NOTIFY，worker 立刻醒來；另每 30 秒自行檢查一次。
 階段：逐字稿先寫進 segments（embedding 為 NULL），再向量化。
       向量化失敗（例如還沒設定 Gemini 金鑰）時逐字稿會保留，重試時直接跳過最慢的語音辨識。
+YouTube：處理完成後排入上傳（YOUTUBE_UPLOAD_ENABLED=true 時），由另一個執行緒上傳，
+      不會卡住下一支影片的語音辨識；上傳結果不影響影片的處理狀態（手冊圖 6-1-6 步驟 7）。
 """
 import logging
 import signal
 import tempfile
+import threading
 from pathlib import Path
 
+import httpx
 import psycopg
 from psycopg.rows import dict_row
 
@@ -20,6 +24,7 @@ from .config import settings
 from .pipeline import PipelineError
 from .pipeline.chunking import chunk_sentences
 from .pipeline.embedding import EMBEDDING_RULE, document_text, embed_texts, to_pgvector
+from . import youtube
 from .qa import clear_faqs_for_video
 
 log = logging.getLogger("focusflow.worker")
@@ -124,6 +129,8 @@ def process(conn, video: dict) -> None:
                 (vid,),
             )
             clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
+            if youtube.enqueue(cur, vid):
+                log.info("video %s: queued for youtube upload", vid)
         log.info("video %s: completed", vid)
     except PipelineError as e:
         log.warning("video %s: failed %s - %s", vid, e.code, e.message)
@@ -131,6 +138,23 @@ def process(conn, video: dict) -> None:
     except Exception:
         log.exception("video %s: unexpected error", vid)
         fail(conn, vid, "internal_error", "處理時發生未預期的錯誤")
+
+
+def youtube_loop() -> None:
+    """YouTube 上傳執行緒：一次上傳一支；LISTEN youtube_upload，另每 30 秒檢查一次。"""
+    try:
+        with psycopg.connect(settings.database_url, autocommit=True) as conn,              psycopg.connect(settings.database_url, autocommit=True) as listener,              httpx.Client(timeout=60) as client:
+            n = youtube.recover(conn)
+            if n:
+                log.warning("youtube: %d interrupted upload(s) need manual check", n)
+            listener.execute(f"LISTEN {youtube.NOTIFY_CHANNEL}")
+            while not _stop:
+                while not _stop and (job := youtube.claim(conn)):
+                    youtube.run_one(conn, job, client)
+                for _ in listener.notifies(timeout=30, stop_after=1):
+                    pass
+    except Exception:
+        log.exception("youtube upload thread stopped")
 
 
 def main() -> None:
@@ -150,6 +174,9 @@ def main() -> None:
             log.info("requeued %d interrupted video(s)", n)
         listener.execute(f"LISTEN {NOTIFY_CHANNEL}")
         log.info("worker ready (model=%s, embedding=%s)", settings.whisper_model, EMBEDDING_RULE)
+        if settings.youtube_upload_enabled:
+            threading.Thread(target=youtube_loop, name="youtube", daemon=True).start()
+            log.info("youtube upload enabled (privacy=%s)", settings.youtube_privacy_status)
 
         while not _stop:
             while not _stop and (video := claim(conn)):

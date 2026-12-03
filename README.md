@@ -79,6 +79,17 @@ webhook：`POST /api/line/webhook`，以 Channel secret 驗證 `X-Line-Signature
 
 worker 需要額外套件（含原生模組，建議只裝在 Linux 主機）：`pip install -r requirements-worker.txt`。
 
+## YouTube 自動上傳
+
+手冊 FR-08：影片處理完成後，由系統代為上傳到專題的 YouTube 頻道（不公開），之後學生看影片改用 YouTube 嵌入播放器，減輕主機頻寬。教師與學生都不需要 YouTube 帳號。
+
+- 管理員在「管理後台」按「連線 YouTube」，用擁有頻道的 Google 帳號同意一次授權；refresh token 只存在伺服器資料庫
+- 影片處理完成後自動排入上傳；課程頁每支影片會顯示 YouTube 狀態（等待上傳／上傳中／已上傳／失敗）
+- 失敗時：送出檔案之前失敗可以按「重試上傳」（最多 3 次）；送出途中或之後失敗不開放重試，請先到 YouTube Studio 確認是否已有這支影片
+- 上傳後會讀回實際隱私狀態；如果 YouTube 把影片設成私人，網站改回播放主機上的檔案，並在課程頁提示
+- 預設關閉。需要在 `backend/.env` 設定 `YOUTUBE_UPLOAD_ENABLED=true`、`YOUTUBE_CLIENT_ID`、`YOUTUBE_CLIENT_SECRET`、`PUBLIC_BASE_URL`，並在 Google Cloud 的 OAuth 用戶端（網頁應用程式）加入重新導向 URI `https://你的網域/api/youtube/oauth/callback`
+- YouTube Data API 每個專案每天的上傳次數有限，超過時會標記失敗，隔天可重試
+
 ## 本機開發
 
 需要：Python 3.12 以上、Node.js 20.19 以上、PostgreSQL 16 以上並安裝 pgvector、FFmpeg。

@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.6
+# FocusFlow（個人實作版）資料庫設計 v0.7
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -17,6 +17,7 @@ erDiagram
     courses ||--o{ course_videos : ""
     videos ||--o{ course_videos : "掛載 N:M"
     videos ||--o| youtube_uploads : "自動上傳"
+    users ||--o{ youtube_credentials : "連線頻道（最多一筆）"
     courses ||--o{ video_batches : ""
     video_batches ||--|{ video_batch_items : ""
     videos |o--o{ video_batch_items : ""
@@ -122,7 +123,7 @@ erDiagram
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
 
-共 **20 張表＋2 個檢視表**。
+共 **21 張表＋2 個檢視表**。
 
 ## 尚未拍板 / 需要確認
 
@@ -131,3 +132,5 @@ erDiagram
 3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line'、同一門課、`line_accounts.context_since` 之後的最近幾筆。切換課程時只要把 context_since 改成現在，就等於清空對話紀錄，不必刪資料（v0.6）。綁定碼只存 SHA-256。
 4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
 5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。
+6. **YouTube refresh token 以明文存在 `youtube_credentials`**（未拍板（candidate））：整個系統只有一筆、只有後端讀得到，API 回應不會帶出；要不要改用加密欄位或 GCP Secret Manager 待定。表用 `CHECK (credential_id = 1)` 限制只能有一筆。
+7. **YouTube 上傳重試**：送出影片檔之前失敗才標記可重試；送出途中或之後失敗標記不可重試，避免重複上傳，需先到 YouTube Studio 確認。主機重啟時卡在「上傳中」的工作一律改成失敗、不可重試。最多 3 次。

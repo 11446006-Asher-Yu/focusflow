@@ -91,3 +91,24 @@ def decode_media_token(token: str, video_id: int) -> bool:
         return payload["typ"] == "media" and payload["vid"] == video_id
     except (jwt.PyJWTError, KeyError):
         return False
+
+
+# Google 授權流程的 state：防 CSRF，並記下是哪位管理員發起的（回呼是瀏覽器導回，沒有 Authorization 標頭）。
+# 刻意不含 sub，不能拿來當登入憑證。
+OAUTH_STATE_MINUTES = 10
+
+
+def create_oauth_state(user_id: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {"typ": "oauth_youtube", "uid": user_id, "iat": now,
+               "exp": now + timedelta(minutes=OAUTH_STATE_MINUTES)}
+    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def decode_oauth_state(state: str) -> int | None:
+    try:
+        payload = jwt.decode(state, settings.jwt_secret, algorithms=[ALGORITHM],
+                             options={"require": ["typ", "uid", "exp"]})
+        return int(payload["uid"]) if payload["typ"] == "oauth_youtube" else None
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None

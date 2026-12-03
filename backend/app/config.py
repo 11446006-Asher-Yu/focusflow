@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     line_bot_id: str = ""                        # 官方帳號 ID（例如 @408zauec），用來產生加好友與傳送綁定碼的連結
     public_base_url: str = "http://localhost:5173"   # 網站對外網址，LINE 回答裡的影片連結用
     line_bind_minutes: int = 10                  # 綁定碼有效時間（手冊 UC-05）
+    youtube_upload_enabled: bool = False         # 手冊：YOUTUBE_UPLOAD_ENABLED，預設關閉
+    youtube_client_id: str = ""                  # Google OAuth 用戶端（網頁應用程式）
+    youtube_client_secret: str = ""
+    youtube_privacy_status: str = "unlisted"     # 不公開：可嵌入播放，不會出現在搜尋與頻道頁
+    youtube_max_attempts: int = 3
 
 
 settings = Settings()
