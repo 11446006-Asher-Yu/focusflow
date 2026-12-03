@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.4，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.5，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       不含短影音、問題回報、頭貼、視覺片段、上層片段。
@@ -20,6 +20,8 @@ CREATE TABLE users (
     role                VARCHAR(10)  NOT NULL DEFAULT 'student'
                         CHECK (role IN ('student', 'teacher', 'admin')),
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
+    password_changed_at TIMESTAMPTZ,                         -- 簽進登入憑證當密碼版本，改密碼後舊憑證失效
+    must_change_password BOOLEAN     NOT NULL DEFAULT FALSE,  -- CSV 匯入建立（初始密碼為學號）時為 TRUE
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now()
 );

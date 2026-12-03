@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
@@ -7,6 +7,7 @@ import TeacherHome from './TeacherHome.jsx'
 export function Layout({ children }) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   function logout() {
     const wasAdmin = user.role === 'admin'
@@ -20,10 +21,17 @@ export function Layout({ children }) {
         <strong>FocusFlow</strong>
         <span className="tag">{ROLE_LABEL[user.role]}</span>
         <span className="spacer" />
-        <span className="muted">{user.name}</span>
+        <Link className="user-link" to="/profile" title="個人資料">{user.name}</Link>
         <button className="ghost" onClick={logout}>登出</button>
       </header>
-      <main>{children}</main>
+      <main>
+        {user.must_change_password && location.pathname !== '/profile' && (
+          <p className="notice">
+            你的密碼還是教師匯入名單時設定的初始密碼（學號），請盡快<Link to="/profile#password">修改密碼</Link>。
+          </p>
+        )}
+        {children}
+      </main>
     </>
   )
 }

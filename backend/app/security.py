@@ -50,22 +50,24 @@ def verify_password(password: str, password_hash: str | None) -> bool:
     return hmac.compare_digest(dk, base64.b64decode(expected)) and password_hash is not None
 
 
-def create_token(user_id: int, role: str) -> str:
+def create_token(user_id: int, role: str, pv: int = 0) -> str:
+    """pv：簽發當下的密碼版本（password_changed_at 的毫秒數，沒改過為 0）。改密碼後版本不同，舊憑證即失效。"""
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
         "role": role,
+        "pv": pv,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> int | None:
-    """回傳 user_id；憑證無效或過期回傳 None。角色一律以資料庫為準，不信任 token 內的 role。"""
+def decode_token(token: str) -> tuple[int, int] | None:
+    """回傳 (user_id, 密碼版本)；憑證無效或過期回傳 None。角色一律以資料庫為準，不信任 token 內的 role。"""
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
-        return int(payload["sub"])
+        return int(payload["sub"]), int(payload.get("pv", 0))
     except (jwt.PyJWTError, ValueError, KeyError):
         return None
 

@@ -5,6 +5,7 @@ import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Login from './pages/Login.jsx'
+import ProfilePage from './pages/ProfilePage.jsx'
 import Register from './pages/Register.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
 
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
           <Route path="/teacher/courses/:courseId" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
+          <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,4 +1,4 @@
-"""註冊與登入（手冊 UC-01、FR-01、FR-02、FR-04）。
+"""註冊、登入、個人資料與修改密碼（手冊 UC-01、UC-06、FR-01、FR-02、FR-04）。
 
 登入判斷順序依手冊圖 5-3-1：
   1. 該 Email 是否在鎖定期間（E2）—— 鎖定時不比對密碼
@@ -9,13 +9,14 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, status
+from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 from ..config import settings
 from ..db import pool
-from ..deps import USER_PUBLIC_COLUMNS, CurrentUser
+from ..deps import PASSWORD_VERSION, USER_PUBLIC_COLUMNS, CurrentUser
 from ..security import PASSWORD_MAX_BYTES, create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -31,9 +32,9 @@ def _error(status_code: int, code: str, message: str, **extra) -> HTTPException:
     return HTTPException(status_code, {"code": code, "message": message, **extra})
 
 
-def _token_response(user: dict) -> dict:
+def _token_response(user: dict, pv: int = 0) -> dict:
     return {
-        "access_token": create_token(user["user_id"], user["role"]),
+        "access_token": create_token(user["user_id"], user["role"], pv),
         "token_type": "bearer",
         "user": user,
     }
@@ -129,7 +130,8 @@ def login(body: LoginIn):
                          retry_after_minutes=locked["minutes_left"])
 
         # 2. Email 與密碼
-        cur.execute(f"SELECT {USER_PUBLIC_COLUMNS}, password_hash FROM users WHERE email = %s", (email,))
+        cur.execute(f"SELECT {USER_PUBLIC_COLUMNS}, {PASSWORD_VERSION}, password_hash FROM users WHERE email = %s",
+                    (email,))
         row = cur.fetchone()
         if not verify_password(body.password, row["password_hash"] if row else None):
             result = _record_failure(cur, email)
@@ -140,7 +142,7 @@ def login(body: LoginIn):
             raise _error(401, "invalid_credentials", f"Email 或密碼錯誤，還可以再試 {result['remaining']} 次",
                          remaining=result["remaining"])
 
-        user = {k: v for k, v in row.items() if k != "password_hash"}
+        user = {k: v for k, v in row.items() if k not in ("password_hash", "pv")}
         cur.execute("DELETE FROM login_attempts WHERE email = %s", (email,))
         conn.commit()
 
@@ -157,7 +159,7 @@ def login(body: LoginIn):
             "INSERT INTO usage_logs (user_id, event, metadata) VALUES (%s, 'login', %s)",
             (user["user_id"], Jsonb({"role": user["role"]})),
         )
-    return _token_response(user)
+    return _token_response(user, row["pv"])
 
 
 # ---------------------------------------------------------------- 目前登入者
@@ -165,3 +167,88 @@ def login(body: LoginIn):
 @router.get("/me")
 def me(user: CurrentUser):
     return {"user": user}
+
+
+# ---------------------------------------------------------------- 個人資料與修改密碼（手冊 UC-06、表 6-1-15）
+#   只改姓名不需要密碼；改 Email 或密碼涉及帳號控制權，必須輸入目前密碼（E3）。
+#   目前密碼輸錯會計入登入失敗次數，避免別人拿到已登入的畫面後反覆猜密碼。
+
+def _check_current_password(cur, conn, user: dict, password: str) -> None:
+    cur.execute(
+        """SELECT CEIL(EXTRACT(EPOCH FROM (locked_until - now())) / 60)::int AS minutes_left
+           FROM login_attempts WHERE email = %s AND locked_until > now()""",
+        (user["email"],),
+    )
+    locked = cur.fetchone()
+    if locked:
+        raise _error(423, "locked", f"密碼錯誤次數過多，請於 {locked['minutes_left']} 分鐘後再試",
+                     retry_after_minutes=locked["minutes_left"])
+    cur.execute("SELECT password_hash FROM users WHERE user_id = %s", (user["user_id"],))
+    if not verify_password(password, cur.fetchone()["password_hash"]):
+        result = _record_failure(cur, user["email"])
+        conn.commit()
+        if result["remaining"] == 0:
+            raise _error(423, "locked", f"密碼錯誤次數過多，請於 {settings.login_lock_minutes} 分鐘後再試",
+                         retry_after_minutes=settings.login_lock_minutes)
+        raise _error(400, "current_password_incorrect", f"目前密碼錯誤，還可以再試 {result['remaining']} 次",
+                     remaining=result["remaining"])
+    cur.execute("DELETE FROM login_attempts WHERE email = %s", (user["email"],))
+
+
+class ProfileIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    email: EmailStr | None = None
+    current_password: str | None = Field(default=None, max_length=1024)
+
+
+@router.patch("/me")
+def update_me(body: ProfileIn, user: CurrentUser):
+    name = body.name if body.name is not None else user["name"]
+    email = normalize_email(body.email) if body.email is not None else user["email"]
+
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        if email != user["email"]:
+            if not body.current_password:
+                raise _error(400, "current_password_required", "變更 Email 需要輸入目前密碼")
+            _check_current_password(cur, conn, user, body.current_password)
+        try:
+            cur.execute(
+                f"""UPDATE users SET name = %s, email = %s, updated_at = now()
+                    WHERE user_id = %s RETURNING {USER_PUBLIC_COLUMNS}""",
+                (name, email, user["user_id"]),
+            )
+        except UniqueViolation:
+            conn.rollback()
+            raise _error(409, "email_taken", "這個 Email 已經被其他帳號使用") from None
+        return {"user": cur.fetchone()}
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=8)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_bytes(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > PASSWORD_MAX_BYTES:
+            raise ValueError("密碼太長（最多 256 個位元組）")
+        return v
+
+
+@router.post("/password")
+def change_password(body: PasswordIn, user: CurrentUser):
+    """改密碼後，其他裝置上的登入一律失效；這次的請求回傳新的登入憑證，讓目前畫面不必重新登入。"""
+    if body.new_password == body.current_password:
+        raise _error(400, "password_same", "新密碼不能與目前密碼相同")
+    new_hash = hash_password(body.new_password)       # scrypt 較慢，先在交易外算好
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        _check_current_password(cur, conn, user, body.current_password)
+        cur.execute(
+            f"""UPDATE users SET password_hash = %s, password_changed_at = now(),
+                                 must_change_password = FALSE, updated_at = now()
+                WHERE user_id = %s RETURNING {USER_PUBLIC_COLUMNS}, {PASSWORD_VERSION}""",
+            (new_hash, user["user_id"]),
+        )
+        updated = cur.fetchone()
+    pv = updated.pop("pv")
+    return _token_response(updated, pv)

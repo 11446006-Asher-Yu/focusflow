@@ -112,3 +112,9 @@ button.linkish { background: none; border: none; padding: 0; color: var(--primar
 .import-result { margin-top: 6px; }
 .import-result .small { margin: 0; }
 .skipped { margin: 6px 0 0; padding-left: 18px; color: #b45309; }
+
+/* 個人資料 */
+.topbar .user-link { color: #6b7280; text-decoration: none; }
+.topbar .user-link:hover { color: var(--primary); text-decoration: underline; }
+.notice { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; font-size: 14px; }
+.notice a { color: inherit; font-weight: 600; }

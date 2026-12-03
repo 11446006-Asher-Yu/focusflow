@@ -198,8 +198,8 @@ def import_enrollments(course_id: int, user: Manager, file: UploadFile = File(..
             account = existing.get(v["email"])
             if account is None:
                 cur.execute(
-                    """INSERT INTO users (name, email, password_hash, role)
-                       VALUES (%s, %s, %s, 'student')
+                    """INSERT INTO users (name, email, password_hash, role, must_change_password)
+                       VALUES (%s, %s, %s, 'student', TRUE)
                        ON CONFLICT (email) DO NOTHING
                        RETURNING user_id, email, role, is_active""",
                     (v["name"], v["email"], v["password_hash"]),

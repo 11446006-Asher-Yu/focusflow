@@ -46,8 +46,10 @@ export function AuthProvider({ children }) {
     setState('anonymous')
   }, [])
 
+  const updateUser = useCallback((u) => setUser(u), [])
+
   return (
-    <AuthContext.Provider value={{ state, user, signIn, signOut, retry: verify }}>
+    <AuthContext.Provider value={{ state, user, signIn, signOut, updateUser, retry: verify }}>
       {children}
     </AuthContext.Provider>
   )
