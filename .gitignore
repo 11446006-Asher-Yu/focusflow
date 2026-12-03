@@ -1,0 +1,25 @@
+# 金鑰與環境設定（只提交 .env.example）
+.env
+*.env
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# 上傳檔與處理暫存
+uploads/
+storage/
+*.mp4
+*.wav
+
+# 編輯器 / 系統
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

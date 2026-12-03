@@ -1,0 +1,306 @@
+-- =====================================================================
+-- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
+-- 狀態：草稿，尚未在 PostgreSQL 上實際執行過
+-- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
+--       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
+--       不含短影音、問題回報、頭貼、視覺片段、上層片段。
+-- 時區：時間一律用 TIMESTAMPTZ；「每日提問上限」以 Asia/Taipei 的日期計算。
+-- =====================================================================
+
+CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector
+
+-- ---------------------------------------------------------------------
+-- 1. 帳號
+-- ---------------------------------------------------------------------
+CREATE TABLE users (
+    user_id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name                VARCHAR(100) NOT NULL,
+    email               VARCHAR(255) NOT NULL UNIQUE,        -- 應用層一律轉小寫後寫入
+    password_hash       TEXT         NOT NULL,               -- 只存雜湊，不得回傳給前端
+    role                VARCHAR(10)  NOT NULL DEFAULT 'student'
+                        CHECK (role IN ('student', 'teacher', 'admin')),
+    is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
+    failed_login_count  INT          NOT NULL DEFAULT 0 CHECK (failed_login_count >= 0),
+    locked_until        TIMESTAMPTZ,                         -- 連續登入失敗鎖定
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- 忘記密碼：一位使用者同時最多一筆進行中的重設（1:0..1）
+CREATE TABLE password_resets (
+    user_id       BIGINT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    code_hash     TEXT        NOT NULL,
+    attempts      INT         NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    requested_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at    TIMESTAMPTZ NOT NULL,
+    CHECK (expires_at > requested_at)
+);
+
+-- ---------------------------------------------------------------------
+-- 2. 課程與修課
+-- ---------------------------------------------------------------------
+CREATE TABLE courses (
+    course_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    teacher_id   BIGINT       NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    title        VARCHAR(200) NOT NULL,
+    description  TEXT         NOT NULL DEFAULT '',
+    status       VARCHAR(10)  NOT NULL DEFAULT 'draft'
+                 CHECK (status IN ('draft', 'published', 'archived')),
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_courses_teacher ON courses(teacher_id);
+
+CREATE TABLE enrollments (
+    enrollment_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id      BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    student_id     BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE CASCADE,
+    status         VARCHAR(10) NOT NULL DEFAULT 'active'
+                   CHECK (status IN ('active', 'revoked')),
+    enrolled_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    assigned_by    BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    revoked_at     TIMESTAMPTZ,
+    revoked_by     BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    UNIQUE (course_id, student_id),                      -- 防止重複指派，重試時可用 ON CONFLICT
+    CHECK ((status = 'revoked') = (revoked_at IS NOT NULL))
+);
+CREATE INDEX idx_enrollments_student ON enrollments(student_id, status);
+
+-- ---------------------------------------------------------------------
+-- 3. 影片與處理狀態
+-- ---------------------------------------------------------------------
+CREATE TABLE videos (
+    video_id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    uploaded_by       BIGINT       NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    title             VARCHAR(200) NOT NULL,
+    source_type       VARCHAR(10)  NOT NULL CHECK (source_type IN ('upload', 'youtube')),
+    file_path         TEXT,                        -- 本機上傳檔案路徑
+    file_hash         CHAR(64),                    -- SHA-256，用來偵測重複上傳
+    youtube_video_id  VARCHAR(20),                 -- 貼連結或自動上傳後取得
+    duration_sec      NUMERIC(10,2) CHECK (duration_sec >= 0),
+    -- 處理狀態（手冊 FR-10）：queued → processing → completed / failed
+    status            VARCHAR(12)  NOT NULL DEFAULT 'queued'
+                      CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
+    attempt_count     INT          NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    error_code        VARCHAR(50),
+    error_message     TEXT,
+    queued_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    started_at        TIMESTAMPTZ,
+    completed_at      TIMESTAMPTZ,
+    failed_at         TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK (   (source_type = 'upload'  AND file_path IS NOT NULL)
+           OR (source_type = 'youtube' AND youtube_video_id IS NOT NULL))
+);
+CREATE INDEX idx_videos_status ON videos(status);
+
+-- 課程掛載影片（N:M，手冊 FR-11：同一支影片可掛到多門課，有排序）
+CREATE TABLE course_videos (
+    course_id  BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    video_id   BIGINT      NOT NULL REFERENCES videos(video_id)   ON DELETE CASCADE,
+    position   INT         NOT NULL DEFAULT 0,
+    added_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (course_id, video_id)
+);
+CREATE INDEX idx_course_videos_video ON course_videos(video_id);
+
+-- 自動上傳 YouTube 的狀態（1:0..1，只有本機上傳且啟用自動上傳的影片才有）
+CREATE TABLE youtube_uploads (
+    video_id         BIGINT PRIMARY KEY REFERENCES videos(video_id) ON DELETE CASCADE,
+    status           VARCHAR(10) NOT NULL CHECK (status IN ('uploading', 'uploaded', 'failed')),
+    attempt_count    INT         NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    last_error       TEXT,
+    last_attempt_at  TIMESTAMPTZ,
+    uploaded_at      TIMESTAMPTZ
+);
+
+-- 多影片批次上傳（手冊 FR-09，一批最多 10 支；批次整體狀態由明細推算，不另存）
+CREATE TABLE video_batches (
+    batch_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id   BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    created_by  BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE RESTRICT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE video_batch_items (
+    batch_id       BIGINT       NOT NULL REFERENCES video_batches(batch_id) ON DELETE CASCADE,
+    item_no        SMALLINT     NOT NULL CHECK (item_no BETWEEN 1 AND 10),
+    original_name  VARCHAR(255) NOT NULL,
+    video_id       BIGINT REFERENCES videos(video_id) ON DELETE SET NULL,
+    upload_status  VARCHAR(10)  NOT NULL CHECK (upload_status IN ('uploaded', 'duplicate', 'failed')),
+    error_message  TEXT,
+    PRIMARY KEY (batch_id, item_no)
+);
+
+-- ---------------------------------------------------------------------
+-- 4. 逐字稿片段與向量
+-- ---------------------------------------------------------------------
+-- 向量維度暫定 768：pgvector 的 HNSW 索引對 vector 型別有維度上限（我記得是 2000），
+-- 手冊用的 3072 維可能無法建索引。Gemini embedding 能不能輸出 768 維要實測確認。
+CREATE TABLE segments (
+    segment_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    video_id         BIGINT        NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE,
+    seq              INT           NOT NULL CHECK (seq >= 0),     -- 片段在影片中的順序
+    start_sec        NUMERIC(10,2) NOT NULL CHECK (start_sec >= 0),
+    end_sec          NUMERIC(10,2) NOT NULL,
+    text             TEXT          NOT NULL,
+    embedding        vector(768),                                 -- 向量化完成前可為 NULL
+    embedding_model  VARCHAR(100),
+    UNIQUE (video_id, seq),
+    CHECK (end_sec > start_sec)
+);
+CREATE INDEX idx_segments_embedding ON segments USING hnsw (embedding vector_cosine_ops);
+
+-- 觀看紀錄（手冊 FR-12：看到 80% 算完成，同一支只算一次）
+CREATE TABLE video_views (
+    student_id       BIGINT      NOT NULL REFERENCES users(user_id)   ON DELETE CASCADE,
+    video_id         BIGINT      NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE,
+    first_opened_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at     TIMESTAMPTZ,
+    PRIMARY KEY (student_id, video_id)
+);
+
+-- ---------------------------------------------------------------------
+-- 5. 問答
+-- ---------------------------------------------------------------------
+CREATE TABLE conversations (
+    conversation_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id          BIGINT       NOT NULL REFERENCES users(user_id)     ON DELETE CASCADE,
+    course_id        BIGINT       NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    title            VARCHAR(120) NOT NULL DEFAULT '新對話',
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_conversations_user ON conversations(user_id, course_id, updated_at DESC);
+
+-- 每一次提問（網頁與 LINE 共用一張表；網頁的多輪對話以 conversation_id 串起來）
+-- 課程有提問紀錄時不可實體刪除（RESTRICT），改用 archived 狀態 —— 此規則未拍板
+CREATE TABLE questions (
+    question_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id          BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE RESTRICT,
+    course_id        BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE RESTRICT,
+    conversation_id  BIGINT REFERENCES conversations(conversation_id)  ON DELETE SET NULL,
+    channel          VARCHAR(5)  NOT NULL CHECK (channel IN ('web', 'line')),
+    question_text    TEXT        NOT NULL,                 -- 字數上限（預設 50）由應用層檢查
+    answer_text      TEXT,
+    status           VARCHAR(10) NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending', 'answered', 'no_match', 'failed')),
+    from_faq         BOOLEAN     NOT NULL DEFAULT FALSE,   -- 命中常見問題快取
+    error_code       VARCHAR(50),
+    asked_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    answered_at      TIMESTAMPTZ,
+    CHECK (channel = 'web' OR conversation_id IS NULL)
+);
+CREATE INDEX idx_questions_user_time   ON questions(user_id, asked_at);     -- 每日提問上限
+CREATE INDEX idx_questions_course_time ON questions(course_id, asked_at DESC);
+
+-- 回答引用的片段（快照：保留回答當下的影片標題、時間與文字，影片刪除後紀錄仍在）
+CREATE TABLE question_sources (
+    question_id  BIGINT        NOT NULL REFERENCES questions(question_id) ON DELETE CASCADE,
+    rank         SMALLINT      NOT NULL CHECK (rank >= 1),
+    segment_id   BIGINT REFERENCES segments(segment_id) ON DELETE SET NULL,
+    video_id     BIGINT,                      -- 快照，不設 FK
+    video_title  VARCHAR(200)  NOT NULL,      -- 快照
+    start_sec    NUMERIC(10,2) NOT NULL,
+    end_sec      NUMERIC(10,2) NOT NULL,
+    excerpt      TEXT          NOT NULL,      -- 快照
+    score        REAL,
+    PRIMARY KEY (question_id, rank)
+);
+
+-- 常見問題快取（手冊 FR-16）
+CREATE TABLE faqs (
+    faq_id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id            BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    normalized_question  TEXT        NOT NULL,
+    question_text        TEXT        NOT NULL,
+    answer_text          TEXT        NOT NULL,
+    sources              JSONB       NOT NULL DEFAULT '[]',   -- 引用片段快照
+    question_embedding   vector(768),
+    hit_count            INT         NOT NULL DEFAULT 0 CHECK (hit_count >= 0),
+    last_hit_at          TIMESTAMPTZ,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (course_id, normalized_question)
+);
+
+-- ---------------------------------------------------------------------
+-- 6. LINE
+-- ---------------------------------------------------------------------
+-- LINE 綁定（1:0..1；一個 LINE 帳號只能綁一位使用者）
+CREATE TABLE line_accounts (
+    user_id           BIGINT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+    line_user_id      VARCHAR(64) NOT NULL UNIQUE,
+    active_course_id  BIGINT REFERENCES courses(course_id) ON DELETE SET NULL,
+    chat_state        VARCHAR(30) NOT NULL DEFAULT 'idle'
+                      CHECK (chat_state IN ('idle', 'awaiting_course_selection')),
+    bound_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 一次性綁定碼（10 分鐘有效；PostgreSQL 沒有 TTL，改由排程定期刪除過期資料）
+CREATE TABLE line_bind_tokens (
+    token       CHAR(64)    PRIMARY KEY,
+    user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    CHECK (expires_at > created_at)
+);
+
+-- ---------------------------------------------------------------------
+-- 7. 通知與使用紀錄
+-- ---------------------------------------------------------------------
+CREATE TABLE notifications (
+    notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    recipient_id     BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement')),
+    title            VARCHAR(120)  NOT NULL,
+    content          VARCHAR(2000) NOT NULL,
+    course_id        BIGINT REFERENCES courses(course_id) ON DELETE CASCADE,
+    video_id         BIGINT REFERENCES videos(video_id)   ON DELETE CASCADE,
+    created_by       BIGINT REFERENCES users(user_id)     ON DELETE SET NULL,
+    dedupe_key       VARCHAR(100),                       -- 防止同一事件重複通知
+    read_at          TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX uq_notifications_dedupe
+    ON notifications(recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+CREATE INDEX idx_notifications_inbox ON notifications(recipient_id, read_at, created_at DESC);
+
+-- 使用紀錄（儀表板統計用；稽核歷史，刪除課程時保留）
+CREATE TABLE usage_logs (
+    log_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    course_id   BIGINT REFERENCES courses(course_id) ON DELETE SET NULL,
+    event       VARCHAR(20) NOT NULL
+                CHECK (event IN ('login', 'video_open', 'video_complete', 'ask', 'line_bind')),
+    metadata    JSONB       NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_usage_logs_time ON usage_logs(created_at);
+CREATE INDEX idx_usage_logs_user ON usage_logs(user_id, created_at);
+
+-- ---------------------------------------------------------------------
+-- 8. 檢視表（衍生資料用查詢算出，不另存欄位）
+-- ---------------------------------------------------------------------
+-- 學生在每門課的觀看進度（手冊是存成 enrollments.progress 欄位，這裡改成即時計算）
+CREATE VIEW v_course_progress AS
+SELECT e.course_id,
+       e.student_id,
+       COUNT(cv.video_id)          AS total_videos,
+       COUNT(vv.completed_at)      AS completed_videos,
+       CASE WHEN COUNT(cv.video_id) = 0 THEN 0
+            ELSE ROUND(100.0 * COUNT(vv.completed_at) / COUNT(cv.video_id))
+       END                         AS progress_pct
+FROM enrollments e
+LEFT JOIN course_videos cv ON cv.course_id = e.course_id
+LEFT JOIN video_views   vv ON vv.video_id = cv.video_id AND vv.student_id = e.student_id
+WHERE e.status = 'active'
+GROUP BY e.course_id, e.student_id;
+
+-- 每日提問次數（網頁＋LINE 合併，依台灣日期）
+CREATE VIEW v_daily_question_count AS
+SELECT user_id,
+       (asked_at AT TIME ZONE 'Asia/Taipei')::date AS ask_date,
+       COUNT(*)                                     AS question_count
+FROM questions
+GROUP BY user_id, (asked_at AT TIME ZONE 'Asia/Taipei')::date;

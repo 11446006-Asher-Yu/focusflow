@@ -1,0 +1,122 @@
+# FocusFlow（個人實作版）資料庫設計 v0.1 草稿
+
+> 狀態：**草稿，待確認**。SQL 在 [`../db/schema.sql`](../db/schema.sql)，尚未在 PostgreSQL 上實際執行。
+> 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
+
+## ERD
+
+```mermaid
+erDiagram
+    users ||--o| password_resets : "重設密碼"
+    users ||--o| line_accounts : "綁定 LINE"
+    users ||--o{ line_bind_tokens : "綁定碼"
+    users ||--o{ courses : "授課 teacher_id"
+    users ||--o{ enrollments : "修課 student_id"
+    courses ||--o{ enrollments : ""
+    users ||--o{ videos : "上傳 uploaded_by"
+    courses ||--o{ course_videos : ""
+    videos ||--o{ course_videos : "掛載 N:M"
+    videos ||--o| youtube_uploads : "自動上傳"
+    courses ||--o{ video_batches : ""
+    video_batches ||--|{ video_batch_items : ""
+    videos |o--o{ video_batch_items : ""
+    videos ||--o{ segments : "切段＋向量"
+    users ||--o{ video_views : ""
+    videos ||--o{ video_views : "觀看"
+    users ||--o{ conversations : ""
+    courses ||--o{ conversations : ""
+    conversations |o--o{ questions : "網頁多輪"
+    users ||--o{ questions : "提問"
+    courses ||--o{ questions : ""
+    questions ||--o{ question_sources : "引用"
+    segments |o--o{ question_sources : "快照來源"
+    courses ||--o{ faqs : "快取"
+    users ||--o{ notifications : "收件"
+    users ||--o{ usage_logs : ""
+    line_accounts }o--o| courses : "目前提問課程"
+
+    users {
+        bigint user_id PK
+        varchar email UK
+        text password_hash
+        varchar role "student/teacher/admin"
+        boolean is_active
+        timestamptz locked_until
+    }
+    courses {
+        bigint course_id PK
+        bigint teacher_id FK
+        varchar title
+        varchar status "draft/published/archived"
+    }
+    enrollments {
+        bigint enrollment_id PK
+        bigint course_id FK "UK(course_id, student_id)"
+        bigint student_id FK
+        varchar status "active/revoked"
+    }
+    videos {
+        bigint video_id PK
+        bigint uploaded_by FK
+        varchar source_type "upload/youtube"
+        varchar youtube_video_id
+        varchar status "queued/processing/completed/failed"
+        int attempt_count
+    }
+    course_videos {
+        bigint course_id PK,FK
+        bigint video_id PK,FK
+        int position
+    }
+    segments {
+        bigint segment_id PK
+        bigint video_id FK "UK(video_id, seq)"
+        int seq
+        numeric start_sec
+        numeric end_sec
+        text text
+        vector embedding "768 維，HNSW cosine"
+    }
+    questions {
+        bigint question_id PK
+        bigint user_id FK
+        bigint course_id FK
+        bigint conversation_id FK "可為 NULL"
+        varchar channel "web/line"
+        varchar status "pending/answered/no_match/failed"
+        boolean from_faq
+    }
+    question_sources {
+        bigint question_id PK,FK
+        smallint rank PK
+        bigint segment_id FK "SET NULL"
+        varchar video_title "快照"
+        numeric start_sec "快照"
+    }
+```
+
+完整欄位與限制見 `schema.sql`。ERD 只列主要欄位。
+
+## 對照手冊：取捨
+
+| 手冊（MongoDB 集合） | 本設計 | 改動原因 |
+|---|---|---|
+| users（內嵌 avatar、passwordReset、LINE 欄位、LINE 對話歷史） | `users`＋`password_resets`＋`line_accounts`（各 1:0..1） | 可選的子文件拆成獨立表，users 不會有一堆 NULL 欄位 |
+| courses.videoIds[]＋videos.courseId（兩條關聯） | 只留 `course_videos`（N:M，含排序） | 消除兩條關聯並存的重複；權限一律經由 course_videos 判斷 |
+| enrollments.watchedVideoIds[]、progress | `video_views`＋檢視表 `v_course_progress` | 陣列拆表；進度是衍生資料，改用查詢計算，避免不一致 |
+| videos.processing、youtubeUpload 子文件 | 處理狀態攤平在 `videos`；YouTube 上傳另開 `youtube_uploads` | 每支影片都有處理狀態；只有部分影片有 YouTube 上傳 |
+| videobatches.items[]、status | `video_batches`＋`video_batch_items` | 陣列拆表；批次狀態由明細推算，不另存 |
+| video_segments_text（以字串對應影片、chunkId 不唯一） | `segments`，FK 指向 videos，`UNIQUE(video_id, seq)` | 補上真正的外鍵與唯一性 |
+| questions＋conversations＋messages（三者部分重複） | `conversations`＋`questions`（一列＝一問一答）＋`question_sources` | 網頁與 LINE 共用 questions，每日上限可直接計數；引用改為子表 |
+| faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
+| video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
+
+共 **19 張表＋2 個檢視表**。
+
+## 尚未拍板 / 需要確認
+
+1. **向量維度**：暫定 768。手冊用 3072 維，但我記得 pgvector 的 HNSW 索引對 `vector` 有 2000 維上限，Gemini embedding 能否輸出 768 維要實測。
+2. **課程刪除**：有提問紀錄的課程禁止實體刪除（questions 用 RESTRICT），改用「封存」。手冊是允許刪除課程但保留紀錄。
+3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line' 的最近幾筆。
+4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
+5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。
