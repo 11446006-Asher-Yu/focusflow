@@ -25,10 +25,32 @@ class Settings(BaseSettings):
     login_window_minutes: int = 15
     login_lock_minutes: int = 15
 
-    # 外部服務（之後的步驟才會用到）
+    # 影片處理（手冊表 7-2-3 正式環境設定）
+    storage_dir: str = "storage"                 # 上傳影片存放處（相對 backend/ 或絕對路徑）
+    models_dir: str = "storage/models"           # Whisper 模型下載位置
+    whisper_model: str = "small"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
+    whisper_language: str = "zh"
+    whisper_beam_size: int = 5
+    chunk_max_chars: int = 220
+    chunk_max_sentences: int = 6
+    chunk_max_seconds: float = 45
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dim: int = 768                     # 須與 segments.embedding 的 vector(768) 一致
+
+    # 外部服務
     gemini_api_key: str = ""
     line_channel_secret: str = ""
     line_channel_access_token: str = ""
 
 
 settings = Settings()
+
+BACKEND_DIR = ENV_FILE.parent
+
+
+def resolve_path(p: str) -> Path:
+    """相對路徑一律以 backend/ 為基準。"""
+    path = Path(p)
+    return path if path.is_absolute() else BACKEND_DIR / path

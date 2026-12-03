@@ -22,6 +22,24 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   }
 }
 
+// 上傳檔案（用 XMLHttpRequest 才拿得到上傳進度）；onProgress 收到 0～1
+export function upload(path, formData, onProgress) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', path)
+    const t = tokenStore.get()
+    if (t) xhr.setRequestHeader('Authorization', `Bearer ${t}`)
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total) }
+    xhr.onload = () => {
+      let data = null
+      try { data = JSON.parse(xhr.responseText) } catch { /* 非 JSON 回應 */ }
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data })
+    }
+    xhr.onerror = () => resolve({ ok: false, status: 0, data: null })
+    xhr.send(formData)
+  })
+}
+
 // 把後端錯誤轉成給使用者看的一句話
 export function errorMessage(res) {
   if (res.status === 0) return '無法連線到伺服器，請稍後再試'
@@ -34,6 +52,7 @@ export function errorMessage(res) {
     if (field === 'name') return '請輸入姓名'
     return '輸入資料格式不正確'
   }
+  if (res.status === 413) return '檔案太大，影片上限為 500 MB'
   if (res.status >= 500) return '伺服器發生錯誤，請稍後再試'
   return `發生錯誤（HTTP ${res.status}）`
 }

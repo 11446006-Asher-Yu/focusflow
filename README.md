@@ -4,7 +4,7 @@
 
 依據學長姐「FocusFlow AI」系統手冊的需求，由本人從零實作（資料庫管理課期末作業）。
 
-> 開發中。目前完成：專案骨架、資料庫綱要 v0.2、學生註冊與三種角色登入（含登入失敗鎖定），已部署到 https://focusflow-demo.duckdns.org 。
+> 開發中。目前完成：資料庫綱要 v0.3、學生註冊與三種角色登入（含登入失敗鎖定）、教師建立課程與上傳影片、影片處理流程（逐字稿、切段、向量化），已部署到 https://focusflow-demo.duckdns.org 。
 
 ## 技術
 
@@ -23,7 +23,22 @@ backend/    FastAPI 後端
 frontend/   React 前端
 db/         schema.sql（資料庫綱要）、migrations/（對既有資料庫的變更）
 docs/       設計文件（資料庫設計與 ERD）
+deploy/     主機設定：systemd 服務、nginx、部署腳本
 ```
+
+## 影片處理流程
+
+教師上傳影片（500 MB 以內）後，影片進入 `queued`，由獨立的 worker 程序處理（`python -m app.worker`）：
+
+1. FFmpeg 抽出 16 kHz 單聲道音訊
+2. Faster-Whisper（small、CPU、int8、中文）轉成帶時間戳的逐句文字，再以 OpenCC 轉為台灣正體
+3. 依時間合併相鄰句子切段（每段最多 220 字、6 句、45 秒，一句不會被切開）
+4. Gemini `gemini-embedding-2` 轉成 768 維向量，存進 pgvector（HNSW 索引）
+5. 狀態 `queued → processing → completed`，失敗為 `failed`，教師可重試
+
+資料庫設計重點：worker 用 `SELECT … FOR UPDATE SKIP LOCKED` 認領影片（多個 worker 也不會重複處理），上傳或重試時用 `NOTIFY` 立即叫醒 worker；同一個檔案（SHA-256）只處理一次；逐字稿先存檔，向量化失敗時重試不必重跑語音辨識。
+
+worker 需要額外套件（含原生模組，建議只裝在 Linux 主機）：`pip install -r requirements-worker.txt`。
 
 ## 本機開發
 

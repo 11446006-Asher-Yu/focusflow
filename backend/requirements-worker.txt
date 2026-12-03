@@ -1,0 +1,4 @@
+# 影片處理 worker 專用（含原生模組，只裝在 Linux 主機上）
+-r requirements.txt
+faster-whisper>=1.1
+opencc-python-reimplemented>=0.1.7

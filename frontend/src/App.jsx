@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, ROLE_HOME, useAuth } from './auth.jsx'
 import AdminEntry from './pages/AdminEntry.jsx'
+import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/admin" element={<AdminEntry />} />
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
+          <Route path="/teacher/courses/:courseId" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

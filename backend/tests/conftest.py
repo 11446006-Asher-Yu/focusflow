@@ -8,6 +8,9 @@ if not TEST_URL.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
     pytest.exit("請設定 TEST_DATABASE_URL，且資料庫名稱須以 _test 結尾", returncode=2)
 os.environ["DATABASE_URL"] = TEST_URL
 os.environ.setdefault("JWT_SECRET", "test-secret-only-for-pytest-0123456789")
+import tempfile  # noqa: E402
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="ff-test-storage-")
+os.environ["GEMINI_API_KEY"] = ""      # 測試不呼叫真的 Gemini
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -39,6 +42,16 @@ def make_user():
                 (name, email, hash_password(password), role, active),
             ).fetchone()[0]
     return _make
+
+
+@pytest.fixture
+def auth(client, make_user):
+    """建立指定角色的帳號並回傳 Authorization header。"""
+    def _auth(email, role="student", **kw):
+        make_user(email, role=role, **kw)
+        r = client.post("/api/auth/login", json={"email": email, "password": "password123", "role": role})
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    return _auth
 
 
 @pytest.fixture

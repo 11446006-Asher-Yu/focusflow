@@ -1,0 +1,19 @@
+[Unit]
+Description=FocusFlow video processing worker (FFmpeg + Faster-Whisper + Gemini embedding)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=focusflow-deploy
+WorkingDirectory=/srv/focusflow/backend
+ExecStart=/srv/focusflow/backend/.venv/bin/python -m app.worker
+Restart=always
+RestartSec=5
+# 語音辨識很吃 CPU：降低優先權，讓網站在處理影片時仍然順暢
+Nice=10
+CPUWeight=50
+# 處理到一半被停止時，worker 下次啟動會把影片放回佇列
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

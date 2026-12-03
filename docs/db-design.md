@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.2
+# FocusFlow（個人實作版）資料庫設計 v0.3
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -114,6 +114,7 @@ erDiagram
 | video_segments_text（以字串對應影片、chunkId 不唯一） | `segments`，FK 指向 videos，`UNIQUE(video_id, seq)` | 補上真正的外鍵與唯一性 |
 | questions＋conversations＋messages（三者部分重複） | `conversations`＋`questions`（一列＝一問一答）＋`question_sources` | 網頁與 LINE 共用 questions，每日上限可直接計數；引用改為子表 |
 | users 內的登入失敗次數與鎖定時間 | 獨立的 `login_attempts`（以 email 為主鍵，與 users 無外鍵） | 手冊規定以「同一 Email」累計，Email 不存在也要計；放在 users 做不到，且可避免從回應差異得知 Email 是否已註冊（v0.2） |
+| videos.fileHash 只用來比對 | `videos.file_hash` 部分唯一索引（`WHERE file_hash IS NOT NULL`） | 同一個檔案只處理一次；重複上傳改為把既有影片掛到課程，兩人同時上傳也不會建出兩筆（v0.3） |
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
 
@@ -121,7 +122,7 @@ erDiagram
 
 ## 尚未拍板 / 需要確認
 
-1. **向量維度**：暫定 768。手冊用 3072 維，但我記得 pgvector 的 HNSW 索引對 `vector` 有 2000 維上限，Gemini embedding 能否輸出 768 維要實測。
+1. ~~**向量維度**~~：已確定 768。Gemini API 文件說明 `gemini-embedding-2` 支援 `output_dimensionality=768`（官方建議值之一）並自動正規化，可建 HNSW 索引；手冊的 3072 維超過 pgvector `vector` 型別的 HNSW 上限。
 2. **課程刪除**：有提問紀錄的課程禁止實體刪除（questions 用 RESTRICT），改用「封存」。手冊是允許刪除課程但保留紀錄。
 3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line' 的最近幾筆。
 4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。

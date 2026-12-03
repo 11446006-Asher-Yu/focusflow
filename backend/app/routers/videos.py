@@ -1,0 +1,203 @@
+"""影片上傳、處理狀態與重試（手冊 UC-03、FR-08、FR-10）。
+
+上傳後影片進入 queued，並以 PostgreSQL NOTIFY 叫醒 worker（app/worker.py）；
+實際的音訊抽取、語音辨識、切段與向量化都在 worker 進行，不佔用 API 的請求時間。
+"""
+import hashlib
+import json
+import os
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from psycopg.rows import dict_row
+
+from ..config import resolve_path, settings
+from ..db import pool
+from ..deps import CurrentUser, require_roles
+from .courses import get_course_for_manage, get_course_for_view
+
+router = APIRouter(prefix="/api", tags=["videos"])
+
+ManageUser = Annotated[dict, Depends(require_roles("teacher", "admin"))]
+
+ALLOWED_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
+CHUNK = 1024 * 1024
+NOTIFY_CHANNEL = "video_queued"
+
+VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.duration_sec, v.status,
+                   v.attempt_count, v.error_code, v.error_message, v.queued_at, v.started_at,
+                   v.completed_at, v.failed_at, v.created_at, cv.position,
+                   (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segment_count,
+                   (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
+                                                     AND s.embedding IS NOT NULL) AS embedded_count"""
+
+
+def _err(code: int, key: str, message: str) -> HTTPException:
+    return HTTPException(code, {"code": key, "message": message})
+
+
+def storage_dirs() -> tuple[Path, Path]:
+    root = resolve_path(settings.storage_dir)
+    videos, tmp = root / "videos", root / "tmp"
+    videos.mkdir(parents=True, exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    return videos, tmp
+
+
+def probe(path: Path) -> dict:
+    """用 ffprobe 確認是影片且有聲音，並取得長度。"""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", str(path)],
+            capture_output=True, text=True, timeout=60, check=True,
+        ).stdout
+        info = json.loads(out)
+    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+        return {"is_video": False}
+    types = {s.get("codec_type") for s in info.get("streams", [])}
+    try:
+        duration = float(info.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        duration = None
+    return {"is_video": "video" in types, "has_audio": "audio" in types, "duration": duration}
+
+
+# ---------------------------------------------------------------- 上傳
+
+@router.post("/courses/{course_id}/videos", status_code=status.HTTP_201_CREATED)
+def upload_video(course_id: int, request: Request, user: ManageUser,
+                 file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = ""):
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    if int(request.headers.get("content-length") or 0) > max_bytes + CHUNK:
+        raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
+
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED_EXT:
+        raise _err(400, "not_video", "只接受影片檔（mp4、mov、m4v、mkv、webm、avi）")
+    title = (title or Path(file.filename or "").stem).strip()[:200] or "未命名影片"
+
+    videos_dir, tmp_dir = storage_dirs()
+    tmp_path = tmp_dir / f"{uuid.uuid4().hex}{ext}"
+    sha = hashlib.sha256()
+    size = 0
+    try:
+        with open(tmp_path, "wb") as out:
+            while chunk := file.file.read(CHUNK):
+                size += len(chunk)
+                if size > max_bytes:
+                    raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
+                sha.update(chunk)
+                out.write(chunk)
+        if size == 0:
+            raise _err(400, "empty_file", "檔案是空的")
+
+        info = probe(tmp_path)
+        if not info["is_video"]:
+            raise _err(400, "not_video", "這個檔案不是可讀取的影片")
+        if not info["has_audio"]:
+            raise _err(400, "no_audio", "影片沒有聲音，無法產生逐字稿")
+
+        file_hash = sha.hexdigest()
+        final_path = videos_dir / f"{file_hash}{ext}"
+
+        with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec)
+                   VALUES (%s, %s, 'upload', %s, %s, %s)
+                   ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
+                   RETURNING video_id""",
+                (user["user_id"], title, str(final_path), file_hash, info["duration"]),
+            )
+            row = cur.fetchone()
+            duplicate = row is None
+            if duplicate:
+                # 同一個檔案已上傳過：不重複處理，只把既有影片掛到這門課
+                cur.execute("SELECT video_id FROM videos WHERE file_hash = %s", (file_hash,))
+                video_id = cur.fetchone()["video_id"]
+            else:
+                video_id = row["video_id"]
+                os.replace(tmp_path, final_path)
+                cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))  # commit 時才送出
+
+            cur.execute(
+                """INSERT INTO course_videos (course_id, video_id, position)
+                   SELECT %s, %s, COALESCE(MAX(position), 0) + 1 FROM course_videos WHERE course_id = %s
+                   ON CONFLICT (course_id, video_id) DO NOTHING""",
+                (course_id, video_id, course_id),
+            )
+            cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
+                            JOIN course_videos cv ON cv.video_id = v.video_id AND cv.course_id = %s
+                            WHERE v.video_id = %s""", (course_id, video_id))
+            return {"video": cur.fetchone(), "duplicate": duplicate}
+    finally:
+        tmp_path.unlink(missing_ok=True)
+        file.file.close()
+
+
+# ---------------------------------------------------------------- 列表
+
+@router.get("/courses/{course_id}/videos")
+def list_videos(course_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_view(cur, course_id, user)
+        only_ready = "AND v.status = 'completed'" if user["role"] == "student" else ""
+        cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
+                        JOIN course_videos cv ON cv.video_id = v.video_id
+                        WHERE cv.course_id = %s {only_ready}
+                        ORDER BY cv.position, v.video_id""", (course_id,))
+        return {"videos": cur.fetchall()}
+
+
+# ---------------------------------------------------------------- 單支影片（管理）
+
+def get_video_for_manage(cur, video_id: int, user: dict) -> dict:
+    """管理員、上傳者，或掛載這支影片的課程的教師可以管理。"""
+    cur.execute(
+        """SELECT v.* FROM videos v
+           WHERE v.video_id = %(v)s
+             AND (%(admin)s OR v.uploaded_by = %(u)s OR EXISTS (
+                  SELECT 1 FROM course_videos cv JOIN courses c ON c.course_id = cv.course_id
+                  WHERE cv.video_id = v.video_id AND c.teacher_id = %(u)s))""",
+        {"v": video_id, "u": user["user_id"], "admin": user["role"] == "admin"},
+    )
+    video = cur.fetchone()
+    if video is None:
+        raise _err(404, "video_not_found", "找不到這支影片")
+    return video
+
+
+@router.post("/videos/{video_id}/retry")
+def retry_video(video_id: int, user: ManageUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        video = get_video_for_manage(cur, video_id, user)
+        if video["status"] != "failed":
+            raise _err(409, "not_failed", "只有處理失敗的影片可以重試")
+        if video["source_type"] == "upload" and not Path(video["file_path"]).exists():
+            raise _err(409, "source_missing", "原始影片檔已不存在，請重新上傳")
+        cur.execute(
+            """UPDATE videos SET status = 'queued', queued_at = now(), error_code = NULL, error_message = NULL,
+                                 failed_at = NULL, updated_at = now()
+               WHERE video_id = %s AND status = 'failed'""",
+            (video_id,),
+        )
+        cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))
+    return {"status": "queued"}
+
+
+@router.get("/videos/{video_id}/segments")
+def list_segments(video_id: int, user: ManageUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_video_for_manage(cur, video_id, user)
+        cur.execute(
+            """SELECT seq, start_sec, end_sec, text, embedding IS NOT NULL AS embedded
+               FROM segments WHERE video_id = %s ORDER BY seq""",
+            (video_id,),
+        )
+        return {"segments": cur.fetchall()}
+

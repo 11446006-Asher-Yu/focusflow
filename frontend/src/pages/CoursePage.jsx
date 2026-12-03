@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { api, errorMessage, upload } from '../api.js'
+import { COURSE_STATUS, VIDEO_STATUS, fmtSize, fmtTime } from '../labels.js'
+import { Layout } from './Dashboard.jsx'
+
+const MAX_MB = 500
+const POLL_MS = 5000
+
+// 教師的課程頁：課程狀態、上傳影片、處理進度、重試、查看逐字稿
+export default function CoursePage() {
+  const { courseId } = useParams()
+  const [course, setCourse] = useState(null)
+  const [videos, setVideos] = useState([])
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    const [c, v] = await Promise.all([api(`/api/courses/${courseId}`), api(`/api/courses/${courseId}/videos`)])
+    if (!c.ok) { setError(errorMessage(c)); return }
+    setCourse(c.data.course)
+    if (v.ok) setVideos(v.data.videos)
+    setError('')
+  }, [courseId])
+
+  useEffect(() => { load() }, [load])
+
+  // 有影片在排隊或處理中時，每 5 秒更新一次
+  const busy = videos.some((v) => v.status === 'queued' || v.status === 'processing')
+  useEffect(() => {
+    if (!busy) return undefined
+    const id = setInterval(load, POLL_MS)
+    return () => clearInterval(id)
+  }, [busy, load])
+
+  async function setStatus(status) {
+    const res = await api(`/api/courses/${courseId}`, { method: 'PATCH', body: { status } })
+    if (res.ok) setCourse(res.data.course)
+    else setError(errorMessage(res))
+  }
+
+  if (error && !course) {
+    return <Layout><p className="error">{error}</p><p><Link to="/teacher">回到我的課程</Link></p></Layout>
+  }
+  if (!course) return <Layout><p className="muted">載入中…</p></Layout>
+
+  return (
+    <Layout>
+      <p className="small"><Link to="/teacher">← 我的課程</Link></p>
+      <div className="heading-row">
+        <h2>{course.title}</h2>
+        <span className={`badge ${course.status}`}>{COURSE_STATUS[course.status]}</span>
+        <span className="spacer" />
+        {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>發布</button>}
+        {course.status === 'published' && <button className="ghost" onClick={() => setStatus('draft')}>改回草稿</button>}
+      </div>
+      {course.description && <p className="muted">{course.description}</p>}
+      {error && <p className="error">{error}</p>}
+
+      <UploadPanel courseId={courseId} onUploaded={load} />
+
+      <h3>影片</h3>
+      {videos.length === 0 && <p className="muted">還沒有影片。</p>}
+      <ul className="list videos">
+        {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} />)}
+      </ul>
+    </Layout>
+  )
+}
+
+function UploadPanel({ courseId, onUploaded }) {
+  const fileRef = useRef(null)
+  const [file, setFile] = useState(null)
+  const [title, setTitle] = useState('')
+  const [progress, setProgress] = useState(null)
+  const [message, setMessage] = useState(null)
+
+  function pick(e) {
+    const f = e.target.files[0] || null
+    setMessage(null)
+    if (f && f.size > MAX_MB * 1024 * 1024) {
+      setMessage({ error: true, text: `檔案 ${fmtSize(f.size)}，超過 ${MAX_MB} MB 上限` })
+      e.target.value = ''
+      setFile(null)
+      return
+    }
+    setFile(f)
+    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ''))
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (!file) return
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('title', title)
+    setProgress(0)
+    setMessage(null)
+    const res = await upload(`/api/courses/${courseId}/videos`, fd, setProgress)
+    setProgress(null)
+    if (res.ok) {
+      setMessage({ error: false, text: res.data.duplicate ? '這支影片之前上傳過，已直接加入本課程，不會重新處理。' : '上傳完成，已排入處理。' })
+      setFile(null)
+      setTitle('')
+      if (fileRef.current) fileRef.current.value = ''
+      onUploaded()
+    } else {
+      setMessage({ error: true, text: errorMessage(res) })
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h3>上傳影片</h3>
+      <form onSubmit={submit} className="form">
+        <label>影片檔（{MAX_MB} MB 以內）
+          <input ref={fileRef} type="file" accept="video/*" onChange={pick} disabled={progress !== null} />
+        </label>
+        <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={progress !== null} /></label>
+        {progress !== null && (
+          <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
+            <div style={{ width: `${progress * 100}%` }} />
+            <span>{progress < 1 ? `上傳中 ${Math.round(progress * 100)}%` : '檢查影片中…'}</span>
+          </div>
+        )}
+        {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+        <div><button type="submit" disabled={!file || progress !== null}>上傳</button></div>
+      </form>
+    </section>
+  )
+}
+
+function VideoRow({ video: v, onChanged }) {
+  const [segments, setSegments] = useState(null)
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+
+  async function retry() {
+    const res = await api(`/api/videos/${v.video_id}/retry`, { method: 'POST' })
+    if (res.ok) onChanged()
+    else setError(errorMessage(res))
+  }
+
+  async function toggle() {
+    if (!open && segments === null) {
+      const res = await api(`/api/videos/${v.video_id}/segments`)
+      if (!res.ok) { setError(errorMessage(res)); return }
+      setSegments(res.data.segments)
+    }
+    setOpen(!open)
+  }
+
+  return (
+    <li>
+      <div className="video-head">
+        <strong>{v.title}</strong>
+        <span className={`badge ${v.status}`}>{VIDEO_STATUS[v.status]}</span>
+        {v.duration_sec && <span className="muted small-inline">{fmtTime(v.duration_sec)}</span>}
+        <span className="spacer" />
+        {v.segment_count > 0 && (
+          <button className="ghost" onClick={toggle}>{open ? '收起逐字稿' : `逐字稿（${v.segment_count} 段）`}</button>
+        )}
+        {v.status === 'failed' && <button onClick={retry}>重試</button>}
+      </div>
+      {v.status === 'processing' && <p className="muted small">正在辨識語音與建立索引，長影片需要數分鐘。</p>}
+      {v.status === 'failed' && <p className="error small">{v.error_message || '處理失敗'}</p>}
+      {v.segment_count > 0 && v.embedded_count < v.segment_count && v.status !== 'processing' && (
+        <p className="muted small">已向量化 {v.embedded_count}／{v.segment_count} 段</p>
+      )}
+      {error && <p className="error small">{error}</p>}
+      {open && segments && (
+        <ol className="transcript">
+          {segments.map((s) => (
+            <li key={s.seq}><span className="ts">{fmtTime(s.start_sec)}</span>{s.text}</li>
+          ))}
+        </ol>
+      )}
+    </li>
+  )
+}

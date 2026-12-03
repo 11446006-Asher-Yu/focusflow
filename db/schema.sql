@@ -102,6 +102,8 @@ CREATE TABLE videos (
            OR (source_type = 'youtube' AND youtube_video_id IS NOT NULL))
 );
 CREATE INDEX idx_videos_status ON videos(status);
+-- 同一個檔案只處理一次；重複上傳時改為把既有影片掛到課程（v0.3）
+CREATE UNIQUE INDEX uq_videos_file_hash ON videos(file_hash) WHERE file_hash IS NOT NULL;
 
 -- 課程掛載影片（N:M，手冊 FR-11：同一支影片可掛到多門課，有排序）
 CREATE TABLE course_videos (
@@ -144,8 +146,8 @@ CREATE TABLE video_batch_items (
 -- ---------------------------------------------------------------------
 -- 4. 逐字稿片段與向量
 -- ---------------------------------------------------------------------
--- 向量維度暫定 768：pgvector 的 HNSW 索引對 vector 型別有維度上限（我記得是 2000），
--- 手冊用的 3072 維可能無法建索引。Gemini embedding 能不能輸出 768 維要實測確認。
+-- 向量維度 768：pgvector 的 HNSW 索引對 vector 型別有維度上限，手冊的 3072 維無法建索引。
+-- Gemini API 文件：gemini-embedding-2 可用 output_dimensionality=768（官方建議值之一），會自動正規化。
 CREATE TABLE segments (
     segment_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     video_id         BIGINT        NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE,
