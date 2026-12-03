@@ -1,0 +1,202 @@
+"""網頁問答：權限、字數與每日次數、常見問題快取、引用、失敗重試、影片播放連結。
+
+外部 AI 服務一律以假函式取代：向量用 one-hot，生成回答由測試指定。
+"""
+import pytest
+
+from app import qa
+from app.config import settings
+from app.pipeline import PipelineError
+from app.pipeline.embedding import EMBEDDING_RULE
+from app.pipeline.generation import NO_MATCH_ANSWER, Answer, parse_answer
+
+
+def vec(i: int) -> list[float]:
+    v = [0.0] * settings.embedding_dim
+    v[i] = 1.0
+    return v
+
+
+def pg(v: list[float]) -> str:
+    return "[" + ",".join(str(x) for x in v) + "]"
+
+
+@pytest.fixture
+def course(client, auth, sql, tmp_path):
+    """教師一門已發布的課、一位修課學生、一位沒修課的學生、一支已處理完成的影片（3 個片段）。"""
+    teacher = auth("t@example.com", "teacher")
+    student = auth("s@example.com", "student")
+    outsider = auth("o@example.com", "student")
+    cid = client.post("/api/courses", json={"title": "資料庫管理"}, headers=teacher).json()["course"]["course_id"]
+    client.patch(f"/api/courses/{cid}", json={"status": "published"}, headers=teacher)
+    sql("INSERT INTO enrollments (course_id, student_id) SELECT %s, user_id FROM users WHERE email = 's@example.com'",
+        (cid,))
+    f = tmp_path / "lecture.mp4"
+    f.write_bytes(b"fake video bytes" * 100)
+    vid = sql("""INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec, status)
+                 SELECT user_id, '第一講', 'upload', %s, %s, 120, 'completed' FROM users WHERE email = 't@example.com'
+                 RETURNING video_id""", (str(f), "a" * 64))[0][0]
+    sql("INSERT INTO course_videos (course_id, video_id, position) VALUES (%s, %s, 1)", (cid, vid))
+    texts = ["外鍵用來參照另一張表的主鍵", "第三正規化要消除遞移相依", "今天的作業是畫 ERD"]
+    for i, text in enumerate(texts):
+        sql("""INSERT INTO segments (video_id, seq, start_sec, end_sec, text, language, embedding, embedding_model)
+               VALUES (%s, %s, %s, %s, %s, 'zh', %s::vector, %s)""",
+            (vid, i, i * 20, i * 20 + 20, text, pg(vec(i)), EMBEDDING_RULE))
+    return {"cid": cid, "vid": vid, "teacher": teacher, "student": student, "outsider": outsider}
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """假的 AI 服務：問題含「外鍵」→ 向量 0，含「正規化」→ 向量 1，其他 → 向量 5（與片段都不像）。"""
+    calls = {"embed": 0, "generate": [], "fail": False, "answer": None}
+
+    def embed(texts):
+        calls["embed"] += 1
+        t = texts[0]
+        return [vec(0 if "外鍵" in t else 1 if "正規化" in t else 5)]
+
+    def generate(question, evidences, history):
+        calls["generate"].append({"question": question, "history": history,
+                                  "first": evidences[0].text, "count": len(evidences)})
+        if calls["fail"]:
+            raise PipelineError("generation_failed", "x")
+        if calls["answer"]:
+            return calls["answer"]
+        return Answer(text=f"根據課程：{evidences[0].text}", used=[1], no_match=False)
+
+    monkeypatch.setattr(qa, "embed_texts", embed)
+    monkeypatch.setattr(qa, "generate_answer", generate)
+    return calls
+
+
+def ask(client, headers, cid, text, conversation_id=None):
+    return client.post(f"/api/courses/{cid}/questions", headers=headers,
+                       json={"question": text, "conversation_id": conversation_id})
+
+
+def test_answer_with_sources_then_faq_hits(client, course, ai, sql):
+    c = course
+    r = ask(client, c["student"], c["cid"], "什麼是外鍵？")
+    assert r.status_code == 201, r.text
+    q = r.json()["question"]
+    assert q["status"] == "answered" and not q["from_faq"]
+    assert q["answer_text"] == "根據課程：外鍵用來參照另一張表的主鍵"           # 最相近的片段排第一
+    assert [(s["rank"], s["video_title"], float(s["start_sec"])) for s in q["sources"]] == [(1, "第一講", 0.0)]
+    assert ai["generate"][0]["count"] == 3
+    assert r.json()["status"]["remaining"] == 4
+
+    # 第一層快取：標點、空白不同也算同一題，不呼叫 AI 服務
+    embeds = ai["embed"]
+    q2 = ask(client, c["student"], c["cid"], "什麼是 外鍵").json()["question"]
+    assert q2["from_faq"] and q2["answer_text"] == q["answer_text"] and len(q2["sources"]) == 1
+    assert ai["embed"] == embeds and len(ai["generate"]) == 1
+
+    # 第二層快取：文字不同但向量相同（相似度 1 ≥ 0.95）
+    q3 = ask(client, c["student"], c["cid"], "外鍵是做什麼的").json()["question"]
+    assert q3["from_faq"] and len(ai["generate"]) == 1
+    assert sql("SELECT hit_count FROM faqs") == [(2,)]
+    assert sql("SELECT count(*) FROM usage_logs WHERE event = 'ask'") == [(3,)]
+
+
+def test_limits_and_permissions(client, course, ai):
+    c = course
+    assert ask(client, c["student"], c["cid"], "字" * 51).json()["detail"]["code"] == "question_too_long"
+    assert ask(client, c["student"], c["cid"], "   ").json()["detail"]["code"] == "question_empty"
+    assert ask(client, c["outsider"], c["cid"], "什麼是外鍵").status_code == 404      # 沒修課
+    for i in range(5):
+        assert ask(client, c["student"], c["cid"], f"正規化問題{i}").status_code == 201
+    r = ask(client, c["student"], c["cid"], "第六題")
+    assert r.status_code == 429 and r.json()["detail"]["code"] == "daily_limit_exceeded"
+    # 教師在自己的課程測試不受每日次數限制
+    for i in range(6):
+        assert ask(client, c["teacher"], c["cid"], f"教師測試{i}").status_code == 201
+
+
+def test_failed_not_counted_and_retry(client, course, ai):
+    c = course
+    ai["fail"] = True
+    r = ask(client, c["student"], c["cid"], "什麼是外鍵")
+    q = r.json()["question"]
+    assert q["status"] == "failed" and q["error_message"] and r.json()["status"]["remaining"] == 5
+    ai["fail"] = False
+    r = client.post(f"/api/questions/{q['question_id']}/retry", headers=c["student"])
+    assert r.json()["question"]["status"] == "answered" and r.json()["status"]["remaining"] == 4
+    assert client.post(f"/api/questions/{q['question_id']}/retry", headers=c["student"]).status_code == 409
+    assert client.post(f"/api/questions/{q['question_id']}/retry", headers=c["outsider"]).status_code == 404
+
+
+def test_follow_up_uses_history_and_skips_cache(client, course, ai, sql):
+    c = course
+    first = ask(client, c["student"], c["cid"], "什麼是外鍵").json()["question"]
+    conv = first["conversation_id"]
+    # 同一題當追問：有對話歷史就不用快取，重新檢索並帶入前一輪
+    follow = ask(client, c["student"], c["cid"], "什麼是外鍵", conv).json()["question"]
+    assert not follow["from_faq"] and len(ai["generate"]) == 2
+    assert ai["generate"][1]["history"] == [("什麼是外鍵", first["answer_text"])]
+    assert sql("SELECT count(*) FROM faqs") == [(1,)]                     # 追問的回答不寫入快取
+
+    detail = client.get(f"/api/conversations/{conv}", headers=c["student"]).json()
+    assert [q["question_id"] for q in detail["questions"]] == [first["question_id"], follow["question_id"]]
+    convs = client.get(f"/api/courses/{c['cid']}/conversations", headers=c["student"]).json()["conversations"]
+    assert convs[0]["question_count"] == 2
+    # 別人的對話
+    assert ask(client, c["teacher"], c["cid"], "接著問", conv).json()["detail"]["code"] == "conversation_access_denied"
+    assert client.get(f"/api/conversations/{conv}", headers=c["teacher"]).status_code == 404
+
+
+def test_no_match_not_cached_and_cache_cleared_on_reprocess(client, course, ai, sql):
+    c = course
+    ai["answer"] = Answer(text=NO_MATCH_ANSWER, used=[], no_match=True)
+    q = ask(client, c["student"], c["cid"], "期末考考什麼").json()["question"]
+    assert q["status"] == "no_match" and q["sources"] == []
+    assert sql("SELECT count(*) FROM faqs") == [(0,)]
+
+    ai["answer"] = None
+    ask(client, c["student"], c["cid"], "什麼是外鍵")
+    assert sql("SELECT count(*) FROM faqs") == [(1,)]
+    assert client.delete(f"/api/courses/{c['cid']}/faqs", headers=c["student"]).status_code == 403
+    assert client.delete(f"/api/courses/{c['cid']}/faqs", headers=c["teacher"]).json() == {"cleared": 1}
+
+    ask(client, c["student"], c["cid"], "什麼是外鍵")
+    assert sql("SELECT count(*) FROM faqs") == [(1,)]
+    # 重新辨識影片 → 相關課程的快取清除
+    r = client.patch(f"/api/videos/{c['vid']}", json={"speech_language": "zh"}, headers=c["teacher"])
+    assert r.status_code == 200
+    assert sql("SELECT count(*) FROM faqs") == [(0,)]
+
+
+def test_course_without_segments(client, auth, ai):
+    teacher = auth("t2@example.com", "teacher")
+    cid = client.post("/api/courses", json={"title": "空課程"}, headers=teacher).json()["course"]["course_id"]
+    assert client.get(f"/api/courses/{cid}/qa", headers=teacher).json()["ready"] is False
+    q = ask(client, teacher, cid, "什麼是外鍵").json()["question"]
+    assert q["status"] == "no_match" and ai["generate"] == []
+
+
+def test_parse_answer_only_keeps_valid_citations():
+    def resp(obj):
+        import json
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps(obj, ensure_ascii=False)}]}}]}
+    a = parse_answer(resp({"answer": "外鍵參照主鍵", "used": [2, 99, 2, "x"]}), {1, 2, 3})
+    assert (a.text, a.used, a.no_match) == ("外鍵參照主鍵", [2], False)
+    # 沒有任何有效引用 → 視為沒有依據，改成拒答
+    assert parse_answer(resp({"answer": "瞎掰的內容", "used": [42]}), {1, 2}).no_match
+    assert parse_answer(resp({"answer": NO_MATCH_ANSWER, "used": []}), {1}).no_match
+    with pytest.raises(PipelineError):
+        parse_answer({"candidates": []}, {1})
+
+
+def test_normalize_question():
+    assert qa.normalize_question("什麼是 外鍵？") == qa.normalize_question("什麼是外鍵?") == "什麼是外鍵"
+    assert qa.normalize_question("ＥＲＤ 是什麼") == "erd是什麼"
+
+
+def test_play_url_and_media_token(client, course):
+    c = course
+    url = client.get(f"/api/videos/{c['vid']}/play", headers=c["student"]).json()["url"]
+    r = client.get(url, headers={"Range": "bytes=0-9"})
+    assert r.status_code == 206 and r.content == b"fake video"
+    assert client.get(f"/api/videos/{c['vid']}/play", headers=c["outsider"]).status_code == 404
+    token = url.split("t=")[1]
+    assert client.get(f"/api/media/videos/{c['vid'] + 1}?t={token}").status_code == 403   # 只能看這支影片
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401

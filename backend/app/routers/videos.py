@@ -11,13 +11,16 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from .. import qa
 from ..config import resolve_path, settings
 from ..db import pool
 from ..deps import CurrentUser, require_roles
+from ..security import create_media_token, decode_media_token
 from .courses import get_course_for_manage, get_course_for_view
 
 router = APIRouter(prefix="/api", tags=["videos"])
@@ -139,6 +142,8 @@ def upload_video(course_id: int, request: Request, user: ManageUser,
                    ON CONFLICT (course_id, video_id) DO NOTHING""",
                 (course_id, video_id, course_id),
             )
+            if cur.rowcount:
+                qa.clear_course_faqs(cur, [course_id])      # 課程多了影片，舊的快取答案可能不完整
             cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
                             JOIN course_videos cv ON cv.video_id = v.video_id AND cv.course_id = %s
                             WHERE v.video_id = %s""", (course_id, video_id))
@@ -223,6 +228,7 @@ def update_video(video_id: int, body: VideoUpdate, user: ManageUser):
         if cur.rowcount == 0:
             raise _err(409, "video_busy", "影片處理中，完成或失敗後才能更改語言")
         cur.execute("DELETE FROM segments WHERE video_id = %s", (video_id,))
+        qa.clear_faqs_for_video(cur, video_id)
         cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))
     return {"status": "queued", "speech_language": body.speech_language}
 
@@ -238,3 +244,51 @@ def list_segments(video_id: int, user: ManageUser):
         )
         return {"segments": cur.fetchall()}
 
+
+
+# ---------------------------------------------------------------- 播放（問答引用跳到時間點）
+
+MEDIA_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+               ".mkv": "video/x-matroska", ".avi": "video/x-msvideo"}
+
+
+def get_video_for_view(cur, video_id: int, user: dict) -> dict:
+    """學生：影片掛在自己有效修課、已發布的課程，且已處理完成；教師與管理員同管理權限。"""
+    if user["role"] in ("teacher", "admin"):
+        return get_video_for_manage(cur, video_id, user)
+    cur.execute(
+        """SELECT v.* FROM videos v
+           WHERE v.video_id = %s AND v.status = 'completed' AND EXISTS (
+                 SELECT 1 FROM course_videos cv
+                 JOIN courses c     ON c.course_id = cv.course_id AND c.status = 'published'
+                 JOIN enrollments e ON e.course_id = cv.course_id AND e.status = 'active' AND e.student_id = %s
+                 WHERE cv.video_id = v.video_id)""",
+        (video_id, user["user_id"]),
+    )
+    video = cur.fetchone()
+    if video is None:
+        raise _err(404, "video_not_found", "找不到這支影片")
+    return video
+
+
+@router.get("/videos/{video_id}/play")
+def play_url(video_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        video = get_video_for_view(cur, video_id, user)
+    if video["source_type"] != "upload":
+        raise _err(409, "not_playable", "這支影片無法在網站上播放")
+    return {"url": f"/api/media/videos/{video_id}?t={create_media_token(user['user_id'], video_id)}"}
+
+
+@router.get("/media/videos/{video_id}")
+def stream_video(video_id: int, t: Annotated[str, Query()]):
+    """支援 Range 請求（瀏覽器拖動進度條、從指定時間開始播放）。"""
+    if not decode_media_token(t, video_id):
+        raise _err(403, "media_token_invalid", "播放連結無效或已過期，請重新開啟")
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT file_path FROM videos WHERE video_id = %s AND source_type = 'upload'", (video_id,))
+        row = cur.fetchone()
+    path = Path(row["file_path"]) if row else None
+    if path is None or not path.exists():
+        raise _err(404, "video_not_found", "找不到影片檔")
+    return FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream"))

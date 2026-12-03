@@ -20,6 +20,7 @@ from .config import settings
 from .pipeline import PipelineError
 from .pipeline.chunking import chunk_sentences
 from .pipeline.embedding import EMBEDDING_RULE, document_text, embed_texts, to_pgvector
+from .qa import clear_faqs_for_video
 
 log = logging.getLogger("focusflow.worker")
 NOTIFY_CHANNEL = "video_queued"
@@ -116,12 +117,13 @@ def process(conn, video: dict) -> None:
         else:
             transcribe_to_segments(conn, video)
         embed_segments(conn, video)
-        with conn.transaction():
-            conn.execute(
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
                 """UPDATE videos SET status = 'completed', completed_at = now(), updated_at = now()
                    WHERE video_id = %s AND status = 'processing'""",
                 (vid,),
             )
+            clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
         log.info("video %s: completed", vid)
     except PipelineError as e:
         log.warning("video %s: failed %s - %s", vid, e.code, e.message)

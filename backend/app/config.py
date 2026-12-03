@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     embedding_model: str = "gemini-embedding-2"
     embedding_dim: int = 768                     # 須與 segments.embedding 的 vector(768) 一致
 
+    # 問答（手冊 FR-13～FR-16、表 7-2-5）
+    generation_model: str = "gemini-3.5-flash-lite"
+    qa_top_k: int = 15                           # 送入提示詞的片段數
+    qa_history_turns: int = 3                    # 追問時帶入的前幾輪對話
+    faq_similarity: float = 0.95                 # 常見問題快取的語意相似度門檻
+
     # 外部服務
     gemini_api_key: str = ""
     line_channel_secret: str = ""

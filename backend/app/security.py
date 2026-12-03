@@ -68,3 +68,24 @@ def decode_token(token: str) -> int | None:
         return int(payload["sub"])
     except (jwt.PyJWTError, ValueError, KeyError):
         return None
+
+
+# 影片播放網址的簽章：<video> 標籤無法帶 Authorization 標頭，所以發一個只能看「這支影片」的短期憑證。
+# 刻意不含 sub，decode_token 會拒絕，不能拿來當登入憑證。
+MEDIA_TOKEN_MINUTES = 120
+
+
+def create_media_token(user_id: int, video_id: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {"typ": "media", "uid": user_id, "vid": video_id, "iat": now,
+               "exp": now + timedelta(minutes=MEDIA_TOKEN_MINUTES)}
+    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def decode_media_token(token: str, video_id: int) -> bool:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM],
+                             options={"require": ["typ", "vid", "exp"]})
+        return payload["typ"] == "media" and payload["vid"] == video_id
+    except (jwt.PyJWTError, KeyError):
+        return False

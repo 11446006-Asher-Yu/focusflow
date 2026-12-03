@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, ROLE_HOME, useAuth } from './auth.jsx'
 import AdminEntry from './pages/AdminEntry.jsx'
+import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Login from './pages/Login.jsx'
@@ -14,6 +15,15 @@ function RequireRole({ role, children }) {
   if (state === 'unavailable') return <Unavailable />
   if (state !== 'authenticated') return <Navigate to="/login" replace />
   if (user.role !== role) return <Navigate to={ROLE_HOME[user.role]} replace />
+  return children
+}
+
+// 任何已登入的角色都可進入（權限由後端逐一檢查）
+function RequireAuth({ children }) {
+  const { state } = useAuth()
+  if (state === 'initializing') return <Loading />
+  if (state === 'unavailable') return <Unavailable />
+  if (state !== 'authenticated') return <Navigate to="/login" replace />
   return children
 }
 
@@ -37,6 +47,7 @@ export default function App() {
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
           <Route path="/teacher/courses/:courseId" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
+          <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

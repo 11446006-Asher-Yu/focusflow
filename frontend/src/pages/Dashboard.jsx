@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
+import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 
 // 共用外框：頂部列（身分、姓名、登出）
@@ -29,13 +30,13 @@ export function Layout({ children }) {
 
 // 尚未完成的角色首頁先顯示說明
 const NEXT = {
-  student: '之後這裡會列出你的修課課程，並可針對影片提問。',
   admin: '之後這裡可以管理使用者、課程與影片。',
 }
 
 export default function Dashboard() {
   const { user } = useAuth()
   if (user.role === 'teacher') return <Layout><TeacherHome /></Layout>
+  if (user.role === 'student') return <Layout><StudentHome /></Layout>
   return (
     <Layout>
       <h2>{user.name}，歡迎回來</h2>

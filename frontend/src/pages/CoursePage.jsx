@@ -52,6 +52,7 @@ export default function CoursePage() {
         <h2>{course.title}</h2>
         <span className={`badge ${course.status}`}>{COURSE_STATUS[course.status]}</span>
         <span className="spacer" />
+        <Link className="button-link" to={`/courses/${courseId}/ask`}>問答測試</Link>
         {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>發布</button>}
         {course.status === 'published' && <button className="ghost" onClick={() => setStatus('draft')}>改回草稿</button>}
       </div>

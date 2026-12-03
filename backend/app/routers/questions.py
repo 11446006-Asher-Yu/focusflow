@@ -1,0 +1,132 @@
+"""網頁問答 API（手冊 UC-04、FR-13～FR-16）。流程細節在 app/qa.py。"""
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+from .. import qa
+from ..config import settings
+from ..db import pool
+from ..deps import CurrentUser, require_roles
+from ..pipeline.embedding import EMBEDDING_RULE
+from .courses import get_course_for_manage, get_course_for_view
+
+router = APIRouter(prefix="/api", tags=["questions"])
+ManageUser = Annotated[dict, Depends(require_roles("teacher", "admin"))]
+
+
+def _err(e: qa.QAError) -> HTTPException:
+    return HTTPException(e.status, {"code": e.code, "message": e.message})
+
+
+def _with_messages(questions: list[dict]) -> list[dict]:
+    for q in questions:
+        q["error_message"] = qa.error_message(q["error_code"]) if q["status"] == "failed" else None
+    return questions
+
+
+def _status(cur, user: dict, course_id: int) -> dict:
+    cur.execute(
+        """SELECT count(*) AS n FROM segments s
+           JOIN videos v ON v.video_id = s.video_id AND v.status = 'completed'
+           JOIN course_videos cv ON cv.video_id = s.video_id AND cv.course_id = %s
+           WHERE s.embedding IS NOT NULL AND s.embedding_model = %s""",
+        (course_id, EMBEDDING_RULE),
+    )
+    ready = cur.fetchone()["n"] > 0
+    limited = qa.has_limit(user)
+    used = qa.used_today(cur, user["user_id"]) if limited else 0
+    return {
+        "ready": ready,
+        "max_chars": settings.question_max_chars,
+        "daily_limit": settings.daily_question_limit if limited else None,
+        "remaining": max(0, settings.daily_question_limit - used) if limited else None,
+    }
+
+
+@router.get("/courses/{course_id}/qa")
+def qa_status(course_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_view(cur, course_id, user)
+        return _status(cur, user, course_id)
+
+
+@router.get("/courses/{course_id}/conversations")
+def list_conversations(course_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_view(cur, course_id, user)
+        cur.execute(
+            """SELECT c.conversation_id, c.title, c.created_at, c.updated_at,
+                      (SELECT count(*) FROM questions q WHERE q.conversation_id = c.conversation_id) AS question_count
+               FROM conversations c WHERE c.user_id = %s AND c.course_id = %s
+               ORDER BY c.updated_at DESC LIMIT 50""",
+            (user["user_id"], course_id),
+        )
+        return {"conversations": cur.fetchall()}
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT conversation_id, course_id, title FROM conversations "
+                    "WHERE conversation_id = %s AND user_id = %s", (conversation_id, user["user_id"]))
+        conv = cur.fetchone()
+        if conv is None:
+            raise HTTPException(404, {"code": "conversation_not_found", "message": "找不到這個對話"})
+        get_course_for_view(cur, conv["course_id"], user)      # 撤銷修課或課程下架後就看不到
+        conv["questions"] = _with_messages(qa.load_questions(cur, "q.conversation_id = %s", (conversation_id,)))
+        return conv
+
+
+class AskBody(BaseModel):
+    question: str
+    conversation_id: int | None = None
+
+
+def _respond(user: dict, course_id: int, question_id: int) -> dict:
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        question = _with_messages(qa.load_questions(cur, "q.question_id = %s", (question_id,)))[0]
+        return {"question": question, "status": _status(cur, user, course_id)}
+
+
+@router.post("/courses/{course_id}/questions", status_code=201)
+def ask(course_id: int, body: AskBody, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_view(cur, course_id, user)              # 每次提問都重新確認修課資格
+    try:
+        created = qa.create_question(user, course_id, body.question, body.conversation_id)
+    except qa.QAError as e:
+        raise _err(e)
+    qa.answer_question(created["question_id"])
+    return _respond(user, course_id, created["question_id"])
+
+
+@router.post("/questions/{question_id}/retry")
+def retry(question_id: int, user: CurrentUser):
+    """失敗的提問重新產生；失敗不扣次數，所以重新產生前要再檢查今日次數。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT question_id, course_id, status FROM questions WHERE question_id = %s AND user_id = %s",
+                    (question_id, user["user_id"]))
+        q = cur.fetchone()
+        if q is None:
+            raise HTTPException(404, {"code": "question_not_found", "message": "找不到這個提問"})
+        get_course_for_view(cur, q["course_id"], user)
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (user["user_id"],))
+        if qa.has_limit(user) and qa.used_today(cur, user["user_id"]) >= settings.daily_question_limit:
+            raise HTTPException(429, {"code": "daily_limit_exceeded", "message": "今天的提問次數已用完"})
+        cur.execute("UPDATE questions SET status = 'pending', error_code = NULL WHERE question_id = %s "
+                    "AND status = 'failed'", (question_id,))
+        if cur.rowcount == 0:
+            raise HTTPException(409, {"code": "not_failed", "message": "只有失敗的提問可以重新產生"})
+    qa.answer_question(question_id)
+    return _respond(user, q["course_id"], question_id)
+
+
+@router.delete("/courses/{course_id}/faqs")
+def clear_faqs(course_id: int, user: ManageUser):
+    """教師或管理員手動清除課程的常見問題快取（FR-16）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+        qa.clear_course_faqs(cur, [course_id])
+        return {"cleared": cur.rowcount}
