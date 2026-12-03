@@ -5,11 +5,12 @@ import {
   COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
 } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import RosterPanel from './RosterPanel.jsx'
 
 const MAX_MB = 500
 const POLL_MS = 5000
 
-// 教師的課程頁：課程狀態、上傳影片、處理進度、重試、查看逐字稿
+// 教師的課程頁：課程狀態、上傳影片、處理進度、重試、查看逐字稿、修課名單
 export default function CoursePage() {
   const { courseId } = useParams()
   const [course, setCourse] = useState(null)
@@ -66,6 +67,8 @@ export default function CoursePage() {
       <ul className="list videos">
         {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} />)}
       </ul>
+
+      <RosterPanel courseId={courseId} />
     </Layout>
   )
 }

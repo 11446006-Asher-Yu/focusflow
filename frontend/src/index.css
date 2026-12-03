@@ -94,3 +94,21 @@ p.small { margin: 6px 0 0; }
   .qa-side { position: static; flex-direction: row; overflow-x: auto; }
   .conv { flex: 0 0 auto; max-width: 180px; }
 }
+
+/* 修課名單 */
+.roster-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 16px 0; }
+.roster-box { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #fafafa; min-width: 0; }
+.roster-box .small, .roster-box p.small { margin: 0; }
+.roster-box input[type=file] { min-width: 0; }
+.table-wrap { overflow-x: auto; }
+table.roster { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.roster th, table.roster td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.roster th { color: #6b7280; font-weight: 600; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+button.small-btn { padding: 4px 10px; font-size: 13px; }
+button.linkish { background: none; border: none; padding: 0; color: var(--primary); cursor: pointer; font-size: inherit; text-decoration: underline; }
+.tag.warn { background: #fef2f2; color: #b91c1c; margin-left: 6px; }
+.revoked { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.import-result { margin-top: 6px; }
+.import-result .small { margin: 0; }
+.skipped { margin: 6px 0 0; padding-left: 18px; color: #b45309; }
