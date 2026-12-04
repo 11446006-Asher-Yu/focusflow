@@ -143,3 +143,26 @@ def test_me_requires_valid_token(client, make_user, sql):
     sql("UPDATE users SET is_active = false")
     r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 403
+
+
+# ---------- 展示模式（未拍板 candidate）：新註冊學生自動加入展示課程
+
+def test_register_auto_enrolls_demo_course(client, sql, make_user, monkeypatch):
+    from app.config import settings
+    teacher = make_user("t@example.com", role="teacher")
+    sql("INSERT INTO courses (teacher_id, title, status) VALUES (%s, '展示課', 'published')", (teacher,))
+    cid = sql("SELECT course_id FROM courses")[0][0]
+    monkeypatch.setattr(settings, "demo_course_id", cid)
+    assert register(client).status_code == 201
+    assert sql("SELECT course_id, status, assigned_by FROM enrollments") == [(cid, "active", teacher)]
+
+
+def test_register_skips_unpublished_demo_course(client, sql, make_user, monkeypatch):
+    from app.config import settings
+    teacher = make_user("t@example.com", role="teacher")
+    sql("INSERT INTO courses (teacher_id, title) VALUES (%s, '草稿課')", (teacher,))
+    monkeypatch.setattr(settings, "demo_course_id", sql("SELECT course_id FROM courses")[0][0])
+    assert register(client).status_code == 201
+    assert sql("SELECT count(*) FROM enrollments") == [(0,)]
+    monkeypatch.setattr(settings, "demo_course_id", 999999)       # 不存在的課程也只是略過
+    assert register(client, email="b@example.com").status_code == 201

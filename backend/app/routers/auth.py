@@ -77,6 +77,15 @@ def register(body: RegisterIn):
             "INSERT INTO usage_logs (user_id, event, metadata) VALUES (%s, 'login', %s)",
             (user["user_id"], Jsonb({"via": "register"})),
         )
+        if settings.demo_course_id:
+            # 展示模式：自動加入展示課程（由課程教師名義指派）；課程不存在或未發布就略過
+            cur.execute(
+                """INSERT INTO enrollments (course_id, student_id, assigned_by)
+                   SELECT course_id, %s, teacher_id FROM courses
+                   WHERE course_id = %s AND status = 'published'
+                   ON CONFLICT (course_id, student_id) DO NOTHING""",
+                (user["user_id"], settings.demo_course_id),
+            )
     return _token_response(user)
 
 

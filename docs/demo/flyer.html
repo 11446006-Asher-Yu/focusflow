@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>FocusFlow AI 試用說明</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; color: #1a1a1a; }
+  .page { width: 182mm; min-height: 268mm; display: flex; flex-direction: column; }
+  header { text-align: center; border-bottom: 2px solid #2b59c3; padding-bottom: 6mm; }
+  h1 { font-size: 30pt; margin: 0; letter-spacing: 1px; }
+  h1 span { color: #2b59c3; }
+  .tag { font-size: 14pt; margin: 3mm 0 0; color: #444; }
+  .qrs { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 9mm; }
+  .qr { border: 1px solid #ccd; border-radius: 4mm; padding: 6mm; text-align: center; }
+  .qr h2 { font-size: 17pt; margin: 0 0 4mm; }
+  .qr img { width: 70mm; height: 70mm; display: block; margin: 0 auto; image-rendering: pixelated; }
+  .url { font-family: Consolas, monospace; font-size: 11pt; margin: 4mm 0 0; word-break: break-all; }
+  .steps { margin-top: 9mm; display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+  .steps h3 { font-size: 14pt; margin: 0 0 2mm; color: #2b59c3; }
+  ol { margin: 0; padding-left: 6mm; font-size: 12pt; line-height: 1.7; }
+  .note { margin-top: auto; font-size: 9.5pt; color: #555; border-top: 1px solid #ccd; padding-top: 3mm; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Focus<span>Flow</span> AI</h1>
+    <p class="tag">看課程影片，有問題直接問 AI，答案會附上影片片段</p>
+  </header>
+
+  <section class="qrs">
+    <div class="qr">
+      <h2>① 網站試用</h2>
+      <img src="qr-website.svg" alt="網站註冊頁 QR code">
+      <p class="url">focusflow-demo.duckdns.org</p>
+    </div>
+    <div class="qr">
+      <h2>② 用 LINE 提問</h2>
+      <img src="qr-line.svg" alt="LINE 官方帳號加好友 QR code">
+      <p class="url">LINE ID：@408zauec</p>
+    </div>
+  </section>
+
+  <section class="steps">
+    <div>
+      <h3>網站怎麼用</h3>
+      <ol>
+        <li>掃左邊的 QR code，點「註冊」建立學生帳號</li>
+        <li>登入後會看到「展示課程」</li>
+        <li>點「看影片」觀看，或點「提問」輸入問題</li>
+        <li>AI 回答會附上影片時間點，點一下就跳到那一段</li>
+      </ol>
+    </div>
+    <div>
+      <h3>LINE 怎麼用</h3>
+      <ol>
+        <li>掃右邊的 QR code，加官方帳號好友</li>
+        <li>在網站點「LINE 綁定」→「取得綁定碼」</li>
+        <li>把綁定碼傳給官方帳號</li>
+        <li>之後直接在 LINE 輸入問題即可</li>
+      </ol>
+    </div>
+  </section>
+
+  <p class="note">
+    資料庫管理課程期末專題展示網站。註冊時不會寄送確認信；每人每天可提問的題數有上限。
+    展示用帳號與提問紀錄會在課程結束後刪除，詳見網站上的「隱私權政策」。
+  </p>
+</div>
+</body>
+</html>

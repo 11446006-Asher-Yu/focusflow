@@ -15,6 +15,7 @@ os.environ["GEMINI_API_KEY"] = ""      # 測試不呼叫真的 Gemini
 os.environ["YOUTUBE_UPLOAD_ENABLED"] = "false"
 os.environ["YOUTUBE_CLIENT_ID"] = ""
 os.environ["YOUTUBE_CLIENT_SECRET"] = ""
+os.environ["DEMO_COURSE_ID"] = "0"         # 正式站 .env 可能開了展示模式
 
 from fastapi.testclient import TestClient  # noqa: E402
 
