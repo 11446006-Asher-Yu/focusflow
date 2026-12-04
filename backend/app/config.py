@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     daily_question_limit: int = 5
     question_max_chars: int = 50
     max_upload_mb: int = 500
+    feedback_daily_limit: int = 10               # 問題回報每人每天上限（未拍板 candidate，手冊未規定）
 
     # 登入鎖定（手冊 FR-02：15 分鐘內失敗 5 次，鎖定 15 分鐘）
     login_max_failures: int = 5

@@ -1,9 +1,9 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.7，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.8，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
---       不含短影音、問題回報、頭貼、視覺片段、上層片段。
+--       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
 -- 時區：時間一律用 TIMESTAMPTZ；「每日提問上限」以 Asia/Taipei 的日期計算。
 -- =====================================================================
 
@@ -314,6 +314,41 @@ CREATE TABLE usage_logs (
 );
 CREATE INDEX idx_usage_logs_time ON usage_logs(created_at);
 CREATE INDEX idx_usage_logs_user ON usage_logs(user_id, created_at);
+
+-- ---------------------------------------------------------------------
+-- 7b. 問題回報（v0.8，手冊 FR-23、DB-20／DB-21；截圖與回報分表，列表查詢不載入影像）
+-- ---------------------------------------------------------------------
+CREATE TABLE feedbacks (
+    feedback_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id            BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    reporter_role      VARCHAR(10)   NOT NULL CHECK (reporter_role IN ('student', 'teacher', 'admin')),
+    category           VARCHAR(20)   NOT NULL
+                       CHECK (category IN ('login_account', 'course_video', 'ai_qa', 'line_bot',
+                                           'shorts', 'ui_operation', 'other')),
+    severity           VARCHAR(10)   NOT NULL CHECK (severity IN ('blocking', 'partial', 'minor')),
+    description        VARCHAR(2000) NOT NULL CHECK (btrim(description) <> ''),
+    page_context       VARCHAR(200),                -- 發生問題的頁面（前端自動帶入）
+    course_video_name  VARCHAR(200),                -- 相關課程或影片名稱（選填）
+    status             VARCHAR(12)   NOT NULL DEFAULT 'open'
+                       CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+    admin_note         VARCHAR(2000),
+    handled_by         BIGINT        REFERENCES users(user_id) ON DELETE SET NULL,   -- 最後更新處理狀態的管理員
+    created_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_feedbacks_status ON feedbacks(status, created_at DESC);   -- 管理員依狀態瀏覽
+CREATE INDEX idx_feedbacks_user   ON feedbacks(user_id, created_at DESC);  -- 使用者看自己的回報
+
+CREATE TABLE feedback_attachments (
+    attachment_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    feedback_id    BIGINT       NOT NULL REFERENCES feedbacks(feedback_id) ON DELETE CASCADE,
+    data           BYTEA        NOT NULL,
+    mime_type      VARCHAR(20)  NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+    size_bytes     INT          NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 10485760),   -- 單張 10 MiB
+    original_name  VARCHAR(255) NOT NULL DEFAULT '',
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_feedback_attachments_feedback ON feedback_attachments(feedback_id);
 
 -- ---------------------------------------------------------------------
 -- 8. 檢視表（衍生資料用查詢算出，不另存欄位）

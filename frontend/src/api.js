@@ -40,6 +40,18 @@ export function upload(path, formData, onProgress) {
   })
 }
 
+// 讀取需要登入的圖片（<img> 無法帶 Authorization），回傳 object URL；用完要 URL.revokeObjectURL
+export async function fetchImage(path) {
+  const t = tokenStore.get()
+  try {
+    const res = await fetch(path, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+    if (!res.ok) return null
+    return URL.createObjectURL(await res.blob())
+  } catch {
+    return null
+  }
+}
+
 // 把後端錯誤轉成給使用者看的一句話
 export function errorMessage(res) {
   if (res.status === 0) return '無法連線到伺服器，請稍後再試'

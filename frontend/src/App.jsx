@@ -4,6 +4,7 @@ import AdminEntry from './pages/AdminEntry.jsx'
 import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import FeedbackPage from './pages/FeedbackPage.jsx'
 import LinePage from './pages/LinePage.jsx'
 import NotificationsPage from './pages/NotificationsPage.jsx'
 import Login from './pages/Login.jsx'
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+          <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
           <Route path="/courses/:courseId" element={<RequireRole role="student"><StudentCoursePage /></RequireRole>} />
           <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />

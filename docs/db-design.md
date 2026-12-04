@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.7
+# FocusFlow（個人實作版）資料庫設計 v0.8
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -18,6 +18,8 @@ erDiagram
     videos ||--o{ course_videos : "掛載 N:M"
     videos ||--o| youtube_uploads : "自動上傳"
     users ||--o{ youtube_credentials : "連線頻道（最多一筆）"
+    users ||--o{ feedbacks : "回報問題"
+    feedbacks ||--o{ feedback_attachments : "截圖（最多 3 張）"
     courses ||--o{ video_batches : ""
     video_batches ||--|{ video_batch_items : ""
     videos |o--o{ video_batch_items : ""
@@ -120,10 +122,11 @@ erDiagram
 | videos.fileHash 只用來比對 | `videos.file_hash` 部分唯一索引（`WHERE file_hash IS NOT NULL`） | 同一個檔案只處理一次；重複上傳改為把既有影片掛到課程，兩人同時上傳也不會建出兩筆（v0.3） |
 | 手冊只處理中文 | `videos.speech_language`（老師上傳時選）、`segments.language`（依片段文字判斷） | 支援英文授課與中英混合授課；影片實際出現哪些語言由 segments 彙總，不在 videos 重複存一份（v0.4） |
 | JWT 本身無法撤銷，改密碼後舊憑證會有效到過期 | `users.password_changed_at`（簽進憑證當密碼版本）、`users.must_change_password` | 改密碼後其他裝置立即登出，不需要另建黑名單表；CSV 匯入建立的帳號提醒學生改掉學號密碼（v0.5） |
+| feedbacks（內嵌 attachments[] 清單）＋feedbackattachments，分三步寫入、未使用交易 | `feedbacks`＋`feedback_attachments`（1:0..3，截圖存 BYTEA） | 附件清單由子表外鍵表示，不必回填陣列；回報與截圖在同一個交易內寫入，任何一張不合格整筆不留。截圖與回報分表，列表查詢不載入影像（同手冊理由）（v0.8） |
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
-| video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets、feedbacks、feedbackattachments | **不做** | 超出方案 C 或屬於驗證支線 |
+| video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets | **不做** | 超出方案 C 或屬於驗證支線 |
 
-共 **21 張表＋2 個檢視表**。
+共 **23 張表＋2 個檢視表**。
 
 ## 尚未拍板 / 需要確認
 
@@ -134,3 +137,4 @@ erDiagram
 5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。
 6. **YouTube refresh token 以明文存在 `youtube_credentials`**（未拍板（candidate））：整個系統只有一筆、只有後端讀得到，API 回應不會帶出；要不要改用加密欄位或 GCP Secret Manager 待定。表用 `CHECK (credential_id = 1)` 限制只能有一筆。
 7. **YouTube 上傳重試**：送出影片檔之前失敗才標記可重試；送出途中或之後失敗標記不可重試，避免重複上傳，需先到 YouTube Studio 確認。主機重啟時卡在「上傳中」的工作一律改成失敗、不可重試。最多 3 次。
+8. **問題回報**（未拍板（candidate））：截圖存在資料庫的 BYTEA（同手冊存 Buffer），備份時一起帶走；量大時再改存檔案系統。每人每天最多 10 筆（`FEEDBACK_DAILY_LIMIT`，手冊沒有規定）。處理狀態四種之間可任意切換，手冊沒有規定轉換規則；狀態變更不另發通知，回報者在「回報問題」頁看到狀態與管理員備註。

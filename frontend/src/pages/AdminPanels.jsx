@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api, errorMessage } from '../api.js'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
-import { COURSE_STATUS, USAGE_EVENT, VIDEO_STATUS, fmtDateTime } from '../labels.js'
+import {
+  COURSE_STATUS, FEEDBACK_CATEGORY, FEEDBACK_SEVERITY, FEEDBACK_STATUS, USAGE_EVENT, VIDEO_STATUS, fmtDateTime,
+} from '../labels.js'
+import { AuthImage } from './FeedbackPage.jsx'
 
 // ---------------------------------------------------------------- 全站統計、服務狀態、近期事件
 
@@ -43,6 +46,7 @@ export function OverviewPanel() {
         <div className="kpi"><span className="kpi-n">{t.questions_7d}</span><span>近 7 天提問</span></div>
         <div className="kpi"><span className="kpi-n">{t.users_by_role.student ?? 0}</span><span>啟用中的學生</span></div>
         <div className="kpi"><span className="kpi-n">{t.line_bound}</span><span>已綁定 LINE</span></div>
+        <div className="kpi"><span className="kpi-n">{t.feedback_pending}</span><span>未結案回報</span></div>
       </div>
       <ul className="facts small">
         <li>使用者（啟用中）：{counts(t.users_by_role, ROLE_LABEL)}；停用 {t.inactive_users}</li>
@@ -237,6 +241,137 @@ export function UsersPanel() {
                   </tr>
                 )
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {next && <button className="ghost" onClick={() => load(next)}>載入更多</button>}
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------- 問題回報（手冊 FR-23、UC-09 步驟 5）
+
+export function FeedbackPanel() {
+  const [filter, setFilter] = useState('open')
+  const [rows, setRows] = useState(null)
+  const [counts, setCounts] = useState({})
+  const [next, setNext] = useState(null)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState(null)          // 展開的回報詳細資料
+  const [edit, setEdit] = useState({ status: '', admin_note: '' })
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const load = useCallback(async (cursor = null) => {
+    const p = new URLSearchParams({ status: filter, limit: '20' })
+    if (cursor) p.set('cursor', cursor)
+    const res = await api(`/api/admin/feedback?${p}`)
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setError('')
+    setRows((old) => (cursor ? [...(old ?? []), ...res.data.feedback] : res.data.feedback))
+    setCounts(res.data.counts)
+    setNext(res.data.next_cursor)
+  }, [filter])
+  useEffect(() => { setOpen(null); load() }, [load])
+
+  async function toggle(f) {
+    if (open?.feedback_id === f.feedback_id) { setOpen(null); return }
+    const res = await api(`/api/admin/feedback/${f.feedback_id}`)
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setOpen(res.data.feedback)
+    setSaved(false)
+    setEdit({ status: res.data.feedback.status, admin_note: res.data.feedback.admin_note ?? '' })
+  }
+
+  async function save(e) {
+    e.preventDefault()
+    setSaving(true)
+    const res = await api(`/api/admin/feedback/${open.feedback_id}`, { method: 'PATCH', body: edit })
+    setSaving(false)
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setOpen(res.data.feedback)
+    setSaved(true)
+    // 更新列表中的這一筆與各狀態數量；改成別的狀態時保留在畫面上，重新整理後才依篩選移除
+    setRows((list) => list.map((x) => (x.feedback_id === open.feedback_id ? { ...x, ...res.data.feedback } : x)))
+    const r2 = await api(`/api/admin/feedback?status=${filter}&limit=1`)
+    if (r2.ok) setCounts(r2.data.counts)
+  }
+
+  const total = Object.values(counts).reduce((a, n) => a + n, 0)
+  const tabs = [['', `全部 ${total}`], ...Object.entries(FEEDBACK_STATUS).map(([k, l]) => [k, `${l} ${counts[k] ?? 0}`])]
+
+  return (
+    <section className="panel">
+      <div className="heading-row">
+        <h3>問題回報</h3>
+        <span className="spacer" />
+        <button className="ghost" onClick={() => { setOpen(null); load() }}>重新整理</button>
+      </div>
+      <div className="tabs" role="group" aria-label="依狀態篩選">
+        {tabs.map(([k, label]) => (
+          <button key={k || 'all'} type="button" className="ghost small-btn" aria-pressed={filter === k}
+                  onClick={() => setFilter(k)}>{label}</button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+      {rows === null && !error && <p className="muted">載入中…</p>}
+      {rows?.length === 0 && <p className="muted small-inline">沒有符合的回報。</p>}
+      {rows?.length > 0 && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>時間</th><th>回報者</th><th>分類</th><th>影響</th><th>描述</th><th>狀態</th></tr></thead>
+            <tbody>
+              {rows.map((f) => (
+                <Fragment key={f.feedback_id}>
+                  <tr className={open?.feedback_id === f.feedback_id ? 'selected' : ''}>
+                    <td>{fmtDateTime(f.created_at)}</td>
+                    <td>{f.reporter_name}<span className="muted small-inline">（{ROLE_LABEL[f.reporter_role]}）</span></td>
+                    <td>{FEEDBACK_CATEGORY[f.category]}</td>
+                    <td><span className={`badge sev-${f.severity}`}>{FEEDBACK_SEVERITY[f.severity]}</span></td>
+                    <td>
+                      <button className="linkish" onClick={() => toggle(f)} aria-expanded={open?.feedback_id === f.feedback_id}>
+                        {f.description.length > 30 ? `${f.description.slice(0, 30)}…` : f.description}
+                      </button>
+                      {f.attachment_count > 0 && <span className="muted small-inline">（{f.attachment_count} 張截圖）</span>}
+                    </td>
+                    <td><span className={`badge fb-${f.status}`}>{FEEDBACK_STATUS[f.status]}</span></td>
+                  </tr>
+                  {open?.feedback_id === f.feedback_id && (
+                    <tr className="selected">
+                      <td colSpan={6}>
+                        <div className="fb-detail">
+                          <p className="pre">{open.description}</p>
+                          <ul className="facts small">
+                            <li>回報者 Email：<span className="mono">{open.reporter_email}</span></li>
+                            {open.page_context && <li>發生頁面：<span className="mono">{open.page_context}</span></li>}
+                            {open.course_video_name && <li>相關課程或影片：{open.course_video_name}</li>}
+                            {open.handled_by_name && <li>最後處理：{open.handled_by_name}・{fmtDateTime(open.updated_at)}</li>}
+                          </ul>
+                          {open.attachments.length > 0 && (
+                            <div className="thumbs">
+                              {open.attachments.map((a) => <AuthImage key={a.attachment_id} attachmentId={a.attachment_id} alt={a.original_name} />)}
+                            </div>
+                          )}
+                          <form className="form" onSubmit={save}>
+                            <label>處理狀態
+                              <select value={edit.status} onChange={(e) => { setSaved(false); setEdit({ ...edit, status: e.target.value }) }}>
+                                {Object.entries(FEEDBACK_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                              </select>
+                            </label>
+                            <label>備註（回報者看得到）
+                              <textarea rows={3} maxLength={2000} value={edit.admin_note}
+                                        onChange={(e) => { setSaved(false); setEdit({ ...edit, admin_note: e.target.value }) }} />
+                            </label>
+                            {saved && <p className="ok">已儲存。</p>}
+                            <div><button type="submit" disabled={saving}>{saving ? '儲存中…' : '儲存'}</button></div>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
             </tbody>
           </table>
         </div>
