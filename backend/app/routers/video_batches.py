@@ -120,7 +120,7 @@ def create_batch(course_id: int, body: BatchIn, user: ManageUser):
         batch = cur.fetchone()
         cur.executemany(
             "INSERT INTO video_batch_items (batch_id, item_no, original_name) VALUES (%s, %s, %s)",
-            [(batch["batch_id"], n, Path(f.name).name.strip()[:255] or f"檔案 {n}")
+            [(batch["batch_id"], n, f.name.replace("\\", "/").rsplit("/", 1)[-1].strip()[:255] or f"檔案 {n}")
              for n, f in enumerate(body.files, start=1)],
         )
         return {"batch": _detail(cur, batch)}
