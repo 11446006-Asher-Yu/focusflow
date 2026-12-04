@@ -46,6 +46,45 @@ def test_video_completed_notifies_uploader_once(course, client, sql):
         assert notify.video_completed(cur, vid) is True
 
 
+def test_video_completed_notifies_enrolled_students(course, client, sql, auth):
+    """手冊 FR-10：通知已發布課程的有效修課學生；沒修課、被移出、草稿課程的學生不通知；同一支影片只通知一次。"""
+    vid = course["vids"][0]
+    revoked = auth("r@example.com", "student")
+    rid = sql("SELECT user_id FROM users WHERE email = 'r@example.com'")[0][0]
+    sql("""INSERT INTO enrollments (course_id, student_id, status, revoked_at)
+           VALUES (%s, %s, 'revoked', now())""", (course["cid"], rid))
+    # 同一支影片也掛在學生有修的另一門課：只收到一則
+    cid2 = client.post("/api/courses", json={"title": "進階資料庫"}, headers=course["teacher"]).json()["course"]["course_id"]
+    client.patch(f"/api/courses/{cid2}", json={"status": "published"}, headers=course["teacher"])
+    sql("INSERT INTO course_videos (course_id, video_id, position) VALUES (%s, %s, 1)", (cid2, vid))
+    sql("INSERT INTO enrollments (course_id, student_id) VALUES (%s, %s)", (cid2, course["sid"]))
+
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        assert notify.video_completed(cur, vid) is True
+    r = client.get("/api/notifications", headers=course["student"]).json()
+    assert r["unread_count"] == 1
+    n = r["notifications"][0]
+    assert n["type"] == "video_completed" and n["video_id"] == vid and n["course_id"] == course["cid"]
+    assert n["title"] == "新影片：第1講" and "「資料庫」新增了影片「第1講」" in n["content"]
+    for who in (course["other"], revoked):
+        assert client.get("/api/notifications", headers=who).json()["unread_count"] == 0
+
+    # 重新辨識後再次完成：教師會再收到，學生不再打擾
+    sql("UPDATE videos SET completed_at = now() + interval '1 minute' WHERE video_id = %s", (vid,))
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        assert notify.video_completed(cur, vid) is True
+    assert client.get("/api/notifications", headers=course["student"]).json()["unread_count"] == 1
+    assert client.get("/api/notifications", headers=course["teacher"]).json()["unread_count"] == 2
+
+
+def test_draft_course_students_not_notified(course, client, sql):
+    client.patch(f"/api/courses/{course['cid']}", json={"status": "draft"}, headers=course["teacher"])
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        notify.video_completed(cur, course["vids"][0])
+    assert client.get("/api/notifications", headers=course["student"]).json()["unread_count"] == 0
+    assert client.get("/api/notifications", headers=course["teacher"]).json()["unread_count"] == 1
+
+
 def test_video_completed_email(course, monkeypatch):
     from app import mailer
     sent = []

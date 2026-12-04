@@ -6,6 +6,7 @@ import { fmtDateTime } from '../labels.js'
 import { Layout, useUnread } from './Dashboard.jsx'
 
 const TYPE = { video_completed: '影片處理完成', announcement: '系統公告' }
+const STUDENT_TYPE = { ...TYPE, video_completed: '新影片' }
 
 // 通知中心（手冊 FR-18、圖 6-1-15）：新到舊、游標分頁；點一則標記已讀並視需要前往相關頁面
 export default function NotificationsPage() {
@@ -45,7 +46,9 @@ export default function NotificationsPage() {
 
   async function click(n) {
     await markRead(n)
-    if (n.type === 'video_completed' && n.course_id && user.role !== 'student') {
+    if (n.type === 'video_completed' && user.role === 'student' && n.video_id) {
+      navigate(`/videos/${n.video_id}${n.course_id ? `?course=${n.course_id}` : ''}`)   // 學生：直接開影片
+    } else if (n.type === 'video_completed' && n.course_id && user.role !== 'student') {
       navigate(`/teacher/courses/${n.course_id}`)
     } else {
       setOpen(open === n.notification_id ? null : n.notification_id)
@@ -71,7 +74,7 @@ export default function NotificationsPage() {
               <button className="notif" onClick={() => click(n)} aria-expanded={open === n.notification_id}>
                 <span className="notif-head">
                   {!n.read_at && <span className="dot" aria-label="未讀" />}
-                  <span className="tag">{TYPE[n.type] ?? n.type}</span>
+                  <span className="tag">{(user.role === 'student' ? STUDENT_TYPE : TYPE)[n.type] ?? n.type}</span>
                   <strong>{n.title}</strong>
                   <span className="spacer" />
                   <span className="muted small-inline">{fmtDateTime(n.created_at)}</span>
