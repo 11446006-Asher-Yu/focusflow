@@ -32,6 +32,16 @@ button.ghost { background: transparent; color: #374151; border: 1px solid var(--
 .health { margin-top: 16px; font-size: 12px; color: var(--muted); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid var(--border); }
 .topbar .spacer { flex: 1; }
+.topbar > * { white-space: nowrap; flex-shrink: 0; }
+.topbar .user-link { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .topbar { gap: 8px; padding: 10px 12px; font-size: 14px; }
+  .topbar .user-link { max-width: 5em; }
+  .topbar button.ghost { padding: 6px 10px; }
+}
+@media (max-width: 360px) {
+  .topbar > .tag { display: none; }
+}
 textarea { font: inherit; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 8px; resize: vertical; }
 .ok { margin: 0; padding: 8px 10px; border-radius: 8px; background: #f0fdf4; color: #15803d; font-size: 14px; }
 .panel { margin: 24px 0; padding: 20px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
