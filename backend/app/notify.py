@@ -4,7 +4,14 @@
 目前兩種通知：
   video_completed：影片處理完成，通知上傳的教師
   announcement：管理員對所有啟用中的學生發送系統公告
+另外，影片處理完成時可寄 Email 給 VIDEO_DONE_EMAILS 設定的地址（video_completed_email）。
 """
+import logging
+
+from . import mailer
+from .config import settings
+
+log = logging.getLogger("focusflow.notify")
 
 
 def video_completed(cur, video_id: int) -> bool:
@@ -25,6 +32,63 @@ def video_completed(cur, video_id: int) -> bool:
         (video_id,),
     )
     return cur.rowcount > 0
+
+
+def video_done_recipients() -> list[str]:
+    return [a.strip() for a in settings.video_done_emails.split(",") if a.strip()]
+
+
+def video_completed_email(conn, video_id: int) -> int:
+    """影片處理完成後（交易已提交）寄 Email 給 VIDEO_DONE_EMAILS，回傳成功寄出的封數。
+
+    寄信失敗只記錄、不影響影片狀態；沒設定收件人或 SMTP 時直接略過。
+    """
+    recipients = video_done_recipients()
+    if not recipients or not mailer.configured():
+        return 0
+    row = conn.execute(
+        """SELECT v.title, v.duration_sec,
+                  to_char(v.completed_at AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') AS done_at,
+                  u.name AS uploader,
+                  (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segments,
+                  c.course_id, c.title AS course_title
+           FROM videos v
+           JOIN users u ON u.user_id = v.uploaded_by
+           LEFT JOIN LATERAL (SELECT cv.course_id FROM course_videos cv WHERE cv.video_id = v.video_id
+                              ORDER BY cv.course_id LIMIT 1) first ON true
+           LEFT JOIN courses c ON c.course_id = first.course_id
+           WHERE v.video_id = %s AND v.status = 'completed'""",
+        (video_id,),
+    ).fetchone()
+    if row is None:
+        return 0
+    title, duration, done_at, uploader, segments, course_id, course_title = row
+    if duration is not None:
+        secs = int(duration)
+        length = f"{secs // 60}:{secs % 60:02d}"
+    else:
+        length = "—"
+    base = settings.public_base_url.rstrip("/")
+    link = f"{base}/teacher/courses/{course_id}" if course_id else base
+    subject = f"[FocusFlow] 影片處理完成：{title}"[:150]
+    body = (
+        f"影片「{title}」已完成語音辨識與切段，學生現在可以針對這支影片提問。\n\n"
+        f"課程：{course_title or '（尚未加入課程）'}\n"
+        f"上傳者：{uploader}\n"
+        f"影片長度：{length}\n"
+        f"片段數：{segments}\n"
+        f"完成時間：{done_at}（台灣時間）\n\n"
+        f"查看課程：{link}\n\n"
+        "這封信由 FocusFlow 系統自動寄出，請勿直接回覆。\n"
+    )
+    sent = 0
+    for to in recipients:
+        try:
+            mailer.send(to, subject, body)
+            sent += 1
+        except mailer.MailError as e:
+            log.warning("video %s: completion email failed (%s)", video_id, e)
+    return sent
 
 
 def announce(cur, admin_id: int, title: str, content: str) -> int:

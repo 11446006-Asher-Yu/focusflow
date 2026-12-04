@@ -46,6 +46,46 @@ def test_video_completed_notifies_uploader_once(course, client, sql):
         assert notify.video_completed(cur, vid) is True
 
 
+def test_video_completed_email(course, monkeypatch):
+    from app import mailer
+    sent = []
+    monkeypatch.setattr(settings, "video_done_emails", "a@example.test, b@example.test")
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@example.test")
+    monkeypatch.setattr(settings, "public_base_url", "https://ff.example.test/")
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append((to, subject, body)))
+    vid = course["vids"][0]
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        assert notify.video_completed_email(conn, vid) == 2
+    assert [s[0] for s in sent] == ["a@example.test", "b@example.test"]
+    to, subject, body = sent[0]
+    assert "第1講" in subject
+    assert "課程：資料庫" in body and "影片長度：1:00" in body
+    assert f"https://ff.example.test/teacher/courses/{course['cid']}" in body
+
+
+def test_video_completed_email_skips_and_survives_failure(course, monkeypatch):
+    from app import mailer
+    vid = course["vids"][0]
+    calls = []
+    monkeypatch.setattr(mailer, "send", lambda *a: calls.append(a))
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        # 沒設定收件人：不寄
+        assert notify.video_completed_email(conn, vid) == 0
+        # 有收件人但沒設定 SMTP：不寄
+        monkeypatch.setattr(settings, "video_done_emails", "a@example.test")
+        assert notify.video_completed_email(conn, vid) == 0
+        assert calls == []
+        # 寄信失敗：回傳 0、不拋錯
+        monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+        monkeypatch.setattr(settings, "smtp_from", "noreply@example.test")
+
+        def boom(*a):
+            raise mailer.MailError("SMTPAuthenticationError")
+        monkeypatch.setattr(mailer, "send", boom)
+        assert notify.video_completed_email(conn, vid) == 0
+
+
 def test_notification_read_and_pagination(course, client, auth):
     admin = auth("a@example.com", "admin")
     for i in range(3):
