@@ -6,10 +6,12 @@ import {
   COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
 } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import BatchPanel from './BatchPanel.jsx'
 import CourseStatsPanel from './CourseStatsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
 
 const MAX_MB = 500
+const MAX_FILES = 10
 const POLL_MS = 5000
 
 // 教師的課程頁：課程狀態、上傳影片、加入既有影片、處理進度、重試、查看逐字稿、移出／刪除影片、修課名單
@@ -18,6 +20,7 @@ export default function CoursePage() {
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState([])
   const [error, setError] = useState('')
+  const [batchKey, setBatchKey] = useState(0)
 
   const load = useCallback(async () => {
     const [c, v] = await Promise.all([api(`/api/courses/${courseId}`), api(`/api/courses/${courseId}/videos`)])
@@ -48,7 +51,7 @@ export default function CoursePage() {
     else setError(errorMessage(res))
   }
 
-  const videoKey = videos.map((v) => v.video_id).join(',')   // 影片組成改變時，相關面板重新載入
+  const videoKey = videos.map((v) => `${v.video_id}:${v.status}`).join(',')   // 影片增減或狀態改變時，相關面板重新載入
 
   if (error && !course) {
     return <Layout><p className="error">{error}</p><p><Link to="/teacher">回到我的課程</Link></p></Layout>
@@ -69,7 +72,8 @@ export default function CoursePage() {
       {course.description && <p className="muted">{course.description}</p>}
       {error && <p className="error">{error}</p>}
 
-      <UploadPanel courseId={courseId} onUploaded={load} />
+      <UploadPanel courseId={courseId} onUploaded={() => { load(); setBatchKey((k) => k + 1) }} />
+      <BatchPanel courseId={courseId} refreshKey={batchKey} onChanged={load} />
       <MountPanel courseId={courseId} onMounted={load} refreshKey={videoKey} />
 
       <h3>影片</h3>
@@ -86,73 +90,131 @@ export default function CoursePage() {
   )
 }
 
+// 上傳影片：選一個檔案時可自訂標題；選 2～10 個檔案時建立批次逐檔上傳（手冊 FR-09），標題取檔名
 function UploadPanel({ courseId, onUploaded }) {
   const fileRef = useRef(null)
-  const [file, setFile] = useState(null)
+  const [files, setFiles] = useState([])
   const [title, setTitle] = useState('')
   const [language, setLanguage] = useState('zh')
-  const [progress, setProgress] = useState(null)
+  const [progress, setProgress] = useState(null)        // { index, total, ratio }
   const [message, setMessage] = useState(null)
+  const busy = progress !== null
 
   function pick(e) {
-    const f = e.target.files[0] || null
+    const picked = [...e.target.files]
     setMessage(null)
-    if (f && f.size > MAX_MB * 1024 * 1024) {
-      setMessage({ error: true, text: `檔案 ${fmtSize(f.size)}，超過 ${MAX_MB} MB 上限` })
+    const tooBig = picked.filter((f) => f.size > MAX_MB * 1024 * 1024)
+    if (picked.length > MAX_FILES || tooBig.length > 0) {
+      setMessage({ error: true, text: picked.length > MAX_FILES
+        ? `一次最多 ${MAX_FILES} 支影片，你選了 ${picked.length} 支`
+        : `以下檔案超過 ${MAX_MB} MB：${tooBig.map((f) => `${f.name}（${fmtSize(f.size)}）`).join('、')}` })
       e.target.value = ''
-      setFile(null)
+      setFiles([])
       return
     }
-    setFile(f)
-    if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ''))
+    setFiles(picked)
+    if (picked.length === 1 && !title) setTitle(picked[0].name.replace(/\.[^.]+$/, ''))
   }
 
-  async function submit(e) {
-    e.preventDefault()
-    if (!file) return
+  function reset() {
+    setFiles([])
+    setTitle('')
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  async function submitOne() {
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', files[0])
     fd.append('title', title)
     fd.append('speech_language', language)
-    setProgress(0)
-    setMessage(null)
-    const res = await upload(`/api/courses/${courseId}/videos`, fd, setProgress)
+    setProgress({ index: 0, total: 1, ratio: 0 })
+    const res = await upload(`/api/courses/${courseId}/videos`, fd, (ratio) => setProgress({ index: 0, total: 1, ratio }))
     setProgress(null)
     if (res.ok) {
       setMessage({ error: false, text: res.data.duplicate
           ? '這支影片之前上傳過，已直接加入本課程，不會重新處理（語言沿用之前的設定，可在影片列表更改）。'
           : '上傳完成，已排入處理。' })
-      setFile(null)
-      setTitle('')
-      if (fileRef.current) fileRef.current.value = ''
+      reset()
       onUploaded()
     } else {
       setMessage({ error: true, text: errorMessage(res) })
     }
   }
 
+  async function submitBatch() {
+    const created = await api(`/api/courses/${courseId}/video-batches`, {
+      method: 'POST', body: { files: files.map((f) => ({ name: f.name })), speech_language: language },
+    })
+    if (!created.ok) { setMessage({ error: true, text: errorMessage(created) }); return }
+    const batchId = created.data.batch.batch_id
+    let batch = created.data.batch
+    let lost = 0
+    onUploaded()
+    for (let i = 0; i < files.length; i += 1) {
+      const fd = new FormData()
+      fd.append('file', files[i])
+      setProgress({ index: i, total: files.length, ratio: 0 })
+      const res = await upload(`/api/video-batches/${batchId}/items/${i + 1}`, fd,
+        (ratio) => setProgress({ index: i, total: files.length, ratio }))
+      if (res.ok) batch = res.data.batch
+      else lost += 1          // 連線中斷等：該檔停在「等待上傳」，繼續下一檔
+      onUploaded()
+    }
+    setProgress(null)
+    const failed = batch.items.filter((it) => it.upload_status === 'failed').length
+    const ok = files.length - failed - lost
+    setMessage({ error: failed + lost > 0, text: `批次上傳結束：${ok} 支已加入課程`
+      + (failed ? `，${failed} 支不合格` : '') + (lost ? `，${lost} 支因連線問題沒有傳成功` : '')
+      + '。逐支結果見「最近的批次上傳」。' })
+    reset()
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (files.length === 0) return
+    setMessage(null)
+    if (files.length === 1) await submitOne()
+    else await submitBatch()
+  }
+
+  const totalSize = files.reduce((n, f) => n + f.size, 0)
   return (
     <section className="panel">
       <h3>上傳影片</h3>
       <form onSubmit={submit} className="form">
-        <label>影片檔（{MAX_MB} MB 以內）
-          <input ref={fileRef} type="file" accept="video/*" onChange={pick} disabled={progress !== null} />
+        <label>影片檔（每支 {MAX_MB} MB 以內；可一次選 1～{MAX_FILES} 支）
+          <input ref={fileRef} type="file" accept="video/*" multiple onChange={pick} disabled={busy} />
         </label>
-        <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={progress !== null} /></label>
-        <label>影片語言
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={progress !== null}>
+        {files.length === 1 && (
+          <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={busy} /></label>
+        )}
+        {files.length > 1 && (
+          <div className="small">
+            <p className="muted">批次上傳 {files.length} 支（共 {fmtSize(totalSize)}），標題使用檔名：</p>
+            <ol className="file-list">{files.map((f) => <li key={f.name + f.size}>{f.name}（{fmtSize(f.size)}）</li>)}</ol>
+          </div>
+        )}
+        <label>影片語言{files.length > 1 && '（整批相同）'}
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
             {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
           <span className="muted small">{SPEECH_LANGUAGE_HINT[language]}</span>
         </label>
-        {progress !== null && (
-          <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-            <div style={{ width: `${progress * 100}%` }} />
-            <span>{progress < 1 ? `上傳中 ${Math.round(progress * 100)}%` : '檢查影片中…'}</span>
+        {busy && (
+          <div className="progress" role="progressbar" aria-valuenow={Math.round(progress.ratio * 100)}>
+            <div style={{ width: `${progress.ratio * 100}%` }} />
+            <span>
+              {progress.total > 1 && `第 ${progress.index + 1}／${progress.total} 支：`}
+              {progress.ratio < 1 ? `上傳中 ${Math.round(progress.ratio * 100)}%` : '檢查影片中…'}
+            </span>
           </div>
         )}
         {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
-        <div><button type="submit" disabled={!file || progress !== null}>上傳</button></div>
+        <div>
+          <button type="submit" disabled={files.length === 0 || busy}>
+            {files.length > 1 ? `上傳 ${files.length} 支` : '上傳'}
+          </button>
+        </div>
       </form>
     </section>
   )

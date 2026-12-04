@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.9
+# FocusFlow（個人實作版）資料庫設計 v0.10
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -116,7 +116,7 @@ erDiagram
 | courses.videoIds[]＋videos.courseId（兩條關聯） | 只留 `course_videos`（N:M，含排序） | 消除兩條關聯並存的重複；權限一律經由 course_videos 判斷 |
 | enrollments.watchedVideoIds[]、progress | `video_views`＋檢視表 `v_course_progress` | 陣列拆表；進度是衍生資料，改用查詢計算，避免不一致 |
 | videos.processing、youtubeUpload 子文件 | 處理狀態攤平在 `videos`；YouTube 上傳另開 `youtube_uploads` | 每支影片都有處理狀態；只有部分影片有 YouTube 上傳 |
-| videobatches.items[]、status | `video_batches`＋`video_batch_items` | 陣列拆表；批次狀態由明細推算，不另存 |
+| videobatches.items[]、status | `video_batches`＋`video_batch_items` | 陣列拆表；批次狀態不另存，每次查詢由各項目的上傳結果與 `videos.status` 推導（creating／processing／completed／partial／failed），影片重試或刪除後批次狀態自動跟著變。建立批次時先為每個檔案建立一列 pending，逐檔上傳後改成 uploaded／duplicate／failed，已成功的項目不會因後面的檔案失敗而回滾（v0.10） |
 | video_segments_text（以字串對應影片、chunkId 不唯一） | `segments`，FK 指向 videos，`UNIQUE(video_id, seq)` | 補上真正的外鍵與唯一性 |
 | questions＋conversations＋messages（三者部分重複） | `conversations`＋`questions`（一列＝一問一答）＋`question_sources` | 網頁與 LINE 共用 questions，每日上限可直接計數；引用改為子表 |
 | users 內的登入失敗次數與鎖定時間 | 獨立的 `login_attempts`（以 email 為主鍵，與 users 無外鍵） | 手冊規定以「同一 Email」累計，Email 不存在也要計；放在 users 做不到，且可避免從回應差異得知 Email 是否已註冊（v0.2） |
@@ -142,3 +142,4 @@ erDiagram
 8. **問題回報**（未拍板（candidate））：截圖存在資料庫的 BYTEA（同手冊存 Buffer），備份時一起帶走；量大時再改存檔案系統。每人每天最多 10 筆（`FEEDBACK_DAILY_LIMIT`，手冊沒有規定）。處理狀態四種之間可任意切換，手冊沒有規定轉換規則；狀態變更不另發通知，回報者在「回報問題」頁看到狀態與管理員備註。
 9. **忘記密碼驗證碼**：`password_resets` 一位使用者最多一筆（主鍵＝user_id），重新申請時覆寫並把錯誤次數歸零；`requested_at` 同時用來限制 60 秒內不重寄（`ON CONFLICT … DO UPDATE … WHERE requested_at <= now() - 60 秒`，不成立就不寄信）。驗證碼以伺服器金鑰做 HMAC-SHA256 後才存，6 位數無法從資料庫離線反推。過期的列沒有自動清除（未拍板（candidate）：數量極少，下次申請會覆寫）。
 10. **影片掛載與刪除**（手冊 FR-11）：解除掛載只刪 `course_videos` 一列，但影片至少要留在一門課（手冊 Course－Video 1..*），所以先 `SELECT … FOR UPDATE` 鎖住影片列再計數，兩門課同時解除最後兩個掛載時第二個會等第一個提交，不會把影片變成孤兒。刪除影片限上傳者或管理員（未拍板（candidate）：掛載這支影片的其他教師只能解除掛載）。系統上傳的 YouTube 影片（`source_type = 'upload'`）刪除時一併刪除遠端影片；手冊是改成「私人」，本實作依使用者決定直接刪除（未拍板（candidate））。
+11. **批次上傳**（手冊 FR-09）：手冊用一個請求送出所有檔案，本實作受 nginx 單一請求 520 MB 限制改為逐檔上傳，因此 `video_batch_items` 多一個 `pending` 狀態。瀏覽器中途關閉時項目會停在 pending；沒有另外的排程去改狀態，而是查詢時把「建立超過 2 小時仍 pending」推導為失敗（未拍板（candidate））。同一項目被重複送出時，用 `UPDATE … WHERE upload_status = 'pending'` 只寫入第一次的結果；影片本身由 `file_hash` 唯一索引防止重複。

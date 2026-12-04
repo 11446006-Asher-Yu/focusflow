@@ -15,14 +15,14 @@
 |---|---|
 | [docs/db-design.md](docs/db-design.md) | ERD、對照手冊 MongoDB 集合的取捨、尚未拍板的設計決定 |
 | [db/schema.sql](db/schema.sql) | 完整資料庫綱要（24 張表＋2 個檢視表） |
-| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～009） |
+| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～010） |
 | [docs/requirements.md](docs/requirements.md) | 手冊 FR-01～FR-23 逐項完成狀態、與手冊不同之處、未拍板項目 |
 | [docs/deployment.md](docs/deployment.md) | 正式環境架構、部署流程、環境變數 |
 | [docs/demo/](docs/demo/) | 期末展示用 QR code、一頁說明、展示腳本與演練清單 |
 
 ## 完成範圍
 
-手冊 23 項功能性需求：**完成 19 項、部分完成 3 項、未做 4 項**（未做的 4 項中，FR-20～FR-22 短影音為手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
+手冊 23 項功能性需求：**完成 20 項、部分完成 3 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
 
 | 範圍 | 狀態 |
 |---|---|
@@ -30,7 +30,7 @@
 | 課程與修課名單：建立／發布／封存課程、Email 加入、CSV 匯入、撤銷、存取授權（FR-05～FR-07） | FR-06、FR-07 完成；FR-05 部分完成（課程刪除未做，以封存代替） |
 | 影片：上傳、語音轉文字、切段、向量化、處理狀態與重試、YouTube 自動上傳（FR-08、FR-10） | FR-10 完成（完成通知改發給教師）；FR-08 部分完成（貼 YouTube 連結加入未做） |
 | 影片掛載、解除掛載與刪除（FR-11） | 完成（刪除時一併刪除 YouTube 影片） |
-| 批次上傳（FR-09） | 未做 |
+| 批次上傳（FR-09） | 完成（改為逐檔上傳，見需求對照） |
 | 觀看紀錄與學習進度（FR-12） | 完成 |
 | 網頁多輪問答、來源引用與時間點跳轉、拒答、常見問題快取（FR-13～FR-16） | 完成 |
 | LINE 綁定與提問（FR-17） | 完成 |
@@ -66,7 +66,7 @@ flowchart LR
 | AI | Faster-Whisper small（語音轉文字，CPU int8）、Gemini `gemini-embedding-2`（向量化）、Gemini `gemini-3.5-flash-lite`（生成回答） |
 | 整合 | LINE Messaging API、YouTube Data API v3（OAuth）、Gmail SMTP |
 | 部署 | GCP Compute Engine、nginx、systemd、Let's Encrypt、DuckDNS |
-| 測試 | pytest（131 項，連真實 PostgreSQL 測試資料庫） |
+| 測試 | pytest（136 項，連真實 PostgreSQL 測試資料庫） |
 
 ## 專案結構
 
@@ -117,6 +117,12 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 3. 依時間合併相鄰句子切段（每段最多 6 句、45 秒、長度上限 220；一句不會被切開；語言改變時另起一段）
 4. Gemini 轉成 768 維向量，存進 pgvector
 5. 狀態 `queued → processing → completed`，失敗為 `failed`，教師可重試；逐字稿先存檔，向量化失敗時重試不必重跑語音辨識
+
+### 批次上傳
+
+- 上傳時一次選 2～10 支影片即為批次上傳：標題取檔名、整批同一種語言，逐支上傳並顯示「第幾支／共幾支」的進度
+- 不合格的檔案（格式不對、沒有聲音、超過 500 MB）記為失敗，其他照常加入課程
+- 「最近的批次上傳」顯示每批的狀態（上傳中、處理中、全部完成、部分失敗、失敗）與逐支結果，處理中時自動更新；處理失敗的影片可整批重試
 
 ### 影片掛載與刪除
 

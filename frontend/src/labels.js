@@ -1,5 +1,7 @@
 export const COURSE_STATUS = { draft: '草稿', published: '已發布', archived: '已封存' }
 export const VIDEO_STATUS = { queued: '待處理', processing: '處理中', completed: '完成', failed: '失敗' }
+export const BATCH_STATUS = { creating: '上傳中', processing: '處理中', completed: '全部完成', partial: '部分失敗', failed: '失敗' }
+export const BATCH_ITEM_STATE = { waiting: '等待上傳', processing: '處理中', completed: '完成', failed: '失敗', removed: '已刪除' }
 // 影片語言（老師上傳時選）與片段實際辨識出的語言
 export const SPEECH_LANGUAGE = { zh: '中文', en: '英文', mixed: '中英混合' }
 export const SPEECH_LANGUAGE_HINT = {
