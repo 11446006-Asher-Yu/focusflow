@@ -1,0 +1,144 @@
+# 部署說明
+
+正式站：https://focusflow-demo.duckdns.org
+
+本文件不含任何真實的密碼或金鑰；實際值只存在主機的 `backend/.env`。
+
+## 架構
+
+全部服務跑在一台 GCP Compute Engine VM（asia-east1，Linux）：
+
+| 元件 | 說明 | 設定檔 |
+|---|---|---|
+| nginx | 提供前端靜態檔（`frontend/dist`），`/api/` 轉給後端；HTTP 一律轉 HTTPS | [deploy/nginx-focusflow.conf](../deploy/nginx-focusflow.conf) |
+| focusflow-api | FastAPI，uvicorn 2 個 worker，只聽 `127.0.0.1:8000` | [deploy/focusflow-api.service](../deploy/focusflow-api.service) |
+| focusflow-worker | 影片處理程序（FFmpeg、Faster-Whisper、Gemini 向量化、YouTube 上傳），降低 CPU 優先權 | [deploy/focusflow-worker.service](../deploy/focusflow-worker.service) |
+| PostgreSQL 16＋pgvector | 正式資料庫 `focusflow`；測試資料庫 `focusflow_test`（部署前的自動測試用） | [db/schema.sql](../db/schema.sql) |
+| 憑證 | Let's Encrypt（`certbot --nginx`，自動續期） | — |
+| 網域 | DuckDNS 免費子網域，指向 VM 的固定外部 IP | — |
+
+程式放在 `/srv/focusflow`，以部署專用帳號 `focusflow-deploy` 執行；兩個服務都設定 `Restart=always`，當機會自動重啟。
+
+nginx 設定重點：
+
+- `client_max_body_size 520M`：影片上限 500 MB，加上表單欄位
+- `/assets/` 檔名含雜湊，快取一年；`index.html` 不快取，部署後瀏覽器馬上拿到新版
+- 其他路徑都回 `index.html`，交給 React Router
+
+## 部署流程
+
+在本機推送到 GitHub 後，於主機執行：
+
+```bash
+bash /srv/focusflow/deploy/deploy.sh
+```
+
+[deploy.sh](../deploy/deploy.sh) 依序：
+
+1. `git pull --ff-only` 取得最新程式
+2. 安裝後端套件（`requirements-worker.txt`、`requirements-dev.txt`）
+3. 對 `focusflow_test` 跑完整 pytest；**任何一項失敗就停止**，正式服務不受影響
+4. `npm ci`、`npm run build` 建置前端
+5. 重啟 `focusflow-api`、`focusflow-worker`，確認服務啟動並呼叫 `/api/health`
+
+### 資料庫結構變更
+
+`deploy.sh` 不會自動改資料庫。新增 `db/migrations/NNN_*.sql` 時，需在部署**之前**手動套用到正式與測試資料庫，例如：
+
+```bash
+psql -h localhost -U focusflow -d focusflow -f db/migrations/008_feedback.sql
+```
+
+每支 migration 都同步寫進 `db/schema.sql`，新環境直接用 `schema.sql` 建立即可。
+
+### 建立教師與管理員帳號
+
+教師、管理員不能自助註冊，由主機上的指令建立：
+
+```bash
+cd /srv/focusflow/backend
+.venv/bin/python -m app.cli create-user --role teacher --email teacher@example.com --name 王老師
+```
+
+## 環境變數
+
+複製 [backend/.env.example](../backend/.env.example) 成 `backend/.env` 後填入。標示「金鑰」的值不可提交到 GitHub。
+
+### 基本
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `DATABASE_URL` | — | PostgreSQL 連線字串（含密碼，金鑰） |
+| `JWT_SECRET` | — | 簽發登入憑證的金鑰，也用來做驗證碼的 HMAC（金鑰；更換後所有人需重新登入） |
+| `JWT_EXPIRE_MINUTES` | 480 | 登入有效時間（分鐘） |
+| `CORS_ORIGINS` | `http://localhost:5173` | 允許的前端網址；正式站前後端同網域 |
+| `PUBLIC_BASE_URL` | `http://localhost:5173` | 網站對外網址，用於 LINE 回覆中的影片連結、YouTube 授權回呼 |
+
+### 使用限制
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `DAILY_QUESTION_LIMIT` | 5 | 學生每天提問上限（網頁與 LINE 合併） |
+| `QUESTION_MAX_CHARS` | 50 | 每題字數上限 |
+| `MAX_UPLOAD_MB` | 500 | 影片大小上限（需配合 nginx `client_max_body_size`） |
+| `LOGIN_MAX_FAILURES` | 5 | 登入失敗幾次後鎖定 |
+| `LOGIN_WINDOW_MINUTES` | 15 | 計算失敗次數的時間範圍 |
+| `LOGIN_LOCK_MINUTES` | 15 | 鎖定時間 |
+| `FEEDBACK_DAILY_LIMIT` | 10 | 問題回報每人每天上限（未拍板 candidate） |
+| `DEMO_COURSE_ID` | 0 | 展示模式：新註冊學生自動加入的課程編號，0＝關閉（未拍板 candidate） |
+
+### AI 與影片處理
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `GEMINI_API_KEY` | — | Gemini API 金鑰（金鑰），用於向量化與生成回答 |
+| `GENERATION_MODEL` | `gemini-3.5-flash-lite` | 生成回答的模型（未拍板 candidate） |
+| `EMBEDDING_MODEL` | `gemini-embedding-2` | 向量化模型 |
+| `EMBEDDING_DIM` | 768 | 向量維度，需與資料表 `vector(768)` 一致 |
+| `WHISPER_MODEL` | `small` | Faster-Whisper 模型大小 |
+| `WHISPER_BEAM_SIZE` | 5 | 語音辨識 beam size |
+| `STORAGE_DIR` | `storage` | 上傳影片、音訊、逐字稿存放位置 |
+| `MODELS_DIR` | `storage/models` | Whisper 模型下載位置 |
+
+### LINE
+
+| 變數 | 說明 |
+|---|---|
+| `LINE_CHANNEL_SECRET` | 驗證 Webhook 簽章（金鑰） |
+| `LINE_CHANNEL_ACCESS_TOKEN` | 回覆與推播訊息（金鑰） |
+| `LINE_BOT_ID` | 官方帳號 ID（例如 `@408zauec`，公開資訊），用於綁定頁的加好友連結與 QR code |
+
+Webhook 網址設為 `https://<網域>/api/line/webhook`。Channel secret 或 access token 未設定時，管理後台的服務狀態會顯示 LINE 未設定。
+
+### YouTube 自動上傳
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `YOUTUBE_UPLOAD_ENABLED` | false | 是否在影片處理完成後上傳到 YouTube（不公開） |
+| `YOUTUBE_CLIENT_ID` | — | Google OAuth 用戶端 ID |
+| `YOUTUBE_CLIENT_SECRET` | — | Google OAuth 用戶端密鑰（金鑰） |
+
+OAuth 用戶端的授權回呼網址需設為 `<PUBLIC_BASE_URL>/api/youtube/oauth/callback`。設定完成後，由管理員在管理後台用擁有頻道的 Google 帳號授權一次。
+
+### 寄信（忘記密碼）
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| `SMTP_HOST` | 空 | SMTP 主機；留空時忘記密碼回覆「暫時無法使用」 |
+| `SMTP_PORT` | 587 | 連接埠 |
+| `SMTP_SECURITY` | `starttls` | `starttls`、`ssl` 或 `none` |
+| `SMTP_USER` | 空 | 登入帳號 |
+| `SMTP_PASSWORD` | 空 | 登入密碼（金鑰）；Gmail 需使用「應用程式密碼」，不是 Gmail 登入密碼 |
+| `SMTP_FROM` | 空 | 寄件者地址；Gmail 需與 `SMTP_USER` 相同 |
+| `SMTP_FROM_NAME` | `FocusFlow` | 寄件者顯示名稱 |
+
+修改 `.env` 後需重啟服務：
+
+```bash
+sudo systemctl restart focusflow-api focusflow-worker
+```
+
+## 健康檢查
+
+- `GET /api/health`：回傳後端與資料庫狀態；登入頁下方也會顯示
+- 管理後台「系統服務狀態」：資料庫、影片處理 worker 是否在線、Gemini／LINE 是否設定、YouTube 是否已授權、影片佇列（排隊數、失敗數、最久排隊時間）
