@@ -3,7 +3,7 @@ import { api, errorMessage } from '../api.js'
 import { fmtDateTime, pct } from '../labels.js'
 
 // 教師課程頁的「觀看與提問」：每支影片的觀看／看完人數、近 14 天每日提問、最近無法回答的問題
-export default function CourseStatsPanel({ courseId }) {
+export default function CourseStatsPanel({ courseId, refreshKey }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -12,7 +12,7 @@ export default function CourseStatsPanel({ courseId }) {
       if (res.ok) setData(res.data)
       else setError(errorMessage(res))
     })
-  }, [courseId])
+  }, [courseId, refreshKey])     // 影片加入、移出或刪除後重新載入
 
   if (error) return <section className="panel"><h3>觀看與提問</h3><p className="error">{error}</p></section>
   if (!data) return null
@@ -21,7 +21,7 @@ export default function CourseStatsPanel({ courseId }) {
   return (
     <section className="panel">
       <h3>觀看與提問</h3>
-      <p className="muted small-inline">有效修課 {data.students} 人；看到影片 90% 或播完算看完。</p>
+      <p className="muted small-inline">有效修課 {data.students} 人；看到影片 80% 或播完算看完。</p>
       {data.videos.length > 0 && (
         <div className="table-wrap">
           <table className="table">

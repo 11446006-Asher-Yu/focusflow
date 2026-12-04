@@ -37,6 +37,11 @@ def youtube_status(user: Admin):
         creds = youtube.load_credentials(cur)
         cur.execute("SELECT status, count(*) AS n FROM youtube_uploads GROUP BY status")
         counts = {r["status"]: r["n"] for r in cur.fetchall()}
+        cur.execute("SELECT status, count(*) AS n FROM youtube_deletions GROUP BY status")
+        deletion_counts = {r["status"]: r["n"] for r in cur.fetchall()}
+        cur.execute("""SELECT youtube_video_id, video_title, error_code, last_error, attempt_count, requested_at
+                       FROM youtube_deletions WHERE status = 'failed' ORDER BY requested_at DESC LIMIT 20""")
+        failed_deletions = cur.fetchall()
     return {
         "enabled": settings.youtube_upload_enabled,
         "configured": youtube.configured(),
@@ -45,6 +50,9 @@ def youtube_status(user: Admin):
         "connected": ({"channel_id": creds["channel_id"], "channel_title": creds["channel_title"],
                        "connected_at": creds["connected_at"]} if creds else None),
         "counts": counts,
+        "can_delete": youtube.can_delete(creds),
+        "deletion_counts": deletion_counts,
+        "failed_deletions": failed_deletions,
     }
 
 
@@ -83,14 +91,23 @@ def youtube_callback(state: str = "", code: str = "", error: str = ""):
         return _back("no_channel")         # 這個 Google 帳號沒有 YouTube 頻道
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute(
-            """INSERT INTO youtube_credentials (credential_id, channel_id, channel_title, refresh_token, connected_by)
-               VALUES (1, %s, %s, %s, %s)
+            """INSERT INTO youtube_credentials (credential_id, channel_id, channel_title, refresh_token, connected_by,
+                                                scopes)
+               VALUES (1, %s, %s, %s, %s, %s)
                ON CONFLICT (credential_id) DO UPDATE SET channel_id = EXCLUDED.channel_id,
                  channel_title = EXCLUDED.channel_title, refresh_token = EXCLUDED.refresh_token,
-                 connected_by = EXCLUDED.connected_by, connected_at = now()""",
-            (channel["id"], channel["title"], tokens["refresh_token"], uid),
+                 connected_by = EXCLUDED.connected_by, connected_at = now(), scopes = EXCLUDED.scopes""",
+            (channel["id"], channel["title"], tokens["refresh_token"], uid, tokens.get("scope")),
         )
+        youtube.requeue_failed_deletions(cur)      # 重新連線後，之前失敗的刪除自動再試
     return _back("connected")
+
+
+@router.post("/api/admin/youtube/deletions/retry")
+def retry_deletions(user: Admin):
+    """把刪除失敗的 YouTube 影片放回佇列（例如 YouTube 暫時故障）。"""
+    with pool.connection() as conn, conn.cursor() as cur:
+        return {"requeued": youtube.requeue_failed_deletions(cur)}
 
 
 @router.delete("/api/admin/youtube")

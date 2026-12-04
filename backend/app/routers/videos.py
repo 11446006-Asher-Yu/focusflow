@@ -1,4 +1,4 @@
-"""影片上傳、處理狀態與重試（手冊 UC-03、FR-08、FR-10）。
+"""影片上傳、處理狀態與重試、掛載與刪除（手冊 UC-03、FR-08、FR-10、FR-11）。
 
 上傳後影片進入 queued，並以 PostgreSQL NOTIFY 叫醒 worker（app/worker.py）；
 實際的音訊抽取、語音辨識、切段與向量化都在 worker 進行，不佔用 API 的請求時間。
@@ -17,7 +17,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from .. import qa
+from .. import qa, youtube
 from ..config import resolve_path, settings
 from ..db import pool
 from ..deps import CurrentUser, require_roles
@@ -35,7 +35,8 @@ SPEECH_LANGUAGES = {"zh", "en", "mixed"}   # 中文／英文／中英混合（�
 
 VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.duration_sec, v.speech_language, v.status,
                    v.attempt_count, v.error_code, v.error_message, v.queued_at, v.started_at,
-                   v.completed_at, v.failed_at, v.created_at, cv.position,
+                   v.completed_at, v.failed_at, v.created_at, cv.position, v.uploaded_by,
+                   (SELECT count(*) FROM course_videos x WHERE x.video_id = v.video_id) AS course_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segment_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
                                                      AND s.embedding IS NOT NULL) AS embedded_count,
@@ -243,6 +244,107 @@ def update_video(video_id: int, body: VideoUpdate, user: ManageUser):
     return {"status": "queued", "speech_language": body.speech_language}
 
 
+# ---------------------------------------------------------------- 掛載、解除掛載、刪除（FR-11）
+
+@router.get("/courses/{course_id}/mountable-videos")
+def mountable_videos(course_id: int, user: ManageUser):
+    """可以掛到這門課的既有影片：自己能管理、還沒在這門課裡的影片。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+        cur.execute(
+            """SELECT v.video_id, v.title, v.status, v.duration_sec, v.created_at,
+                      (SELECT string_agg(c.title, '、' ORDER BY c.course_id) FROM course_videos cv2
+                         JOIN courses c ON c.course_id = cv2.course_id WHERE cv2.video_id = v.video_id) AS courses
+               FROM videos v
+               WHERE NOT EXISTS (SELECT 1 FROM course_videos cv WHERE cv.video_id = v.video_id AND cv.course_id = %(c)s)
+                 AND (%(admin)s OR v.uploaded_by = %(u)s OR EXISTS (
+                      SELECT 1 FROM course_videos cv JOIN courses c ON c.course_id = cv.course_id
+                      WHERE cv.video_id = v.video_id AND c.teacher_id = %(u)s))
+               ORDER BY v.created_at DESC LIMIT 200""",
+            {"c": course_id, "u": user["user_id"], "admin": user["role"] == "admin"},
+        )
+        return {"videos": cur.fetchall()}
+
+
+class MountIn(BaseModel):
+    video_id: int
+
+
+@router.post("/courses/{course_id}/videos/mount", status_code=status.HTTP_201_CREATED)
+def mount_video(course_id: int, body: MountIn, user: ManageUser):
+    """把既有影片掛到另一門自己能管理的課程（同一支影片多門課共用，不重新處理）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+        get_video_for_manage(cur, body.video_id, user)
+        cur.execute(
+            """INSERT INTO course_videos (course_id, video_id, position)
+               SELECT %s, %s, COALESCE(MAX(position), 0) + 1 FROM course_videos WHERE course_id = %s
+               ON CONFLICT (course_id, video_id) DO NOTHING""",
+            (course_id, body.video_id, course_id),
+        )
+        if cur.rowcount == 0:
+            raise _err(409, "already_mounted", "這支影片已經在這門課程裡")
+        qa.clear_course_faqs(cur, [course_id])          # 課程多了影片，舊的快取答案可能不完整（FR-16）
+        cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
+                        JOIN course_videos cv ON cv.video_id = v.video_id AND cv.course_id = %s
+                        WHERE v.video_id = %s""", (course_id, body.video_id))
+        return {"video": cur.fetchone()}
+
+
+@router.delete("/courses/{course_id}/videos/{video_id}")
+def unmount_video(course_id: int, video_id: int, user: ManageUser):
+    """解除掛載：只移除這門課與影片的關聯，不刪影片。影片至少要留在一門課（手冊：Course－Video 1..*）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+        # 鎖住影片列：兩門課同時解除最後兩個掛載時，第二個會等第一個提交後再計數
+        cur.execute("SELECT video_id FROM videos WHERE video_id = %s FOR UPDATE", (video_id,))
+        if cur.fetchone() is None:
+            raise _err(404, "video_not_found", "找不到這支影片")
+        cur.execute("SELECT course_id FROM course_videos WHERE video_id = %s", (video_id,))
+        mounted = [r["course_id"] for r in cur.fetchall()]
+        if course_id not in mounted:
+            raise _err(404, "not_mounted", "這支影片不在這門課程裡")
+        if len(mounted) == 1:
+            raise _err(409, "last_course", "這是影片所在的最後一門課程，不能解除掛載；要移除請改用刪除影片")
+        qa.clear_course_faqs(cur, [course_id])          # 先清快取，避免留下引用這支影片的答案
+        cur.execute("DELETE FROM course_videos WHERE course_id = %s AND video_id = %s", (course_id, video_id))
+    return {"ok": True}
+
+
+@router.delete("/videos/{video_id}")
+def delete_video(video_id: int, user: ManageUser):
+    """刪除影片：清除相關課程快取 → 刪片段、掛載、觀看紀錄與通知（外鍵 CASCADE）→ 排入刪除 YouTube 影片。
+
+    只有上傳者或管理員可以刪除（掛載這支影片的其他教師只能解除掛載）。
+    提問紀錄的來源引用是快照（question_sources 不設外鍵），使用紀錄沒有連到影片，都不受影響。
+    """
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT * FROM videos WHERE video_id = %s FOR UPDATE", (video_id,))
+        video = cur.fetchone()
+        if video is None or (user["role"] != "admin" and video["uploaded_by"] != user["user_id"]):
+            # 能管理但不是上傳者（例如掛載這支影片的其他課程教師）：明確告知，不假裝找不到
+            if video is not None:
+                get_video_for_manage(cur, video_id, user)          # 完全沒有權限時這裡回 404
+                raise _err(403, "not_owner", "只有上傳這支影片的教師或管理員可以刪除；你可以從課程解除掛載")
+            raise _err(404, "video_not_found", "找不到這支影片")
+        if video["status"] == "processing":
+            raise _err(409, "video_busy", "影片處理中，完成或失敗後才能刪除")
+        cur.execute("SELECT status FROM youtube_uploads WHERE video_id = %s FOR UPDATE", (video_id,))
+        job = cur.fetchone()
+        if job and job["status"] == "uploading":
+            raise _err(409, "youtube_uploading", "影片正在上傳 YouTube，上傳結束後才能刪除")
+        qa.clear_faqs_for_video(cur, video_id)          # 必須在刪除掛載之前（手冊：先清快取再刪）
+        youtube_queued = youtube.queue_deletion(cur, video, user["user_id"])
+        cur.execute("DELETE FROM videos WHERE video_id = %s", (video_id,))
+    # 交易已提交才刪本機檔案；同一個檔案只會對應一支影片（file_hash 唯一）
+    if video["source_type"] == "upload" and video["file_path"]:
+        try:
+            resolve_path(video["file_path"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return {"ok": True, "youtube_deletion_queued": youtube_queued}
+
+
 @router.get("/videos/{video_id}/segments")
 def list_segments(video_id: int, user: ManageUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -302,7 +404,7 @@ class ViewIn(BaseModel):
 
 @router.post("/videos/{video_id}/views")
 def record_view(video_id: int, body: ViewIn, user: CurrentUser):
-    """學生開啟影片時記一筆觀看；看到 90% 或播完時標記完成（學習進度，FR-19）。教師與管理員不記錄。"""
+    """學生開啟影片時記一筆觀看；看到 80% 或播完時標記完成（手冊 FR-12）。教師與管理員不記錄。"""
     if user["role"] != "student":
         return {"recorded": False}
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

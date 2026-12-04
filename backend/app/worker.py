@@ -146,16 +146,19 @@ def process(conn, video: dict) -> None:
 
 
 def youtube_loop() -> None:
-    """YouTube 上傳執行緒：一次上傳一支；LISTEN youtube_upload，另每 30 秒檢查一次。"""
+    """YouTube 執行緒：一次上傳一支、再處理待刪除的影片；LISTEN youtube_upload，另每 30 秒檢查一次。"""
     try:
         with psycopg.connect(settings.database_url, autocommit=True) as conn,              psycopg.connect(settings.database_url, autocommit=True) as listener,              httpx.Client(timeout=60) as client:
             n = youtube.recover(conn)
             if n:
                 log.warning("youtube: %d interrupted upload(s) need manual check", n)
+            youtube.recover_deletions(conn)
             listener.execute(f"LISTEN {youtube.NOTIFY_CHANNEL}")
             while not _stop:
                 while not _stop and (job := youtube.claim(conn)):
                     youtube.run_one(conn, job, client)
+                while not _stop and (job := youtube.claim_deletion(conn)):      # 刪除影片（FR-11）
+                    youtube.run_deletion(conn, job, client)
                 for _ in listener.notifies(timeout=30, stop_after=1):
                     pass
     except Exception:

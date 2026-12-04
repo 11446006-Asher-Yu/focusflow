@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.8，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.9，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
@@ -143,8 +143,27 @@ CREATE TABLE youtube_credentials (
     channel_title  VARCHAR(200),
     refresh_token  TEXT         NOT NULL,                   -- 不回傳給前端
     connected_by   BIGINT       REFERENCES users(user_id) ON DELETE SET NULL,
-    connected_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+    connected_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    scopes         TEXT                                     -- Google 實際給的權限（v0.9）
 );
+
+-- 刪除影片時一併刪除系統上傳的 YouTube 影片（v0.9，手冊 FR-11）
+-- 刪除影片的交易內寫入，提交後由 worker 呼叫 API；影片列已刪，不設外鍵、標題存快照
+CREATE TABLE youtube_deletions (
+    youtube_video_id  VARCHAR(20)  PRIMARY KEY,
+    video_title       VARCHAR(200) NOT NULL,
+    requested_by      BIGINT       REFERENCES users(user_id) ON DELETE SET NULL,
+    status            VARCHAR(10)  NOT NULL DEFAULT 'pending'
+                      CHECK (status IN ('pending', 'deleting', 'deleted', 'failed')),
+    attempt_count     INT          NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    error_code        VARCHAR(50),
+    last_error        TEXT,
+    requested_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    last_attempt_at   TIMESTAMPTZ,
+    deleted_at        TIMESTAMPTZ,
+    CHECK ((status = 'deleted') = (deleted_at IS NOT NULL))
+);
+CREATE INDEX idx_youtube_deletions_pending ON youtube_deletions(requested_at) WHERE status = 'pending';
 
 -- 多影片批次上傳（手冊 FR-09，一批最多 10 支；批次整體狀態由明細推算，不另存）
 CREATE TABLE video_batches (

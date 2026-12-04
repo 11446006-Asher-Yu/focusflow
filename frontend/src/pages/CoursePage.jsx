@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
+import { useAuth } from '../auth.jsx'
 import {
   COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
 } from '../labels.js'
@@ -11,7 +12,7 @@ import RosterPanel from './RosterPanel.jsx'
 const MAX_MB = 500
 const POLL_MS = 5000
 
-// 教師的課程頁：課程狀態、上傳影片、處理進度、重試、查看逐字稿、修課名單
+// 教師的課程頁：課程狀態、上傳影片、加入既有影片、處理進度、重試、查看逐字稿、移出／刪除影片、修課名單
 export default function CoursePage() {
   const { courseId } = useParams()
   const [course, setCourse] = useState(null)
@@ -47,6 +48,8 @@ export default function CoursePage() {
     else setError(errorMessage(res))
   }
 
+  const videoKey = videos.map((v) => v.video_id).join(',')   // 影片組成改變時，相關面板重新載入
+
   if (error && !course) {
     return <Layout><p className="error">{error}</p><p><Link to="/teacher">回到我的課程</Link></p></Layout>
   }
@@ -67,14 +70,17 @@ export default function CoursePage() {
       {error && <p className="error">{error}</p>}
 
       <UploadPanel courseId={courseId} onUploaded={load} />
+      <MountPanel courseId={courseId} onMounted={load} refreshKey={videoKey} />
 
       <h3>影片</h3>
       {videos.length === 0 && <p className="muted">還沒有影片。</p>}
       <ul className="list videos">
-        {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} ytReady={ytReady} />)}
+        {videos.map((v) => (
+          <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady} />
+        ))}
       </ul>
 
-      <CourseStatsPanel courseId={courseId} />
+      <CourseStatsPanel courseId={courseId} refreshKey={videoKey} />
       <RosterPanel courseId={courseId} />
     </Layout>
   )
@@ -152,10 +158,79 @@ function UploadPanel({ courseId, onUploaded }) {
   )
 }
 
-function VideoRow({ video: v, onChanged, ytReady }) {
+// 把自己其他課程的既有影片掛到這門課（手冊 FR-11）：同一支影片多門課共用，不重新處理
+function MountPanel({ courseId, onMounted, refreshKey }) {
+  const [candidates, setCandidates] = useState(null)
+  const [selected, setSelected] = useState('')
+  const [message, setMessage] = useState(null)
+
+  useEffect(() => {
+    api(`/api/courses/${courseId}/mountable-videos`).then((res) => {
+      if (res.ok) setCandidates(res.data.videos)
+    })
+  }, [courseId, refreshKey])
+
+  if (!candidates || candidates.length === 0) return null
+
+  async function mount(e) {
+    e.preventDefault()
+    if (!selected) return
+    const res = await api(`/api/courses/${courseId}/videos/mount`, { method: 'POST', body: { video_id: Number(selected) } })
+    if (res.ok) {
+      setMessage({ error: false, text: `已加入「${res.data.video.title}」。` })
+      setSelected('')
+      onMounted()
+    } else {
+      setMessage({ error: true, text: errorMessage(res) })
+    }
+  }
+
+  return (
+    <section className="panel">
+      <h3>加入既有影片</h3>
+      <form onSubmit={mount} className="form">
+        <label>從其他課程選一支影片（不會重新上傳或重新處理）
+          <select value={selected} onChange={(e) => { setSelected(e.target.value); setMessage(null) }}>
+            <option value="">請選擇…</option>
+            {candidates.map((v) => (
+              <option key={v.video_id} value={v.video_id}>
+                {v.title}{v.courses ? `（${v.courses}）` : ''}{v.status !== 'completed' ? `［${VIDEO_STATUS[v.status]}］` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+        <div><button type="submit" disabled={!selected}>加入課程</button></div>
+      </form>
+    </section>
+  )
+}
+
+function VideoRow({ video: v, courseId, onChanged, ytReady }) {
+  const { user } = useAuth()
   const [segments, setSegments] = useState(null)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
+  const canDelete = user && (user.role === 'admin' || user.user_id === v.uploaded_by)
+
+  // 移出這門課（解除掛載，影片本身保留）或刪除影片（所有課程都移除）
+  async function manage(e) {
+    const action = e.target.value
+    e.target.value = ''
+    if (action === 'unmount') {
+      if (!window.confirm(`把「${v.title}」移出這門課程？影片本身與其他課程不受影響。`)) return
+      const res = await api(`/api/courses/${courseId}/videos/${v.video_id}`, { method: 'DELETE' })
+      if (res.ok) onChanged()
+      else setError(errorMessage(res))
+    } else if (action === 'delete') {
+      const others = v.course_count > 1 ? `\n這支影片也在其他 ${v.course_count - 1} 門課程，會一起移除。` : ''
+      const yt = v.youtube_video_id ? '\nYouTube 上的影片也會一併刪除。' : ''
+      if (!window.confirm(`永久刪除「${v.title}」？逐字稿、觀看紀錄會一起刪除，無法復原。${others}${yt}\n（學生過去的提問紀錄會保留。）`)) return
+      const res = await api(`/api/videos/${v.video_id}`, { method: 'DELETE' })
+      if (res.ok) onChanged()
+      else setError(errorMessage(res))
+    }
+  }
 
   async function retry() {
     const res = await api(`/api/videos/${v.video_id}/retry`, { method: 'POST' })
@@ -207,6 +282,13 @@ function VideoRow({ video: v, onChanged, ytReady }) {
           <button className="ghost" onClick={toggle}>{open ? '收起逐字稿' : `逐字稿（${v.segment_count} 段）`}</button>
         )}
         {v.status === 'failed' && <button onClick={retry}>重試</button>}
+        {(v.course_count > 1 || (canDelete && v.status !== 'processing')) && (
+          <select aria-label="管理影片" defaultValue="" onChange={manage} className="compact">
+            <option value="">管理…</option>
+            {v.course_count > 1 && <option value="unmount">移出這門課程</option>}
+            {canDelete && v.status !== 'processing' && <option value="delete">刪除影片</option>}
+          </select>
+        )}
       </div>
       {v.status === 'processing' && <p className="muted small">正在辨識語音與建立索引，長影片需要數分鐘。</p>}
       {v.status === 'failed' && <p className="error small">{v.error_message || '處理失敗'}</p>}

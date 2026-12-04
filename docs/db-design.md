@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.8
+# FocusFlow（個人實作版）資料庫設計 v0.9
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -18,6 +18,7 @@ erDiagram
     videos ||--o{ course_videos : "掛載 N:M"
     videos ||--o| youtube_uploads : "自動上傳"
     users ||--o{ youtube_credentials : "連線頻道（最多一筆）"
+    users |o--o{ youtube_deletions : "要求刪除（影片已刪，不連 videos）"
     users ||--o{ feedbacks : "回報問題"
     feedbacks ||--o{ feedback_attachments : "截圖（最多 3 張）"
     courses ||--o{ video_batches : ""
@@ -123,10 +124,11 @@ erDiagram
 | 手冊只處理中文 | `videos.speech_language`（老師上傳時選）、`segments.language`（依片段文字判斷） | 支援英文授課與中英混合授課；影片實際出現哪些語言由 segments 彙總，不在 videos 重複存一份（v0.4） |
 | JWT 本身無法撤銷，改密碼後舊憑證會有效到過期 | `users.password_changed_at`（簽進憑證當密碼版本）、`users.must_change_password` | 改密碼後其他裝置立即登出，不需要另建黑名單表；CSV 匯入建立的帳號提醒學生改掉學號密碼（v0.5） |
 | feedbacks（內嵌 attachments[] 清單）＋feedbackattachments，分三步寫入、未使用交易 | `feedbacks`＋`feedback_attachments`（1:0..3，截圖存 BYTEA） | 附件清單由子表外鍵表示，不必回填陣列；回報與截圖在同一個交易內寫入，任何一張不合格整筆不留。截圖與回報分表，列表查詢不載入影像（同手冊理由）（v0.8） |
+| 刪除影片時在同一段程式依序清快取、刪片段、刪影片、移除各課程的引用，最後呼叫 YouTube（失敗只記錄） | 一個交易內：清快取 → 寫入 `youtube_deletions` → `DELETE videos`（片段、掛載、觀看紀錄、通知由外鍵 CASCADE 一起刪）；提交後由 worker 刪 YouTube 影片 | 外鍵讓「刪影片時一起刪什麼、保留什麼」寫在資料庫裡：`question_sources` 不設外鍵（快照）、`usage_logs` 不連影片，提問與使用紀錄自然保留。遠端刪除用待辦表（outbox）而不是在交易裡呼叫 API：交易回滾不會留下已刪的遠端影片，YouTube 暫時失敗也不會讓影片刪不掉，失敗的列可重試（v0.9） |
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets | **不做** | 超出方案 C 或屬於驗證支線 |
 
-共 **23 張表＋2 個檢視表**。
+共 **24 張表＋2 個檢視表**。
 
 ## 尚未拍板 / 需要確認
 
@@ -139,3 +141,4 @@ erDiagram
 7. **YouTube 上傳重試**：送出影片檔之前失敗才標記可重試；送出途中或之後失敗標記不可重試，避免重複上傳，需先到 YouTube Studio 確認。主機重啟時卡在「上傳中」的工作一律改成失敗、不可重試。最多 3 次。
 8. **問題回報**（未拍板（candidate））：截圖存在資料庫的 BYTEA（同手冊存 Buffer），備份時一起帶走；量大時再改存檔案系統。每人每天最多 10 筆（`FEEDBACK_DAILY_LIMIT`，手冊沒有規定）。處理狀態四種之間可任意切換，手冊沒有規定轉換規則；狀態變更不另發通知，回報者在「回報問題」頁看到狀態與管理員備註。
 9. **忘記密碼驗證碼**：`password_resets` 一位使用者最多一筆（主鍵＝user_id），重新申請時覆寫並把錯誤次數歸零；`requested_at` 同時用來限制 60 秒內不重寄（`ON CONFLICT … DO UPDATE … WHERE requested_at <= now() - 60 秒`，不成立就不寄信）。驗證碼以伺服器金鑰做 HMAC-SHA256 後才存，6 位數無法從資料庫離線反推。過期的列沒有自動清除（未拍板（candidate）：數量極少，下次申請會覆寫）。
+10. **影片掛載與刪除**（手冊 FR-11）：解除掛載只刪 `course_videos` 一列，但影片至少要留在一門課（手冊 Course－Video 1..*），所以先 `SELECT … FOR UPDATE` 鎖住影片列再計數，兩門課同時解除最後兩個掛載時第二個會等第一個提交，不會把影片變成孤兒。刪除影片限上傳者或管理員（未拍板（candidate）：掛載這支影片的其他教師只能解除掛載）。系統上傳的 YouTube 影片（`source_type = 'upload'`）刪除時一併刪除遠端影片；手冊是改成「私人」，本實作依使用者決定直接刪除（未拍板（candidate））。
