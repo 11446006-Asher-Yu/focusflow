@@ -260,3 +260,34 @@ def test_unexpected_error_marks_failed(client, course, ai, monkeypatch, sql):
                     headers=course["student"])
     assert r.status_code == 201 and r.json()["question"]["status"] == "failed"
     assert r.json()["status"]["remaining"] == 5
+
+
+def test_delete_conversation(client, course, ai, sql):
+    """學生刪除自己的對話：問題、回答、引用片段一起刪除；常見問題快取不受影響；別人不能刪。"""
+    c = course
+    r = ask(client, c["student"], c["cid"], "什麼是外鍵")
+    conv = r.json()["question"]["conversation_id"]
+    ask(client, c["student"], c["cid"], "那正規化呢", conv)
+    other = ask(client, c["student"], c["cid"], "問題#3").json()["question"]["conversation_id"]
+    faqs_before = sql("SELECT count(*) FROM faqs")[0][0]
+    assert sql("SELECT count(*) FROM question_sources")[0][0] > 0
+
+    assert client.delete(f"/api/conversations/{conv}", headers=c["outsider"]).status_code == 404
+    assert client.delete(f"/api/conversations/{conv}", headers=c["teacher"]).status_code == 404
+
+    sql("UPDATE questions SET status = 'pending' WHERE conversation_id = %s AND question_text = '那正規化呢'", (conv,))
+    r = client.delete(f"/api/conversations/{conv}", headers=c["student"])
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "conversation_busy"
+    sql("UPDATE questions SET status = 'answered' WHERE conversation_id = %s", (conv,))
+
+    r = client.delete(f"/api/conversations/{conv}", headers=c["student"])
+    assert r.status_code == 200 and r.json() == {"ok": True, "deleted_questions": 2}
+    assert sql("SELECT count(*) FROM questions WHERE conversation_id = %s OR question_text IN ('什麼是外鍵', '那正規化呢')",
+               (conv,))[0][0] == 0
+    assert sql("""SELECT count(*) FROM question_sources qs LEFT JOIN questions q USING (question_id)
+                  WHERE q.question_id IS NULL""")[0][0] == 0
+    assert sql("SELECT count(*) FROM faqs")[0][0] == faqs_before
+    ids = [x["conversation_id"] for x in client.get(f"/api/courses/{c['cid']}/conversations", headers=c["student"]).json()["conversations"]]
+    assert ids == [other]
+    assert client.get(f"/api/conversations/{conv}", headers=c["student"]).status_code == 404
+    assert client.delete(f"/api/conversations/{conv}", headers=c["student"]).status_code == 404

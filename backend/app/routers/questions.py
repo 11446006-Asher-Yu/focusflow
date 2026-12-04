@@ -79,6 +79,27 @@ def get_conversation(conversation_id: int, user: CurrentUser):
         return conv
 
 
+@router.delete("/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, user: CurrentUser):
+    """刪除自己的對話（使用者決定，2026-12-04：真的刪除）：對話裡的問題、回答一起永久刪除，
+    引用片段由外鍵 CASCADE 刪除；常見問題快取是另存的一份，不受影響。
+    只檢查是不是本人的對話，不檢查課程權限——撤銷修課後仍可刪除自己的紀錄。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT conversation_id FROM conversations WHERE conversation_id = %s AND user_id = %s FOR UPDATE",
+                    (conversation_id, user["user_id"]))
+        if cur.fetchone() is None:
+            raise HTTPException(404, {"code": "conversation_not_found", "message": "找不到這個對話"})
+        # 回答產生中的問題稍後會寫入回答與引用，這時刪除會衝突
+        cur.execute("SELECT 1 FROM questions WHERE conversation_id = %s AND status = 'pending' LIMIT 1",
+                    (conversation_id,))
+        if cur.fetchone():
+            raise HTTPException(409, {"code": "conversation_busy", "message": "還有問題正在產生回答，請等回答完成後再刪除"})
+        cur.execute("DELETE FROM questions WHERE conversation_id = %s", (conversation_id,))
+        deleted = cur.rowcount
+        cur.execute("DELETE FROM conversations WHERE conversation_id = %s", (conversation_id,))
+    return {"ok": True, "deleted_questions": deleted}
+
+
 class AskBody(BaseModel):
     question: str
     conversation_id: int | None = None

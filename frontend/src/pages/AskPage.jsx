@@ -42,6 +42,16 @@ export default function AskPage() {
     setQuestions(res.data.questions)
   }
 
+  async function removeConversation() {
+    const conv = conversations.find((c) => c.conversation_id === active)
+    if (!window.confirm(`永久刪除對話「${conv?.title ?? ''}」？裡面的問題與回答都會刪除，無法復原。`)) return
+    const res = await api(`/api/conversations/${active}`, { method: 'DELETE' })
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setActive(null)
+    setQuestions([])
+    loadList()
+  }
+
   function onAnswered(question, newStatus) {
     setStatus(newStatus)
     setActive(question.conversation_id)
@@ -80,6 +90,12 @@ export default function AskPage() {
         </aside>
 
         <section className="qa-main">
+          {active !== null && (
+            <div className="heading-row">
+              <span className="spacer" />
+              <button className="ghost" onClick={removeConversation}>刪除這個對話</button>
+            </div>
+          )}
           {questions.length === 0 && (
             <p className="muted">針對這門課的影片內容提問，回答會附上影片片段與時間點，點擊就能跳到那一段。</p>
           )}
