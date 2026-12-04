@@ -35,3 +35,11 @@ export function fmtDateTime(iso) {
 export function pct(n, total) {
   return total > 0 ? Math.round((100 * n) / total) : 0
 }
+
+// 問題回報（手冊 FR-23、表 8-2-22）；短影音本實作未開放，表單不列出
+export const FEEDBACK_CATEGORY = {
+  login_account: '登入與帳號', course_video: '課程與影片', ai_qa: 'AI 問答', line_bot: 'LINE Bot',
+  ui_operation: '畫面操作', other: '其他', shorts: '短影音',
+}
+export const FEEDBACK_SEVERITY = { blocking: '完全卡住', partial: '部分受影響', minor: '小問題或建議' }
+export const FEEDBACK_STATUS = { open: '待處理', in_progress: '處理中', resolved: '已解決', closed: '已關閉' }

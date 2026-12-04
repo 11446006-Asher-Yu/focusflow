@@ -4,6 +4,7 @@
   統計：全站使用者、課程、影片、提問數與近期事件，以及系統服務狀態
   使用者：搜尋、修改姓名／角色／啟用狀態（不能停用自己或拿掉自己的管理員身分）
   公告：為每位啟用中的學生建立一則通知，回傳收件人數
+  問題回報的處理在 routers/feedback.py（/api/admin/feedback）
 """
 from typing import Annotated, Literal
 
@@ -45,7 +46,8 @@ def admin_stats(user: Admin):
               (SELECT count(*) FROM questions WHERE asked_at >= now() - interval '7 days') AS questions_7d,
               (SELECT count(*) FROM questions)                                         AS questions_total,
               (SELECT count(*) FROM line_accounts)                                     AS line_bound,
-              (SELECT count(*) FROM videos WHERE youtube_video_id IS NOT NULL)         AS youtube_uploaded""")
+              (SELECT count(*) FROM videos WHERE youtube_video_id IS NOT NULL)         AS youtube_uploaded,
+              (SELECT count(*) FROM feedbacks WHERE status IN ('open', 'in_progress')) AS feedback_pending""")
         totals = cur.fetchone()
         for k in ("users_by_role", "courses_by_status", "videos_by_status"):
             totals[k] = totals[k] or {}

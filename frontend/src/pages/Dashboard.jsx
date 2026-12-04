@@ -50,6 +50,9 @@ export function Layout({ children }) {
         <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`}>
           通知{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
         </Link>
+        {user.role !== 'admin' && (
+          <Link className="feedback-link" to="/feedback" state={{ from: location.pathname }}>回報問題</Link>
+        )}
         <Link className="user-link" to="/profile" title="個人資料">{user.name}</Link>
         <button className="ghost" onClick={logout}>登出</button>
       </header>
