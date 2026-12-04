@@ -57,7 +57,9 @@ export default function StudentHome() {
           <ul className="list compact">
             {data.recent_questions.map((q) => (
               <li key={q.question_id}>
-                <Link to={`/courses/${q.course_id}/ask`}>{q.question_text}</Link>
+                {q.can_open
+                  ? <Link to={`/courses/${q.course_id}/ask`}>{q.question_text}</Link>
+                  : <span>{q.question_text}<span className="muted small-inline">（課程已封存或已退選）</span></span>}
                 <span className={`badge ${q.status}`}>{QUESTION_STATUS[q.status]}</span>
                 <span className="muted small-inline">{q.course_title}・{q.channel === 'line' ? 'LINE' : '網頁'}・{fmtDateTime(q.asked_at)}</span>
               </li>

@@ -18,6 +18,7 @@ export default function ProfilePage() {
       <p className="muted">身分：{ROLE_LABEL[user.role]}</p>
       {!user.must_change_password && <ProfileForm />}
       <PasswordForm />
+      {!user.must_change_password && <MyConversations />}
     </Layout>
   )
 }
@@ -105,6 +106,53 @@ function PasswordForm() {
         {msg && <p className={msg.ok ? 'ok' : 'error'} role="alert">{msg.text}</p>}
         <button type="submit" disabled={busy}>{busy ? '更新中…' : '更新密碼'}</button>
       </form>
+    </section>
+  )
+}
+
+
+// 我的對話：自己在所有課程的網頁對話，可逐一刪除（課程封存後也能刪；LINE 提問不分對話，不在此列）
+function MyConversations() {
+  const [list, setList] = useState(null)
+  const [error, setError] = useState('')
+
+  async function load() {
+    const res = await api('/api/conversations')
+    if (res.ok) setList(res.data.conversations)
+    else setError(errorMessage(res))
+  }
+  useEffect(() => { load() }, [])
+
+  async function remove(c) {
+    if (!window.confirm(`永久刪除對話「${c.title}」？裡面的 ${c.question_count} 個問題與回答都會刪除，無法復原。`)) return
+    setError('')
+    const res = await api(`/api/conversations/${c.conversation_id}`, { method: 'DELETE' })
+    if (!res.ok) setError(errorMessage(res))
+    load()
+  }
+
+  if (list === null && !error) return null
+  return (
+    <section className="panel" id="conversations">
+      <h3>我的對話</h3>
+      <p className="muted small">網頁問答的對話紀錄；刪除後問題與回答一起永久刪除。LINE 的提問不分對話，不在此列。</p>
+      {list?.length === 0 && <p className="muted">目前沒有對話紀錄。</p>}
+      {list?.length > 0 && (
+        <ul className="list compact">
+          {list.map((c) => (
+            <li key={c.conversation_id}>
+              {c.can_open
+                ? <Link to={`/courses/${c.course_id}/ask`}>{c.title}</Link>
+                : <span>{c.title}</span>}
+              <span className="muted small-inline">
+                {c.course_title}{!c.can_open && '（課程已封存或已退選）'}・{c.question_count} 題・{new Date(c.updated_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+              </span>
+              {' '}<button className="ghost" onClick={() => remove(c)}>刪除</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="error">{error}</p>}
     </section>
   )
 }
