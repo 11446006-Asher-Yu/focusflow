@@ -16,6 +16,7 @@ export default function Login() {
         <LoginForm roles={[{ value: 'student', label: '學生' }, { value: 'teacher', label: '教師' }]} />
         <p className="small">還沒有帳號？<Link to="/register">學生註冊</Link></p>
         <p className="small muted">教師帳號由管理員建立。</p>
+        <p className="small"><Link to="/privacy">隱私權政策</Link></p>
       </div>
       <HealthBadge />
     </main>

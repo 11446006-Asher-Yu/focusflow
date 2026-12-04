@@ -1,0 +1,57 @@
+import { Link } from 'react-router-dom'
+
+const REPO = 'https://github.com/11446006-Asher-Yu/focusflow'
+
+// 隱私權政策（公開頁面，不需登入）。Google OAuth 正式版要求提供。
+export default function PrivacyPage() {
+  return (
+    <main className="doc">
+      <p className="small"><Link to="/">← FocusFlow</Link></p>
+      <h1>FocusFlow 隱私權政策</h1>
+      <p className="muted small">最後更新：2026 年 12 月 4 日</p>
+
+      <p>
+        FocusFlow 是國立臺北商業大學「資料庫管理」課程的個人實作專案，依學長姐專題手冊從零重新實作，
+        提供課程影片的 AI 問答與時間點回溯。本系統為教學展示用途，不做任何商業使用。
+      </p>
+
+      <h2>我們蒐集哪些資料</h2>
+      <ul>
+        <li><strong>帳號資料</strong>：姓名、Email、密碼（只儲存雜湊值，無法還原）。教師以 CSV 匯入學生時，學號只用來設定初始密碼，不另外儲存。</li>
+        <li><strong>課程資料</strong>：修課名單、教師上傳的課程影片、影片轉成的逐字稿。</li>
+        <li><strong>使用紀錄</strong>：你提出的問題與系統回答、影片觀看進度、登入與提問次數（用於每日次數限制與課程儀表板）。</li>
+        <li><strong>LINE 綁定</strong>：若你綁定 LINE 官方帳號，會儲存 LINE 提供的使用者識別碼，用來辨識你的帳號；不會取得你的 LINE 好友或聊天內容。</li>
+      </ul>
+
+      <h2>資料如何使用與交給誰處理</h2>
+      <ul>
+        <li><strong>Google Gemini API</strong>：回答問題時，會把你的問題與相關的逐字稿片段送到 Google Gemini 產生回答與向量。影片的語音辨識在本系統主機上完成，不會把影片送給第三方。</li>
+        <li><strong>YouTube</strong>：教師上傳的課程影片處理完成後，系統會以「不公開」方式上傳到專案的 YouTube 頻道，之後改用 YouTube 嵌入播放器播放。學生與教師不需要提供自己的 YouTube 帳號。</li>
+        <li><strong>LINE</strong>：透過 LINE 提問時，問題與回答會經由 LINE Messaging API 傳送。</li>
+        <li>我們不販售、不出租你的資料，也不用於廣告。</li>
+      </ul>
+
+      <h2>YouTube API 服務</h2>
+      <p>
+        本系統使用 YouTube API 服務上傳課程影片。只有系統管理員會以 Google 帳號授權一次，授權範圍為「上傳影片」與「讀取頻道名稱」；
+        授權憑證只存在本系統的伺服器資料庫，不會提供給其他使用者或第三方。管理員可隨時在管理後台中斷連線，
+        或到 <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google 帳戶的第三方存取權設定</a> 撤銷授權。
+      </p>
+      <p>
+        使用本系統即表示你同意 <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube 服務條款</a>；
+        Google 如何處理資料，請見 <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google 隱私權政策</a>。
+      </p>
+
+      <h2>資料保存</h2>
+      <p>
+        資料存放在專案自行管理的雲端主機（Google Cloud，台灣區域），以 HTTPS 傳輸。
+        本專案預計在課程結束後關閉主機並刪除資料；如需提前刪除你的帳號與相關紀錄，請依下方方式聯絡。
+      </p>
+
+      <h2>聯絡方式</h2>
+      <p>
+        對本政策或你的資料有任何問題，請到專案的 <a href={REPO} target="_blank" rel="noreferrer">GitHub 頁面</a> 提出 Issue。
+      </p>
+    </main>
+  )
+}

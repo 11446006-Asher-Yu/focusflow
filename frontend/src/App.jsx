@@ -6,6 +6,7 @@ import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import LinePage from './pages/LinePage.jsx'
 import Login from './pages/Login.jsx'
+import PrivacyPage from './pages/PrivacyPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import WatchPage from './pages/WatchPage.jsx'
 import Register from './pages/Register.jsx'
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/admin" element={<AdminEntry />} />
           <Route path="/admin/youtube" element={<AdminEntry />} />
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
