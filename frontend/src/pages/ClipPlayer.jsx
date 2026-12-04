@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
 
-const DONE_RATIO = 0.9          // 看到 90% 或播完就算看完（學習進度）
+const DONE_RATIO = 0.8          // 看到 80% 或播完就算看完（手冊 FR-12）
 const YT_ORIGINS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com']
 
 // 影片播放：已上傳 YouTube 用嵌入播放器（由 YouTube 承擔串流），否則播放主機上的檔案。

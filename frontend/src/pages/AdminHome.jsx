@@ -27,6 +27,8 @@ export default function AdminHome() {
   )
 }
 
+const DELETION_STATUS = { pending: '等待中', deleting: '刪除中', deleted: '已刪除', failed: '失敗' }
+
 // YouTube 頻道連線（手冊：由系統代為上傳到專題頻道，教師與學生不需要 YouTube 帳密）
 function YouTubePanel() {
   const [params, setParams] = useSearchParams()
@@ -49,6 +51,12 @@ function YouTubePanel() {
     const res = await api('/api/admin/youtube/connect', { method: 'POST' })
     if (res.ok) window.location.assign(res.data.url)       // 前往 Google 授權頁，完成後會導回 /admin/youtube
     else { setBusy(false); setError(errorMessage(res)) }
+  }
+
+  async function retryDeletions() {
+    const res = await api('/api/admin/youtube/deletions/retry', { method: 'POST' })
+    if (res.ok) load()
+    else setError(errorMessage(res))
   }
 
   async function disconnect() {
@@ -84,7 +92,30 @@ function YouTubePanel() {
               {Object.keys(yt.counts).length > 0 && (
                 <li>上傳紀錄：{Object.entries(yt.counts).map(([k, n]) => `${UPLOAD_STATUS[k] ?? k} ${n}`).join('、')}</li>
               )}
+              {Object.keys(yt.deletion_counts).length > 0 && (
+                <li>刪除紀錄：{Object.entries(yt.deletion_counts).map(([k, n]) => `${DELETION_STATUS[k] ?? k} ${n}`).join('、')}</li>
+              )}
             </ul>
+            {yt.connected && !yt.can_delete && (
+              <p className="error small">
+                目前的授權沒有刪除影片的權限：教師刪除影片時，YouTube 上的影片不會被刪除。
+                請按「重新連線」並在 Google 授權頁同意所有權限，之前沒刪掉的影片會自動再刪一次。
+              </p>
+            )}
+            {yt.failed_deletions.length > 0 && (
+              <div className="small">
+                <p className="error">以下 YouTube 影片刪除失敗，網站上的影片已經刪除：</p>
+                <ul className="list compact">
+                  {yt.failed_deletions.map((d) => (
+                    <li key={d.youtube_video_id}>
+                      {d.video_title}<span className="muted">（{d.youtube_video_id}，嘗試 {d.attempt_count} 次）</span>
+                      <br /><span className="muted">{d.last_error}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="row-actions"><button className="ghost" onClick={retryDeletions}>重試刪除</button></div>
+              </div>
+            )}
             {yt.configured && (
               <p className="muted small">
                 Google Cloud 的 OAuth 用戶端需要把這個網址加入「已授權的重新導向 URI」：

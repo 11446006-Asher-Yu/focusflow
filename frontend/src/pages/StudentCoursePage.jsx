@@ -47,7 +47,7 @@ export default function StudentCoursePage() {
           </li>
         ))}
       </ol>
-      <p className="muted small">看到影片的 90% 或播完就算看完。</p>
+      <p className="muted small">看到影片的 80% 或播完就算看完。</p>
     </Layout>
   )
 }

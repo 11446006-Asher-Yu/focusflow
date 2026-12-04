@@ -6,6 +6,10 @@
 可否重試的判斷（避免在 YouTube 上產生重複影片）：
   - 換取存取權杖、建立上傳工作階段時失敗：影片內容還沒送出 → 可安全重試
   - 傳送影片內容時或之後失敗：YouTube 可能已經收到 → 不自動重試，需先到 YouTube Studio 確認
+
+刪除（手冊 FR-11）：教師刪除影片時，同一個交易寫入 youtube_deletions，提交後由同一個執行緒呼叫 API 刪除。
+  刪除可以安全重試（YouTube 回 404＝已經不在，視為完成）；失敗時保留紀錄，管理員重新連線後自動再試。
+  手冊原本是改成「私人」，本實作依使用者決定直接刪除（未拍板 candidate）。
 """
 import logging
 from dataclasses import dataclass
@@ -24,7 +28,10 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels"
-SCOPES = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+DELETE_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"     # 刪除影片需要（upload 權限不夠）
+SCOPES = ("https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly "
+          + DELETE_SCOPE)
 CALLBACK_PATH = "/api/youtube/oauth/callback"
 EDUCATION_CATEGORY = "27"
 NOTIFY_CHANNEL = "youtube_upload"
@@ -112,12 +119,17 @@ def revoke(refresh_token: str, client: httpx.Client) -> None:
 
 
 def load_credentials(cur) -> dict | None:
-    cur.execute("SELECT refresh_token, channel_id, channel_title, connected_at "
+    cur.execute("SELECT refresh_token, channel_id, channel_title, connected_at, scopes "
                 "FROM youtube_credentials WHERE credential_id = 1")
     row = cur.fetchone()
     if row is None or isinstance(row, dict):
         return row
-    return dict(zip(("refresh_token", "channel_id", "channel_title", "connected_at"), row))
+    return dict(zip(("refresh_token", "channel_id", "channel_title", "connected_at", "scopes"), row))
+
+
+def can_delete(creds: dict | None) -> bool:
+    """授權時有沒有拿到刪除權限（v0.9 之前連線的沒有記錄權限，視為沒有）。"""
+    return bool(creds and creds.get("scopes") and DELETE_SCOPE in creds["scopes"].split())
 
 
 def ready(cur) -> bool:
@@ -242,3 +254,85 @@ def recover(conn) -> int:
                   last_error = '上傳過程被中斷，請先到 YouTube Studio 確認是否已有這支影片'
            WHERE status = 'uploading'"""
     ).rowcount
+
+
+# ---------------------------------------------------------------- 刪除（手冊 FR-11）
+
+def delete_remote(youtube_video_id: str, refresh_token: str, client: httpx.Client) -> None:
+    """刪除 YouTube 影片。已經不存在（404）也算成功。"""
+    token = access_token(refresh_token, client)
+    try:
+        r = client.delete(VIDEOS_URL, params={"id": youtube_video_id}, headers={"Authorization": f"Bearer {token}"})
+    except httpx.HTTPError:
+        raise YouTubeError("youtube_unreachable", "無法連線到 YouTube", retryable=True) from None
+    if r.status_code in (204, 404):
+        return
+    if r.status_code == 403:
+        text = r.text.lower()
+        if "insufficient" in text or "scope" in text:
+            raise YouTubeError("youtube_scope_missing", "授權沒有刪除影片的權限，請管理員重新連線 YouTube",
+                               retryable=True)
+        raise YouTubeError("youtube_forbidden", "YouTube 拒絕刪除（可能不是這個頻道的影片）", retryable=True)
+    raise YouTubeError("youtube_rejected", f"YouTube 刪除失敗（HTTP {r.status_code}）", retryable=True)
+
+
+def queue_deletion(cur, video: dict, user_id: int) -> bool:
+    """刪除影片的交易內呼叫：只有系統自己上傳的影片（source_type = 'upload'）才刪 YouTube 上的那支。"""
+    if video["source_type"] != "upload" or not video["youtube_video_id"]:
+        return False
+    cur.execute(
+        """INSERT INTO youtube_deletions (youtube_video_id, video_title, requested_by) VALUES (%s, %s, %s)
+           ON CONFLICT (youtube_video_id) DO NOTHING""",
+        (video["youtube_video_id"], video["title"][:200], user_id),
+    )
+    cur.execute(f"NOTIFY {NOTIFY_CHANNEL}")
+    return True
+
+
+def requeue_failed_deletions(cur) -> int:
+    """管理員重新連線（或按重試）後，把失敗的刪除放回佇列。"""
+    cur.execute("UPDATE youtube_deletions SET status = 'pending' WHERE status = 'failed'")
+    n = cur.rowcount
+    if n:
+        cur.execute(f"NOTIFY {NOTIFY_CHANNEL}")
+    return n
+
+
+def claim_deletion(conn) -> dict | None:
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """UPDATE youtube_deletions SET status = 'deleting', attempt_count = attempt_count + 1,
+                                            last_attempt_at = now(), error_code = NULL, last_error = NULL
+               WHERE youtube_video_id = (SELECT youtube_video_id FROM youtube_deletions WHERE status = 'pending'
+                                         ORDER BY requested_at FOR UPDATE SKIP LOCKED LIMIT 1)
+               RETURNING youtube_video_id"""
+        )
+        return cur.fetchone()
+
+
+def run_deletion(conn, job: dict, client: httpx.Client) -> None:
+    yid = job["youtube_video_id"]
+    with conn.cursor(row_factory=dict_row) as cur:
+        creds = load_credentials(cur)
+    try:
+        if creds is None or not configured():
+            raise YouTubeError("youtube_not_connected", "尚未連線 YouTube 帳號", retryable=True)
+        delete_remote(yid, creds["refresh_token"], client)
+    except YouTubeError as e:
+        log.warning("youtube %s: delete failed %s - %s", yid, e.code, e.message)
+        conn.execute("UPDATE youtube_deletions SET status = 'failed', error_code = %s, last_error = %s "
+                     "WHERE youtube_video_id = %s", (e.code, e.message, yid))
+        return
+    except Exception:
+        log.exception("youtube %s: delete unexpected error", yid)
+        conn.execute("UPDATE youtube_deletions SET status = 'failed', error_code = 'internal_error', "
+                     "last_error = '刪除時發生未預期的錯誤' WHERE youtube_video_id = %s", (yid,))
+        return
+    conn.execute("UPDATE youtube_deletions SET status = 'deleted', deleted_at = now() WHERE youtube_video_id = %s",
+                 (yid,))
+    log.info("youtube %s: deleted", yid)
+
+
+def recover_deletions(conn) -> int:
+    """開機時：停在 deleting 的刪除放回佇列（刪除可以安全重試）。"""
+    return conn.execute("UPDATE youtube_deletions SET status = 'pending' WHERE status = 'deleting'").rowcount

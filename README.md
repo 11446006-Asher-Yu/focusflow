@@ -14,23 +14,24 @@
 | 文件 | 內容 |
 |---|---|
 | [docs/db-design.md](docs/db-design.md) | ERD、對照手冊 MongoDB 集合的取捨、尚未拍板的設計決定 |
-| [db/schema.sql](db/schema.sql) | 完整資料庫綱要（23 張表＋2 個檢視表） |
-| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～008） |
+| [db/schema.sql](db/schema.sql) | 完整資料庫綱要（24 張表＋2 個檢視表） |
+| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～009） |
 | [docs/requirements.md](docs/requirements.md) | 手冊 FR-01～FR-23 逐項完成狀態、與手冊不同之處、未拍板項目 |
 | [docs/deployment.md](docs/deployment.md) | 正式環境架構、部署流程、環境變數 |
 | [docs/demo/](docs/demo/) | 期末展示用 QR code、一頁說明、展示腳本與演練清單 |
 
 ## 完成範圍
 
-手冊 23 項功能性需求：**完成 18 項、部分完成 3 項、未做 5 項**（未做的 5 項中，FR-20～FR-22 短影音為手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
+手冊 23 項功能性需求：**完成 19 項、部分完成 3 項、未做 4 項**（未做的 4 項中，FR-20～FR-22 短影音為手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
 
 | 範圍 | 狀態 |
 |---|---|
 | 帳號：註冊、三種角色登入與失敗鎖定、管理員入口分流、個人資料與改密碼、忘記密碼（FR-01～FR-04） | 完成；FR-03 頭像未做 |
 | 課程與修課名單：建立／發布／封存課程、Email 加入、CSV 匯入、撤銷、存取授權（FR-05～FR-07） | FR-06、FR-07 完成；FR-05 部分完成（課程刪除未做，以封存代替） |
 | 影片：上傳、語音轉文字、切段、向量化、處理狀態與重試、YouTube 自動上傳（FR-08、FR-10） | FR-10 完成（完成通知改發給教師）；FR-08 部分完成（貼 YouTube 連結加入未做） |
-| 批次上傳、影片掛載與刪除（FR-09、FR-11） | 未做 |
-| 觀看紀錄與學習進度（FR-12） | 完成（看完門檻 90%，手冊為 80%） |
+| 影片掛載、解除掛載與刪除（FR-11） | 完成（刪除時一併刪除 YouTube 影片） |
+| 批次上傳（FR-09） | 未做 |
+| 觀看紀錄與學習進度（FR-12） | 完成 |
 | 網頁多輪問答、來源引用與時間點跳轉、拒答、常見問題快取（FR-13～FR-16） | 完成 |
 | LINE 綁定與提問（FR-17） | 完成 |
 | 站內通知、系統公告、三種角色的儀表板與管理後台（FR-18、FR-19） | 完成 |
@@ -65,7 +66,7 @@ flowchart LR
 | AI | Faster-Whisper small（語音轉文字，CPU int8）、Gemini `gemini-embedding-2`（向量化）、Gemini `gemini-3.5-flash-lite`（生成回答） |
 | 整合 | LINE Messaging API、YouTube Data API v3（OAuth）、Gmail SMTP |
 | 部署 | GCP Compute Engine、nginx、systemd、Let's Encrypt、DuckDNS |
-| 測試 | pytest（114 項，連真實 PostgreSQL 測試資料庫） |
+| 測試 | pytest（131 項，連真實 PostgreSQL 測試資料庫） |
 
 ## 專案結構
 
@@ -103,6 +104,7 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 | 登出所有裝置 | `users.password_changed_at` 簽進 JWT 當密碼版本，改密碼後舊憑證立即失效，不需黑名單表 |
 | 問題回報 | 回報與截圖在同一個交易內寫入；截圖分表存放，列表查詢不載入影像 |
 | 引用快照 | `question_sources` 保存影片標題與時間點快照，影片刪除後提問紀錄仍完整 |
+| 刪除影片 | 一個交易內清快取、寫入待刪除的 YouTube 影片、刪影片（片段、掛載、觀看紀錄由外鍵 CASCADE）；提交後才由 worker 呼叫 YouTube，失敗可重試 |
 
 ## 功能說明
 
@@ -115,6 +117,13 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 3. 依時間合併相鄰句子切段（每段最多 6 句、45 秒、長度上限 220；一句不會被切開；語言改變時另起一段）
 4. Gemini 轉成 768 維向量，存進 pgvector
 5. 狀態 `queued → processing → completed`，失敗為 `failed`，教師可重試；逐字稿先存檔，向量化失敗時重試不必重跑語音辨識
+
+### 影片掛載與刪除
+
+- **加入既有影片**：把自己其他課程的影片加到這門課，同一支影片多門課共用，不重新上傳或處理
+- **移出這門課程**：只移除關聯，影片與其他課程不受影響；影片至少要留在一門課
+- **刪除影片**（上傳者或管理員）：逐字稿、所有課程的掛載與觀看紀錄一起刪除，學生過去的提問紀錄保留；系統上傳的 YouTube 影片也一併刪除。YouTube 刪除失敗不影響網站上的刪除，管理後台會列出並可重試
+- 加入、移出、刪除都會清除相關課程的常見問題快取
 
 ### 修課名單
 
@@ -149,7 +158,7 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 ### 通知與儀表板
 
 - **站內通知**：頂部列顯示未讀數；影片處理完成時通知上傳的教師（另可設定 `VIDEO_DONE_EMAILS` 寄 Email 給指定地址）；管理員可發系統公告給所有啟用中的學生
-- **學習進度**：看到影片的 90% 或播完就算看完（YouTube 嵌入播放器透過 postMessage 回報進度）
+- **學習進度**：看到影片的 80% 或播完就算看完（YouTube 嵌入播放器透過 postMessage 回報進度）
 - **學生儀表板**：每門課的看完比例、本週提問數、最近的提問
 - **教師儀表板**：每門課的修課人數、平均看完比例、近 7 天提問與無法回答的題數、每支影片的觀看人數、近 14 天提問長條圖
 - **管理後台**：全站統計、系統服務狀態、近期事件、問題回報、系統公告、使用者管理、YouTube 頻道連線
