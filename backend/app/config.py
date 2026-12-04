@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""                          # 寄件地址，Gmail 須與 SMTP_USER 相同
     smtp_from_name: str = "FocusFlow"
+    video_done_emails: str = ""                  # 影片處理完成時另寄 Email 的地址，逗號分隔；空白＝不寄（未拍板 candidate）
     youtube_upload_enabled: bool = False         # 手冊：YOUTUBE_UPLOAD_ENABLED，預設關閉
     youtube_client_id: str = ""                  # Google OAuth 用戶端（網頁應用程式）
     youtube_client_secret: str = ""

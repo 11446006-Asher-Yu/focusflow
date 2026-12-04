@@ -129,11 +129,14 @@ def process(conn, video: dict) -> None:
                    WHERE video_id = %s AND status = 'processing'""",
                 (vid,),
             )
+            completed = cur.rowcount > 0
             clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
             notify.video_completed(cur, vid)     # 通知上傳的教師（FR-18）
             if youtube.enqueue(cur, vid):
                 log.info("video %s: queued for youtube upload", vid)
         log.info("video %s: completed", vid)
+        if completed and notify.video_completed_email(conn, vid):     # 交易提交後才寄信
+            log.info("video %s: completion email sent", vid)
     except PipelineError as e:
         log.warning("video %s: failed %s - %s", vid, e.code, e.message)
         fail(conn, vid, e.code, e.message)

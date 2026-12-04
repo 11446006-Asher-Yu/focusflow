@@ -131,6 +131,7 @@ OAuth 用戶端的授權回呼網址需設為 `<PUBLIC_BASE_URL>/api/youtube/oau
 | `SMTP_PASSWORD` | 空 | 登入密碼（金鑰）；Gmail 需使用「應用程式密碼」，不是 Gmail 登入密碼 |
 | `SMTP_FROM` | 空 | 寄件者地址；Gmail 需與 `SMTP_USER` 相同 |
 | `SMTP_FROM_NAME` | `FocusFlow` | 寄件者顯示名稱 |
+| `VIDEO_DONE_EMAILS` | 空 | 影片處理完成時另寄 Email 通知的地址，逗號分隔；留空＝不寄（未拍板 candidate）。寄信失敗只記錄在 worker 日誌，不影響影片狀態 |
 
 修改 `.env` 後需重啟服務：
 
