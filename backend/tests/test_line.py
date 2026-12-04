@@ -307,3 +307,15 @@ def test_format_answer_dedupes_sources():
     out = bot.format_answer(q)
     assert out.count("/videos/1?t=5") == 1 and "/videos/2?t=3725" in out and "1:02:05" in out
     assert "已刪除" not in out
+
+
+def test_must_change_password_blocks_line(client, sql, line, ai, course):
+    """已綁定 LINE 的學生若被標記為必須改密碼（初始密碼為學號），先請他到網站改密碼，不回答問題。"""
+    d = bind_code(client, course["student"], course["cid"])
+    post_events(client, [text_event(f"綁定 {d['code']}")])
+    sql("UPDATE users SET must_change_password = TRUE WHERE user_id = %s", (course["sid"],))
+    post_events(client, [text_event("什麼是外鍵")])
+    assert "修改密碼" in last_text(line)["text"]
+    assert sql("SELECT count(*) FROM questions")[0][0] == 0
+    post_events(client, [postback(f"action=select_course&course_id={course['cid']}")])
+    assert "修改密碼" in last_text(line)["text"]

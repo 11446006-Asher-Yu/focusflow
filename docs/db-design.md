@@ -137,7 +137,7 @@ erDiagram
 3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line'、同一門課、`line_accounts.context_since` 之後的最近幾筆。切換課程時只要把 context_since 改成現在，就等於清空對話紀錄，不必刪資料（v0.6）。綁定碼只存 SHA-256。
 4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
 5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。
-6. **YouTube refresh token 以明文存在 `youtube_credentials`**（未拍板（candidate））：整個系統只有一筆、只有後端讀得到，API 回應不會帶出；要不要改用加密欄位或 GCP Secret Manager 待定。表用 `CHECK (credential_id = 1)` 限制只能有一筆。
+6. **YouTube refresh token 加密後存在 `youtube_credentials`**（使用者決定，2026-12-04）：以 Fernet（AES-128-CBC＋HMAC-SHA256）加密，欄位存「`fernet:`＋密文」，金鑰 `YOUTUBE_TOKEN_KEY` 只放在主機 `.env`，資料庫與備份檔外流時無法單獨使用。沒有前綴的舊明文仍可讀取，`python -m app.cli encrypt-youtube-token` 轉成密文；金鑰遺失或不符時視為未連線、需重新授權。整個系統只有一筆（`CHECK (credential_id = 1)`），API 回應不會帶出。
 7. **YouTube 上傳重試**：送出影片檔之前失敗才標記可重試；送出途中或之後失敗標記不可重試，避免重複上傳，需先到 YouTube Studio 確認。主機重啟時卡在「上傳中」的工作一律改成失敗、不可重試。最多 3 次。
 8. **問題回報**（未拍板（candidate））：截圖存在資料庫的 BYTEA（同手冊存 Buffer），備份時一起帶走；量大時再改存檔案系統。每人每天最多 10 筆（`FEEDBACK_DAILY_LIMIT`，手冊沒有規定）。處理狀態四種之間可任意切換，手冊沒有規定轉換規則；狀態變更不另發通知，回報者在「回報問題」頁看到狀態與管理員備註。
 9. **忘記密碼驗證碼**：`password_resets` 一位使用者最多一筆（主鍵＝user_id），重新申請時覆寫並把錯誤次數歸零；`requested_at` 同時用來限制 60 秒內不重寄（`ON CONFLICT … DO UPDATE … WHERE requested_at <= now() - 60 秒`，不成立就不寄信）。驗證碼以伺服器金鑰做 HMAC-SHA256 後才存，6 位數無法從資料庫離線反推。過期的列沒有自動清除（未拍板（candidate）：數量極少，下次申請會覆寫）。

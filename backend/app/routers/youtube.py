@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from psycopg.rows import dict_row
 
-from .. import youtube
+from .. import secretbox, youtube
 from ..config import settings
 from ..db import pool
 from ..deps import require_roles
@@ -48,7 +48,8 @@ def youtube_status(user: Admin):
         "redirect_uri": youtube.redirect_uri(),
         "privacy_status": settings.youtube_privacy_status,
         "connected": ({"channel_id": creds["channel_id"], "channel_title": creds["channel_title"],
-                       "connected_at": creds["connected_at"]} if creds else None),
+                       "connected_at": creds["connected_at"], "token_encrypted": creds["token_encrypted"]}
+                      if creds else None),
         "counts": counts,
         "can_delete": youtube.can_delete(creds),
         "deletion_counts": deletion_counts,
@@ -97,7 +98,7 @@ def youtube_callback(state: str = "", code: str = "", error: str = ""):
                ON CONFLICT (credential_id) DO UPDATE SET channel_id = EXCLUDED.channel_id,
                  channel_title = EXCLUDED.channel_title, refresh_token = EXCLUDED.refresh_token,
                  connected_by = EXCLUDED.connected_by, connected_at = now(), scopes = EXCLUDED.scopes""",
-            (channel["id"], channel["title"], tokens["refresh_token"], uid, tokens.get("scope")),
+            (channel["id"], channel["title"], secretbox.seal(tokens["refresh_token"]), uid, tokens.get("scope")),
         )
         youtube.requeue_failed_deletions(cur)      # 重新連線後，之前失敗的刪除自動再試
     return _back("connected")

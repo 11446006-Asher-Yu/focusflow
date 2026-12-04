@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     # 業務上限（手冊的預設值，可由環境變數調整）
-    daily_question_limit: int = 30               # 手冊預設 5；快取命中不計（未拍板 candidate）
+    daily_question_limit: int = 0                # 0＝不限（使用者決定，2026-12-04）；設正數時只限學生、快取命中不計
     question_max_chars: int = 50
     max_upload_mb: int = 500
     feedback_daily_limit: int = 10               # 問題回報每人每天上限（未拍板 candidate，手冊未規定）
@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     youtube_client_secret: str = ""
     youtube_privacy_status: str = "unlisted"     # 不公開：可嵌入播放，不會出現在搜尋與頻道頁
     youtube_max_attempts: int = 3
+    youtube_token_key: str = ""                  # 加密 refresh token 的 Fernet 金鑰（只放主機 .env；空＝存明文）
 
     # 展示用（未拍板 candidate；手冊 FR-07 規定學生不能自行選課）：設定後，新註冊的學生自動加入這門課，
     # 讓現場掃 QR code 的人能實際試用。課程必須存在且已發布；0 或留空即關閉，展示結束後應改回 0。

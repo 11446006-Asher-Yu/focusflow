@@ -25,6 +25,7 @@ export function Layout({ children }) {
   const { unread: count } = useUnread()
 
   useEffect(() => {
+    if (user.must_change_password) return undefined     // 改密碼前後端不開放其他 API
     let alive = true
     const poll = () => api('/api/notifications/unread-count').then((res) => {
       if (alive && res.ok) setUnread(res.data.unread_count)
@@ -32,7 +33,7 @@ export function Layout({ children }) {
     poll()
     const id = setInterval(() => { if (!document.hidden) poll() }, POLL_MS)
     return () => { alive = false; clearInterval(id) }
-  }, [])
+  }, [user.must_change_password])
 
   function logout() {
     const wasAdmin = user.role === 'admin'
@@ -57,9 +58,10 @@ export function Layout({ children }) {
         <button className="ghost" onClick={logout}>登出</button>
       </header>
       <main>
-        {user.must_change_password && location.pathname !== '/profile' && (
+        {user.must_change_password && (
           <p className="notice">
-            你的密碼還是教師匯入名單時設定的初始密碼（學號），請盡快<Link to="/profile#password">修改密碼</Link>。
+            你的密碼還是教師匯入名單時設定的初始密碼（學號），別人只要知道學號就能登入。
+            請先<Link to="/profile#password">修改密碼</Link>，改完才能使用其他功能。
           </p>
         )}
         {children}

@@ -97,7 +97,7 @@ deploy/          systemd 服務、nginx 設定、部署與每日備份腳本
 | 影片排程 | `SELECT … FOR UPDATE SKIP LOCKED` 認領工作，多個 worker 不會重複處理；`LISTEN／NOTIFY` 即時叫醒 |
 | 重複上傳 | `videos.file_hash`（SHA-256）部分唯一索引，同一檔案只處理一次，兩人同時上傳也不會建出兩筆 |
 | 語意搜尋 | pgvector `vector(768)`＋HNSW 索引，只在授權課程的已完成影片中找最相近的 15 段 |
-| 每日提問上限 | `pg_advisory_xact_lock` 鎖住同一使用者再計數，同時送出兩題也不會超過；檢視表 `v_daily_question_count` 依台灣日期統計 |
+| 每日提問上限（預設不限，可用設定開啟） | 開啟時以 `pg_advisory_xact_lock` 鎖住同一使用者再計數，同時送出兩題也不會超過；檢視表 `v_daily_question_count` 依台灣日期統計 |
 | 學習進度 | 不存進度欄位，改用檢視表 `v_course_progress` 即時計算，避免資料不一致 |
 | 冪等寫入 | 修課指派、通知、FAQ 等用 `ON CONFLICT … DO NOTHING／DO UPDATE`；通知以部分唯一索引去重 |
 | 登入鎖定 | 獨立的 `login_attempts`（以 Email 為主鍵），Email 不存在也計數，不洩漏帳號是否存在 |

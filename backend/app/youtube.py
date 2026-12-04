@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 import httpx
 from psycopg.rows import dict_row
 
+from . import secretbox
 from .config import resolve_path, settings
 
 log = logging.getLogger("focusflow.youtube")
@@ -119,12 +120,21 @@ def revoke(refresh_token: str, client: httpx.Client) -> None:
 
 
 def load_credentials(cur) -> dict | None:
+    """讀取頻道授權並解密 refresh token（app/secretbox.py）。解不開時記錄錯誤並視為未連線，需重新連線。"""
     cur.execute("SELECT refresh_token, channel_id, channel_title, connected_at, scopes "
                 "FROM youtube_credentials WHERE credential_id = 1")
     row = cur.fetchone()
-    if row is None or isinstance(row, dict):
-        return row
-    return dict(zip(("refresh_token", "channel_id", "channel_title", "connected_at", "scopes"), row))
+    if row is None:
+        return None
+    creds = dict(row) if isinstance(row, dict) else dict(
+        zip(("refresh_token", "channel_id", "channel_title", "connected_at", "scopes"), row))
+    creds["token_encrypted"] = secretbox.is_sealed(creds["refresh_token"])
+    try:
+        creds["refresh_token"] = secretbox.unseal(creds["refresh_token"])
+    except secretbox.SecretError as e:
+        log.error("youtube: cannot read refresh token (%s)", e)
+        return None
+    return creds
 
 
 def can_delete(creds: dict | None) -> bool:

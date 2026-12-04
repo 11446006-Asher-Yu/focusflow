@@ -39,8 +39,9 @@ HELP = (
     "FocusFlow 課程問答小幫手\n"
     "・輸入「切換課程」選擇要提問的課程\n"
     "・選好課程後，直接輸入問題（50 字以內）\n"
-    "・輸入「目前課程」查看正在提問的課程\n"
-    f"・每天最多 {settings.daily_question_limit} 題，與網站合併計算（直接由常見問題回覆的不計）"
+    "・輸入「目前課程」查看正在提問的課程"
+    + (f"\n・每天最多 {settings.daily_question_limit} 題，與網站合併計算（直接由常見問題回覆的不計）"
+       if settings.daily_question_limit > 0 else "")
 )
 NOT_BOUND = "你還沒有綁定 FocusFlow 帳號。請先登入網站，到「LINE 綁定」頁取得綁定碼，再把「綁定 綁定碼」傳給我。"
 
@@ -74,11 +75,15 @@ def send_message_url(message: str) -> str | None:
     return f"https://line.me/R/oaMessage/{quote(settings.line_bot_id)}/?{quote(message)}"
 
 
+MUST_CHANGE_PASSWORD = "你的密碼還是初始密碼（學號），請先登入 FocusFlow 網站，到「個人資料」修改密碼後再提問。"
+
+
 # ---------------------------------------------------------------- 共用查詢
 
 def _account(cur, line_user_id: str) -> dict | None:
     cur.execute(
-        """SELECT la.user_id, la.active_course_id, la.chat_state, u.name, u.role, u.is_active
+        """SELECT la.user_id, la.active_course_id, la.chat_state, u.name, u.role, u.is_active,
+                  u.must_change_password
            FROM line_accounts la JOIN users u ON u.user_id = la.user_id
            WHERE la.line_user_id = %s""",
         (line_user_id,),
@@ -155,6 +160,8 @@ def on_text(line_user_id: str, token: str | None, message: str) -> None:
         return client.reply(token, line_user_id, [text(NOT_BOUND)])
     if not account["is_active"]:
         return client.reply(token, line_user_id, [text("你的 FocusFlow 帳號已停用，請聯絡老師或管理員。")])
+    if account["must_change_password"]:
+        return client.reply(token, line_user_id, [text(MUST_CHANGE_PASSWORD)])
 
     if message in CMD_HELP:
         return client.reply(token, line_user_id, [text(HELP)])
@@ -264,6 +271,8 @@ def on_postback(line_user_id: str, token: str | None, data: str) -> None:
             return client.reply(token, line_user_id, [text(NOT_BOUND)])
         if not account["is_active"]:
             return client.reply(token, line_user_id, [text("你的 FocusFlow 帳號已停用，請聯絡老師或管理員。")])
+        if account["must_change_password"]:
+            return client.reply(token, line_user_id, [text(MUST_CHANGE_PASSWORD)])
         if account["chat_state"] != "awaiting_course_selection":
             return client.reply(token, line_user_id, [text("請先輸入「切換課程」，再點選課程。")])
         course = accessible_course(cur, account["user_id"], course_id)

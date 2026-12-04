@@ -13,10 +13,10 @@ export default function ProfilePage() {
   }, [hash])
   return (
     <Layout>
-      <p className="small"><Link to={ROLE_HOME[user.role]}>← 回首頁</Link></p>
+      {!user.must_change_password && <p className="small"><Link to={ROLE_HOME[user.role]}>← 回首頁</Link></p>}
       <h2>個人資料</h2>
       <p className="muted">身分：{ROLE_LABEL[user.role]}</p>
-      <ProfileForm />
+      {!user.must_change_password && <ProfileForm />}
       <PasswordForm />
     </Layout>
   )

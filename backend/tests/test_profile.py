@@ -89,9 +89,16 @@ def test_imported_account_must_change_password(client, auth):
     r = login(client, "new@example.com", "11400001")
     assert r.json()["user"]["must_change_password"] is True
     h = bearer(r.json()["access_token"])
+    # 改密碼前只能讀自己的資料與改密碼，其他 API 一律擋下
+    assert client.get("/api/auth/me", headers=h).status_code == 200
+    for method, path in (("get", "/api/courses"), ("get", "/api/notifications/unread-count"),
+                         ("patch", "/api/auth/me"), ("post", "/api/line/bind-token")):
+        r = client.request(method.upper(), path, headers=h, json={})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "password_change_required", (path, r.text)
     r = client.post("/api/auth/password", json={"current_password": "11400001", "new_password": "mysecret99"}, headers=h)
     assert r.json()["user"]["must_change_password"] is False
     assert client.get("/api/auth/me", headers=bearer(r.json()["access_token"])).json()["user"]["must_change_password"] is False
+    assert client.get("/api/courses", headers=bearer(r.json()["access_token"])).status_code == 200   # 改完即可使用
     # 自行註冊的帳號不會被提醒
     r = client.post("/api/auth/register", json={"name": "乙", "email": "self@example.com", "password": "password123"})
     assert r.json()["user"]["must_change_password"] is False

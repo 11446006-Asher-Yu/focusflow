@@ -64,7 +64,6 @@ export default function AskPage() {
         <h2>{course.title}：課程問答</h2>
         <span className="spacer" />
         {status.remaining !== null && <span className="muted small-inline">今天還可以問 {status.remaining}／{status.daily_limit} 題（直接由常見問題回覆的不計）</span>}
-        {status.remaining === null && <span className="muted small-inline">教師測試不限次數</span>}
         {user.role === 'student' && <Link className="button-link" to={`/line?course=${courseId}`}>在 LINE 提問</Link>}
       </div>
       {!status.ready && <p className="error">這門課的影片還沒有處理完成，暫時無法提問。</p>}

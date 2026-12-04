@@ -78,7 +78,7 @@ cd /srv/focusflow/backend
 
 | 變數 | 預設 | 說明 |
 |---|---|---|
-| `DAILY_QUESTION_LIMIT` | 30 | 學生每天提問上限（網頁與 LINE 合併；常見問題快取命中與失敗不計，手冊預設 5，未拍板 candidate） |
+| `DAILY_QUESTION_LIMIT` | 0 | 學生每天提問上限；0＝不限（使用者決定）。設正數時網頁與 LINE 合併計算，常見問題快取命中與失敗不計 |
 | `QUESTION_MAX_CHARS` | 50 | 每題字數上限 |
 | `MAX_UPLOAD_MB` | 500 | 影片大小上限（需配合 nginx `client_max_body_size`） |
 | `LOGIN_MAX_FAILURES` | 5 | 登入失敗幾次後鎖定 |
@@ -117,8 +117,21 @@ Webhook 網址設為 `https://<網域>/api/line/webhook`。Channel secret 或 ac
 | `YOUTUBE_UPLOAD_ENABLED` | false | 是否在影片處理完成後上傳到 YouTube（不公開） |
 | `YOUTUBE_CLIENT_ID` | — | Google OAuth 用戶端 ID |
 | `YOUTUBE_CLIENT_SECRET` | — | Google OAuth 用戶端密鑰（金鑰） |
+| `YOUTUBE_TOKEN_KEY` | — | 加密資料庫裡 YouTube refresh token 的 Fernet 金鑰（金鑰，只放主機 `.env`；空白＝存明文）。產生方式見下方 |
 
 OAuth 用戶端的授權回呼網址需設為 `<PUBLIC_BASE_URL>/api/youtube/oauth/callback`。設定完成後，由管理員在管理後台用擁有頻道的 Google 帳號授權一次。
+
+設定 token 加密金鑰（金鑰不會顯示在畫面上；先備份 `.env`）：
+
+```bash
+cd /srv/focusflow/backend
+cp .env .env.bak-$(date +%Y%m%d%H%M%S)
+echo "YOUTUBE_TOKEN_KEY=$(.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> .env
+sudo systemctl restart focusflow-api focusflow-worker
+.venv/bin/python -m app.cli encrypt-youtube-token   # 把已存在的明文 token 轉成密文
+```
+
+金鑰遺失時資料庫裡的 token 就解不開，管理員需在管理後台重新連線 YouTube；不要把金鑰放進備份或 GitHub。
 
 ### 寄信（忘記密碼）
 
@@ -175,6 +188,18 @@ sudo systemctl start focusflow-api focusflow-worker
 
 - 備份和資料庫在同一顆磁碟，能防誤刪與資料損壞，**不能防整台主機或磁碟遺失**。要防這種情況需要另存到主機外（例如 Google Cloud 磁碟快照排程或 Cloud Storage，會產生少量費用，尚未設定）
 - 只備份資料庫；上傳的影片檔（`/srv/focusflow-data/storage`）沒有另外備份，遺失時需重新上傳
+
+## 資料保存期限與清除
+
+提問紀錄（`questions`，含引用片段 `question_sources`）與使用紀錄（`usage_logs`）保存 1 年，到期由管理員手動刪除（使用者決定，2026-12-04）：
+
+```bash
+cd /srv/focusflow/backend
+.venv/bin/python -m app.cli purge-old-records            # 先列出各表要刪的筆數，輸入 yes 才刪除
+.venv/bin/python -m app.cli purge-old-records --days 180 # 指定其他保存天數
+```
+
+同時刪除已經沒有任何提問、且超過期限沒有更新的對話串。刪除後的資料仍會留在之前的每日備份裡，最多 14 天後隨備份輪替消失。
 
 ## 健康檢查
 
