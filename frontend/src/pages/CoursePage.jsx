@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import {
@@ -68,7 +68,13 @@ export default function CoursePage() {
         <Link className="button-link" to={`/courses/${courseId}/ask`}>問答測試</Link>
         {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>發布</button>}
         {course.status === 'published' && <button className="ghost" onClick={() => setStatus('draft')}>改回草稿</button>}
+        {course.status !== 'archived' && (
+          <button className="ghost" onClick={() => {
+            if (window.confirm(`封存「${course.title}」？學生將看不到這門課，資料都會保留，之後可以重新發布。`)) setStatus('archived')
+          }}>封存</button>
+        )}
       </div>
+      {course.status === 'archived' && <p className="muted small">已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留；按「發布」可重新開放。</p>}
       {course.description && <p className="muted">{course.description}</p>}
       {error && <p className="error">{error}</p>}
 
@@ -86,7 +92,68 @@ export default function CoursePage() {
 
       <CourseStatsPanel courseId={courseId} refreshKey={videoKey} />
       <RosterPanel courseId={courseId} />
+      <DeleteCoursePanel course={course} />
     </Layout>
+  )
+}
+
+// 刪除課程（手冊 FR-05）：有學生提問紀錄的課程不能刪，改用封存
+function DeleteCoursePanel({ course }) {
+  const navigate = useNavigate()
+  const [plan, setPlan] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function check() {
+    setError('')
+    const res = await api(`/api/courses/${course.course_id}/delete-preview`)
+    if (res.ok) setPlan(res.data.plan)
+    else setError(errorMessage(res))
+  }
+
+  async function remove() {
+    const lines = [
+      `永久刪除課程「${course.title}」？無法復原。`,
+      plan.videos_to_delete ? `・只在這門課的 ${plan.videos_to_delete} 支影片會連同逐字稿一起刪除（系統上傳到 YouTube 的也會刪除）` : '',
+      plan.shared_videos ? `・也在其他課程的 ${plan.shared_videos} 支影片會保留，只從這門課移除` : '',
+      plan.enrollment_count ? `・${plan.enrollment_count} 筆修課紀錄會刪除` : '',
+    ].filter(Boolean)
+    if (!window.confirm(lines.join('\n'))) return
+    setBusy(true)
+    const res = await api(`/api/courses/${course.course_id}`, { method: 'DELETE' })
+    setBusy(false)
+    if (res.ok) navigate('/teacher', { replace: true })
+    else { setError(errorMessage(res)); check() }
+  }
+
+  return (
+    <section className="panel danger-zone">
+      <h3>刪除課程</h3>
+      {!plan && (
+        <p className="small">
+          課程結束且不再需要時才刪除；只想暫停開放請用上方的「封存」。{' '}
+          <button className="ghost" onClick={check}>檢查能否刪除</button>
+        </p>
+      )}
+      {plan && plan.can_delete && (
+        <div className="small">
+          <p>
+            刪除後：只在這門課的影片 {plan.videos_to_delete} 支會刪除、與其他課程共用的影片 {plan.shared_videos} 支保留、
+            修課紀錄 {plan.enrollment_count} 筆刪除。這門課沒有學生提問紀錄。
+          </p>
+          <button className="danger" onClick={remove} disabled={busy}>{busy ? '刪除中…' : '永久刪除這門課'}</button>{' '}
+          <button className="ghost" onClick={() => setPlan(null)} disabled={busy}>取消</button>
+        </div>
+      )}
+      {plan && !plan.can_delete && (
+        <p className="small">
+          {plan.is_demo_course
+            ? '這是展示課程（DEMO_COURSE_ID），新註冊的學生會自動加入，不能刪除。'
+            : `這門課已有 ${plan.question_count} 筆學生提問紀錄，不能刪除（提問是學生的學習紀錄）；要停止開放請改用「封存」。`}
+        </p>
+      )}
+      {error && <p className="error">{error}</p>}
+    </section>
   )
 }
 

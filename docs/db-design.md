@@ -133,7 +133,7 @@ erDiagram
 ## 尚未拍板 / 需要確認
 
 1. ~~**向量維度**~~：已確定 768。Gemini API 文件說明 `gemini-embedding-2` 支援 `output_dimensionality=768`（官方建議值之一）並自動正規化，可建 HNSW 索引；手冊的 3072 維超過 pgvector `vector` 型別的 HNSW 上限。
-2. **課程刪除**：有提問紀錄的課程禁止實體刪除（questions 用 RESTRICT），改用「封存」。手冊是允許刪除課程但保留紀錄。
+2. **課程刪除**（使用者決定，2026-12-04）：有提問紀錄的課程禁止刪除（`questions.course_id` 用 RESTRICT，應用層先檢查、資料庫再擋一次），改用「封存」；手冊是連提問紀錄一起刪。可刪除時在同一交易內：鎖住課程 → 刪除只在這門課的影片（同刪除影片，系統上傳的 YouTube 影片寫入 `youtube_deletions`）→ `DELETE courses`，修課、掛載、對話、快取、批次、綁定碼、通知由外鍵 CASCADE 刪除，`line_accounts.active_course_id` 與 `usage_logs.course_id` 為 SET NULL。
 3. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line'、同一門課、`line_accounts.context_since` 之後的最近幾筆。切換課程時只要把 context_since 改成現在，就等於清空對話紀錄，不必刪資料（v0.6）。綁定碼只存 SHA-256。
 4. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
 5. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。

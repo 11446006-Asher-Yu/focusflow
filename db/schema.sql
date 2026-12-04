@@ -233,7 +233,7 @@ CREATE TABLE conversations (
 CREATE INDEX idx_conversations_user ON conversations(user_id, course_id, updated_at DESC);
 
 -- 每一次提問（網頁與 LINE 共用一張表；網頁的多輪對話以 conversation_id 串起來）
--- 課程有提問紀錄時不可實體刪除（RESTRICT），改用 archived 狀態 —— 此規則未拍板
+-- 課程有提問紀錄時不可刪除（RESTRICT），改用 archived 狀態（使用者決定，2026-12-04）
 CREATE TABLE questions (
     question_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id          BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE RESTRICT,

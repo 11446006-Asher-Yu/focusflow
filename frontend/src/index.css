@@ -225,3 +225,9 @@ fieldset.radios .radio input { width: auto; margin: 0; }
 .tabs button[aria-pressed="true"] { background: var(--primary, #2563eb); color: #fff; border-color: transparent; }
 .fb-detail { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; }
 tr.selected td { background: #f8fbff; }
+
+/* 刪除課程等不可復原的操作 */
+button.danger { background: #b91c1c; }
+button.danger:hover:not(:disabled) { background: #991b1b; }
+.panel.danger-zone { border-color: #fecaca; }
+.panel.danger-zone h3 { color: #b91c1c; }
