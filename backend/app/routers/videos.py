@@ -84,78 +84,93 @@ def probe(path: Path) -> dict:
 def upload_video(course_id: int, request: Request, user: ManageUser,
                  file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = "",
                  speech_language: Annotated[str, Form()] = "zh"):
-    max_bytes = settings.max_upload_mb * 1024 * 1024
-    if int(request.headers.get("content-length") or 0) > max_bytes + CHUNK:
-        raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
-
-    if speech_language not in SPEECH_LANGUAGES:
-        raise _err(400, "invalid_language", "影片語言只能是中文、英文或中英混合")
+    check_content_length(request)
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_manage(cur, course_id, user)
+    result = store_upload(course_id, user, file, title, speech_language)
+    return {"video": result["video"], "duplicate": result["duplicate"]}
 
-    ext = Path(file.filename or "").suffix.lower()
-    if ext not in ALLOWED_EXT:
-        raise _err(400, "not_video", "只接受影片檔（mp4、mov、m4v、mkv、webm、avi）")
-    title = (title or Path(file.filename or "").stem).strip()[:200] or "未命名影片"
 
-    videos_dir, tmp_dir = storage_dirs()
-    tmp_path = tmp_dir / f"{uuid.uuid4().hex}{ext}"
-    sha = hashlib.sha256()
-    size = 0
+def check_content_length(request: Request) -> None:
+    if int(request.headers.get("content-length") or 0) > settings.max_upload_mb * 1024 * 1024 + CHUNK:
+        raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
+
+
+def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speech_language: str) -> dict:
+    """接收一個影片檔、檢查、存檔並掛到課程（單檔上傳與批次上傳共用）。不合格時丟出 HTTPException。
+
+    回傳 {"video": 影片列, "duplicate": 檔案之前上傳過（沿用既有影片）, "already_in_course": 本來就在這門課}。
+    呼叫端須先確認使用者能管理這門課。
+    """
+    max_bytes = settings.max_upload_mb * 1024 * 1024
     try:
-        with open(tmp_path, "wb") as out:
-            while chunk := file.file.read(CHUNK):
-                size += len(chunk)
-                if size > max_bytes:
-                    raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
-                sha.update(chunk)
-                out.write(chunk)
-        if size == 0:
-            raise _err(400, "empty_file", "檔案是空的")
+        if speech_language not in SPEECH_LANGUAGES:
+            raise _err(400, "invalid_language", "影片語言只能是中文、英文或中英混合")
+        ext = Path(file.filename or "").suffix.lower()
+        if ext not in ALLOWED_EXT:
+            raise _err(400, "not_video", "只接受影片檔（mp4、mov、m4v、mkv、webm、avi）")
+        title = (title or Path(file.filename or "").stem).strip()[:200] or "未命名影片"
 
-        info = probe(tmp_path)
-        if not info["is_video"]:
-            raise _err(400, "not_video", "這個檔案不是可讀取的影片")
-        if not info["has_audio"]:
-            raise _err(400, "no_audio", "影片沒有聲音，無法產生逐字稿")
+        videos_dir, tmp_dir = storage_dirs()
+        tmp_path = tmp_dir / f"{uuid.uuid4().hex}{ext}"
+        sha = hashlib.sha256()
+        size = 0
+        try:
+            with open(tmp_path, "wb") as out:
+                while chunk := file.file.read(CHUNK):
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
+                    sha.update(chunk)
+                    out.write(chunk)
+            if size == 0:
+                raise _err(400, "empty_file", "檔案是空的")
 
-        file_hash = sha.hexdigest()
-        final_path = videos_dir / f"{file_hash}{ext}"
+            info = probe(tmp_path)
+            if not info["is_video"]:
+                raise _err(400, "not_video", "這個檔案不是可讀取的影片")
+            if not info["has_audio"]:
+                raise _err(400, "no_audio", "影片沒有聲音，無法產生逐字稿")
 
-        with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
-                                       speech_language)
-                   VALUES (%s, %s, 'upload', %s, %s, %s, %s)
-                   ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
-                   RETURNING video_id""",
-                (user["user_id"], title, str(final_path), file_hash, info["duration"], speech_language),
-            )
-            row = cur.fetchone()
-            duplicate = row is None
-            if duplicate:
-                # 同一個檔案已上傳過：不重複處理，只把既有影片掛到這門課
-                cur.execute("SELECT video_id FROM videos WHERE file_hash = %s", (file_hash,))
-                video_id = cur.fetchone()["video_id"]
-            else:
-                video_id = row["video_id"]
-                os.replace(tmp_path, final_path)
-                cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))  # commit 時才送出
+            file_hash = sha.hexdigest()
+            final_path = videos_dir / f"{file_hash}{ext}"
 
-            cur.execute(
-                """INSERT INTO course_videos (course_id, video_id, position)
-                   SELECT %s, %s, COALESCE(MAX(position), 0) + 1 FROM course_videos WHERE course_id = %s
-                   ON CONFLICT (course_id, video_id) DO NOTHING""",
-                (course_id, video_id, course_id),
-            )
-            if cur.rowcount:
-                qa.clear_course_faqs(cur, [course_id])      # 課程多了影片，舊的快取答案可能不完整
-            cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
-                            JOIN course_videos cv ON cv.video_id = v.video_id AND cv.course_id = %s
-                            WHERE v.video_id = %s""", (course_id, video_id))
-            return {"video": cur.fetchone(), "duplicate": duplicate}
+            with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(
+                    """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
+                                           speech_language)
+                       VALUES (%s, %s, 'upload', %s, %s, %s, %s)
+                       ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
+                       RETURNING video_id""",
+                    (user["user_id"], title, str(final_path), file_hash, info["duration"], speech_language),
+                )
+                row = cur.fetchone()
+                duplicate = row is None
+                if duplicate:
+                    # 同一個檔案已上傳過：不重複處理，只把既有影片掛到這門課
+                    cur.execute("SELECT video_id FROM videos WHERE file_hash = %s", (file_hash,))
+                    video_id = cur.fetchone()["video_id"]
+                else:
+                    video_id = row["video_id"]
+                    os.replace(tmp_path, final_path)
+                    cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))  # commit 時才送出
+
+                cur.execute(
+                    """INSERT INTO course_videos (course_id, video_id, position)
+                       SELECT %s, %s, COALESCE(MAX(position), 0) + 1 FROM course_videos WHERE course_id = %s
+                       ON CONFLICT (course_id, video_id) DO NOTHING""",
+                    (course_id, video_id, course_id),
+                )
+                already_in_course = cur.rowcount == 0
+                if not already_in_course:
+                    qa.clear_course_faqs(cur, [course_id])      # 課程多了影片，舊的快取答案可能不完整
+                cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
+                                JOIN course_videos cv ON cv.video_id = v.video_id AND cv.course_id = %s
+                                WHERE v.video_id = %s""", (course_id, video_id))
+                return {"video": cur.fetchone(), "duplicate": duplicate, "already_in_course": already_in_course}
+        finally:
+            tmp_path.unlink(missing_ok=True)
     finally:
-        tmp_path.unlink(missing_ok=True)
         file.file.close()
 
 

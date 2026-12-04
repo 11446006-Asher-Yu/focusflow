@@ -51,6 +51,15 @@ textarea { font: inherit; padding: 9px 11px; border: 1px solid #d1d5db; border-r
 .badge.processing { background: #dbeafe; color: #1d4ed8; }
 .badge.queued { background: #fef9c3; color: #a16207; }
 .badge.failed { background: #fee2e2; color: #b91c1c; }
+.badge.batch-creating, .badge.batch-processing, .badge.waiting { background: #dbeafe; color: #1d4ed8; }
+.badge.batch-completed { background: #dcfce7; color: #15803d; }
+.badge.batch-partial { background: #ffedd5; color: #c2410c; }
+.badge.batch-failed { background: #fee2e2; color: #b91c1c; }
+.badge.removed { background: #f1f5f9; color: #64748b; }
+.list.batches summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; cursor: pointer; }
+.batch-items { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.batch-items li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.file-list { margin: 0; padding-left: 20px; font-size: 14px; }
 .progress { position: relative; height: 26px; background: #e5e7eb; border-radius: 8px; overflow: hidden; }
 .progress > div { height: 100%; background: #93c5fd; transition: width .2s; }
 .progress > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; }

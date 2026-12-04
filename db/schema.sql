@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.9，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.10，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
@@ -166,20 +166,25 @@ CREATE TABLE youtube_deletions (
 CREATE INDEX idx_youtube_deletions_pending ON youtube_deletions(requested_at) WHERE status = 'pending';
 
 -- 多影片批次上傳（手冊 FR-09，一批最多 10 支；批次整體狀態由明細推算，不另存）
+-- 受 nginx 單一請求 520 MB 限制，先建立批次（每個檔案一列 pending），再逐檔上傳（v0.10）
 CREATE TABLE video_batches (
-    batch_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    course_id   BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
-    created_by  BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE RESTRICT,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    batch_id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id        BIGINT      NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    created_by       BIGINT      NOT NULL REFERENCES users(user_id)     ON DELETE RESTRICT,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    speech_language  VARCHAR(10) NOT NULL DEFAULT 'zh' CHECK (speech_language IN ('zh', 'en', 'mixed'))
 );
+CREATE INDEX idx_video_batches_course ON video_batches(course_id, created_at DESC);
 
 CREATE TABLE video_batch_items (
     batch_id       BIGINT       NOT NULL REFERENCES video_batches(batch_id) ON DELETE CASCADE,
     item_no        SMALLINT     NOT NULL CHECK (item_no BETWEEN 1 AND 10),
     original_name  VARCHAR(255) NOT NULL,
     video_id       BIGINT REFERENCES videos(video_id) ON DELETE SET NULL,
-    upload_status  VARCHAR(10)  NOT NULL CHECK (upload_status IN ('uploaded', 'duplicate', 'failed')),
+    upload_status  VARCHAR(10)  NOT NULL DEFAULT 'pending'
+                   CHECK (upload_status IN ('pending', 'uploaded', 'duplicate', 'failed')),
     error_message  TEXT,
+    uploaded_at    TIMESTAMPTZ,                 -- 該檔上傳結果寫入的時間（v0.10）
     PRIMARY KEY (batch_id, item_no)
 );
 
