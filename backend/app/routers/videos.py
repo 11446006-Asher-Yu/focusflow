@@ -40,6 +40,9 @@ VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.dur
                    (SELECT count(*) FROM course_videos x WHERE x.video_id = v.video_id) AS course_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segment_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
+                                                     AND s.source = 'slide') AS slide_count,
+                   v.slides_status, v.slides_error,
+                   (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
                                                      AND s.embedding IS NOT NULL) AS embedded_count,
                    (SELECT array_agg(DISTINCT s.language ORDER BY s.language) FROM segments s
                      WHERE s.video_id = v.video_id AND s.language IS NOT NULL) AS detected_languages,
@@ -297,7 +300,8 @@ def update_video(video_id: int, body: VideoUpdate, user: ManageUser):
         # 先以條件式 UPDATE 改狀態（同時鎖住這筆），確定沒被 worker 搶走才刪舊逐字稿
         cur.execute(
             """UPDATE videos SET speech_language = %s, status = 'queued', queued_at = now(), error_code = NULL,
-                                 error_message = NULL, failed_at = NULL, completed_at = NULL, updated_at = now()
+                                 error_message = NULL, failed_at = NULL, completed_at = NULL, updated_at = now(),
+                                 slides_status = NULL, slides_error = NULL
                WHERE video_id = %s AND status IN ('completed', 'failed')""",
             (body.speech_language, video_id),
         )
@@ -410,13 +414,34 @@ def delete_video(video_id: int, user: ManageUser):
     return {"ok": True, "youtube_deletion_queued": youtube_queued}
 
 
+@router.post("/videos/{video_id}/slides")
+def reextract_slides(video_id: int, user: ManageUser):
+    """（重新）擷取投影片文字：保留逐字稿，只重做投影片片段（v0.12；舊影片補做也用這個）。"""
+    if not settings.slides_enabled:
+        raise _err(409, "slides_disabled", "主機未啟用投影片文字擷取")
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        video = get_video_for_manage(cur, video_id, user)
+        if video["source_type"] == "upload" and not Path(video["file_path"]).exists():
+            raise _err(409, "source_missing", "原始影片檔已不存在，請重新上傳")
+        cur.execute(
+            """UPDATE videos SET status = 'queued', queued_at = now(), slides_status = NULL, slides_error = NULL,
+                                 updated_at = now()
+               WHERE video_id = %s AND status = 'completed'""",
+            (video_id,),
+        )
+        if cur.rowcount == 0:
+            raise _err(409, "video_busy", "影片處理完成後才能擷取投影片文字")
+        cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))
+    return {"status": "queued"}
+
+
 @router.get("/videos/{video_id}/segments")
 def list_segments(video_id: int, user: ManageUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_video_for_manage(cur, video_id, user)
         cur.execute(
-            """SELECT seq, start_sec, end_sec, text, language, embedding IS NOT NULL AS embedded
-               FROM segments WHERE video_id = %s ORDER BY seq""",
+            """SELECT seq, start_sec, end_sec, text, language, source, embedding IS NOT NULL AS embedded
+               FROM segments WHERE video_id = %s ORDER BY start_sec, source DESC, seq""",
             (video_id,),
         )
         return {"segments": cur.fetchall()}

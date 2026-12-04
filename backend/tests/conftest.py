@@ -11,6 +11,7 @@ os.environ.setdefault("JWT_SECRET", "test-secret-only-for-pytest-0123456789")
 import tempfile  # noqa: E402
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="ff-test-storage-")
 os.environ["GEMINI_API_KEY"] = ""      # 測試不呼叫真的 Gemini
+os.environ["SLIDES_ENABLED"] = "false"     # 投影片擷取預設關閉，需要的測試自行開啟
 # 主機 .env 可能已啟用 YouTube 上傳；測試一律從關閉開始，需要時由 fixture 開啟
 os.environ["YOUTUBE_UPLOAD_ENABLED"] = "false"
 os.environ["YOUTUBE_CLIENT_ID"] = ""

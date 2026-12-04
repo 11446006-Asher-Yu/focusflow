@@ -114,12 +114,21 @@ function PasswordForm() {
 // 我的對話：自己在所有課程的網頁對話，可逐一刪除（課程封存後也能刪；LINE 提問不分對話，不在此列）
 function MyConversations() {
   const [list, setList] = useState(null)
+  const [lineGroups, setLineGroups] = useState([])
   const [error, setError] = useState('')
 
   async function load() {
     const res = await api('/api/conversations')
-    if (res.ok) setList(res.data.conversations)
+    if (res.ok) { setList(res.data.conversations); setLineGroups(res.data.line_questions) }
     else setError(errorMessage(res))
+  }
+
+  async function removeLine(g) {
+    if (!window.confirm(`永久刪除你在「${g.course_title}」的 ${g.question_count} 則 LINE 提問與回答？無法復原。`)) return
+    setError('')
+    const res = await api(`/api/courses/${g.course_id}/line-questions`, { method: 'DELETE' })
+    if (!res.ok) setError(errorMessage(res))
+    load()
   }
   useEffect(() => { load() }, [])
 
@@ -135,8 +144,8 @@ function MyConversations() {
   return (
     <section className="panel" id="conversations">
       <h3>我的對話</h3>
-      <p className="muted small">網頁問答的對話紀錄；刪除後問題與回答一起永久刪除。LINE 的提問不分對話，不在此列。</p>
-      {list?.length === 0 && <p className="muted">目前沒有對話紀錄。</p>}
+      <p className="muted small">網頁問答的對話與 LINE 提問紀錄；刪除後問題與回答一起永久刪除，無法復原。</p>
+      {list?.length === 0 && lineGroups.length === 0 && <p className="muted">目前沒有對話紀錄。</p>}
       {list?.length > 0 && (
         <ul className="list compact">
           {list.map((c) => (
@@ -148,6 +157,19 @@ function MyConversations() {
                 {c.course_title}{!c.can_open && '（課程已封存或已退選）'}・{c.question_count} 題・{new Date(c.updated_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
               </span>
               {' '}<button className="ghost" onClick={() => remove(c)}>刪除</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {lineGroups.length > 0 && (
+        <ul className="list compact">
+          {lineGroups.map((g) => (
+            <li key={g.course_id}>
+              <span>LINE 提問</span>
+              <span className="muted small-inline">
+                {g.course_title}{g.course_status !== 'published' && '（課程已封存）'}・{g.question_count} 題・最後 {new Date(g.last_asked_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+              </span>
+              {' '}<button className="ghost" onClick={() => removeLine(g)}>全部刪除</button>
             </li>
           ))}
         </ul>

@@ -179,6 +179,7 @@ function QuestionItem({ q, onPlay, onRetried }) {
               <button key={s.rank} className="source" onClick={() => onPlay(s)} disabled={!s.video_id}>
                 <span className="ts">▶ {fmtTime(s.start_sec)}</span>
                 <strong>{s.video_title}</strong>
+                {s.source === 'slide' && <span className="tag">投影片</span>}
                 <span className="excerpt">{s.excerpt}</span>
               </button>
             ))}

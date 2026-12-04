@@ -101,6 +101,9 @@ CREATE TABLE videos (
     started_at        TIMESTAMPTZ,
     completed_at      TIMESTAMPTZ,
     failed_at         TIMESTAMPTZ,
+    -- 投影片文字擷取（v0.12）：NULL＝尚未擷取、done、none＝沒有投影片文字、failed（不影響影片完成）
+    slides_status     VARCHAR(6)   CHECK (slides_status IN ('done', 'none', 'failed')),
+    slides_error      TEXT,
     created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CHECK (   (source_type = 'upload'  AND file_path IS NOT NULL)
@@ -205,6 +208,8 @@ CREATE TABLE segments (
     language         VARCHAR(10)   CHECK (language IN ('zh', 'en', 'other')),  -- 依文字判斷（v0.4）
     embedding        vector(768),                                 -- 向量化完成前可為 NULL
     embedding_model  VARCHAR(100),
+    source           VARCHAR(6)    NOT NULL DEFAULT 'speech'      -- speech＝逐字稿、slide＝投影片畫面文字（v0.12）
+                     CHECK (source IN ('speech', 'slide')),
     UNIQUE (video_id, seq),
     CHECK (end_sec > start_sec)
 );
@@ -267,6 +272,7 @@ CREATE TABLE question_sources (
     end_sec      NUMERIC(10,2) NOT NULL,
     excerpt      TEXT          NOT NULL,      -- 快照
     score        REAL,
+    source       VARCHAR(6)    NOT NULL DEFAULT 'speech' CHECK (source IN ('speech', 'slide')),  -- 快照（v0.12）
     PRIMARY KEY (question_id, rank)
 );
 

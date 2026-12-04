@@ -41,6 +41,12 @@ class Settings(BaseSettings):
 
     # 問答（手冊 FR-13～FR-16、表 7-2-5）
     generation_model: str = "gemini-3.5-flash-lite"
+    # 投影片文字擷取（v0.12，使用者 2026-12-04 要求）：畫面切換時擷取關鍵畫面，送 Gemini 讀出投影片文字
+    slides_enabled: bool = True
+    slide_model: str = ""                        # 空白＝沿用 generation_model
+    slide_scene_threshold: float = 0.3           # FFmpeg scene 分數門檻，越小擷取越多張（未拍板 candidate）
+    slide_max_frames: int = 60                   # 一支影片最多送幾張畫面（控制費用，未拍板 candidate）
+    slide_max_chars: int = 1500                  # 一張投影片最多保留幾個字
     qa_top_k: int = 15                           # 送入提示詞的片段數
     qa_history_turns: int = 3                    # 追問時帶入的前幾輪對話
     faq_similarity: float = 0.95                 # 常見問題快取的語意相似度門檻
