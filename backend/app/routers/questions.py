@@ -66,6 +66,28 @@ def list_conversations(course_id: int, user: CurrentUser):
         return {"conversations": cur.fetchall()}
 
 
+@router.get("/conversations")
+def list_my_conversations(user: CurrentUser):
+    """自己在所有課程的網頁對話（個人資料頁「我的對話」）。課程封存或被撤銷修課時也列出來，
+    讓使用者仍能刪除自己的紀錄；can_open = FALSE 的只給標題與題數，內容要能打開課程才看得到。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """SELECT v.conversation_id, v.title, v.course_id, c.title AS course_title, c.status AS course_status,
+                      v.updated_at,
+                      (SELECT count(*) FROM questions q WHERE q.conversation_id = v.conversation_id) AS question_count,
+                      CASE WHEN %(role)s = 'admin' THEN TRUE
+                        WHEN %(role)s = 'teacher' THEN c.teacher_id = %(u)s
+                        ELSE c.status = 'published' AND EXISTS (
+                               SELECT 1 FROM enrollments e WHERE e.course_id = c.course_id
+                               AND e.student_id = %(u)s AND e.status = 'active') END AS can_open
+               FROM conversations v JOIN courses c ON c.course_id = v.course_id
+               WHERE v.user_id = %(u)s
+               ORDER BY v.updated_at DESC""",
+            {"u": user["user_id"], "role": user["role"]},
+        )
+        return {"conversations": cur.fetchall()}
+
+
 @router.get("/conversations/{conversation_id}")
 def get_conversation(conversation_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

@@ -291,3 +291,23 @@ def test_delete_conversation(client, course, ai, sql):
     assert ids == [other]
     assert client.get(f"/api/conversations/{conv}", headers=c["student"]).status_code == 404
     assert client.delete(f"/api/conversations/{conv}", headers=c["student"]).status_code == 404
+
+
+def test_my_conversations_include_archived_course(client, course, ai, sql):
+    """個人資料頁「我的對話」：課程封存後學生打不開課程，但仍列出自己的對話並可刪除；首頁最近提問標示打不開。"""
+    c = course
+    conv = ask(client, c["student"], c["cid"], "什麼是外鍵").json()["question"]["conversation_id"]
+    ask(client, c["outsider"], c["cid"], "問題#2")                       # 別人的（沒修課，不會建立）
+    lst = client.get("/api/conversations", headers=c["student"]).json()["conversations"]
+    assert [(x["conversation_id"], x["can_open"], x["question_count"]) for x in lst] == [(conv, True, 1)]
+    assert client.get("/api/stats/student", headers=c["student"]).json()["recent_questions"][0]["can_open"] is True
+
+    client.patch(f"/api/courses/{c['cid']}", json={"status": "archived"}, headers=c["teacher"])
+    assert client.get(f"/api/conversations/{conv}", headers=c["student"]).status_code == 404   # 內容看不到
+    lst = client.get("/api/conversations", headers=c["student"]).json()["conversations"]
+    assert lst[0]["can_open"] is False and lst[0]["course_status"] == "archived"
+    assert client.get("/api/stats/student", headers=c["student"]).json()["recent_questions"][0]["can_open"] is False
+    assert client.delete(f"/api/conversations/{conv}", headers=c["student"]).status_code == 200
+    assert client.get("/api/conversations", headers=c["student"]).json()["conversations"] == []
+    # 教師看到的是自己課程裡自己的測試對話，不會看到學生的
+    assert client.get("/api/conversations", headers=c["teacher"]).json()["conversations"] == []

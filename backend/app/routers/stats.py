@@ -43,10 +43,15 @@ def student_stats(user: dict = Depends(require_roles("student"))):
         courses = cur.fetchall()
         cur.execute(
             """SELECT q.question_id, q.course_id, c.title AS course_title, q.question_text, q.status,
-                      q.channel, q.conversation_id, q.asked_at
+                      q.channel, q.conversation_id, q.asked_at,
+                      CASE WHEN 'student' = 'admin' THEN TRUE
+                        WHEN 'student' = 'teacher' THEN c.teacher_id = %(u)s
+                        ELSE c.status = 'published' AND EXISTS (
+                               SELECT 1 FROM enrollments e WHERE e.course_id = c.course_id
+                               AND e.student_id = %(u)s AND e.status = 'active') END AS can_open
                FROM questions q JOIN courses c ON c.course_id = q.course_id
-               WHERE q.user_id = %s ORDER BY q.asked_at DESC LIMIT 5""",
-            (uid,),
+               WHERE q.user_id = %(u)s ORDER BY q.asked_at DESC LIMIT 5""",
+            {"u": uid},
         )
         recent = cur.fetchall()
     return {"courses": courses, "recent_questions": recent}
