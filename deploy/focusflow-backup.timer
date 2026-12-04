@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily FocusFlow database backup
+
+[Timer]
+# 每天台灣時間 03:00；主機關機錯過時，開機後補跑一次
+OnCalendar=*-*-* 03:00:00 Asia/Taipei
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
