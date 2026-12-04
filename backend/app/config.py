@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     line_bot_id: str = ""                        # 官方帳號 ID（例如 @408zauec），用來產生加好友與傳送綁定碼的連結
     public_base_url: str = "http://localhost:5173"   # 網站對外網址，LINE 回答裡的影片連結用
     line_bind_minutes: int = 10                  # 綁定碼有效時間（手冊 UC-05）
+    # 寄信（忘記密碼驗證碼，手冊 SMTP）；SMTP_HOST 或 SMTP_FROM 留空時忘記密碼回覆「暫不可用」
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"              # starttls（587）、ssl（465）或 none（僅限本機測試）
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""                          # 寄件地址，Gmail 須與 SMTP_USER 相同
+    smtp_from_name: str = "FocusFlow"
     youtube_upload_enabled: bool = False         # 手冊：YOUTUBE_UPLOAD_ENABLED，預設關閉
     youtube_client_id: str = ""                  # Google OAuth 用戶端（網頁應用程式）
     youtube_client_secret: str = ""

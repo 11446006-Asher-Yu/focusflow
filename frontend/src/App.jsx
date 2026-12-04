@@ -5,6 +5,7 @@ import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import FeedbackPage from './pages/FeedbackPage.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
 import LinePage from './pages/LinePage.jsx'
 import NotificationsPage from './pages/NotificationsPage.jsx'
 import Login from './pages/Login.jsx'
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/admin" element={<AdminEntry />} />
           <Route path="/admin/youtube" element={<AdminEntry />} />

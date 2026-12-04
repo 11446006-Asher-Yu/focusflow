@@ -26,6 +26,7 @@ export default function AdminEntry() {
       <div className="card admin">
         <h1 className="brand">FocusFlow 管理後台</h1>
         <LoginForm roles={[{ value: 'admin', label: '管理員' }]} submitLabel="登入管理後台" />
+        <p className="small"><Link to="/forgot-password">忘記密碼？</Link></p>
       </div>
     </main>
   )

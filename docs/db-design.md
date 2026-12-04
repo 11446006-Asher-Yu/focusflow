@@ -138,3 +138,4 @@ erDiagram
 6. **YouTube refresh token 以明文存在 `youtube_credentials`**（未拍板（candidate））：整個系統只有一筆、只有後端讀得到，API 回應不會帶出；要不要改用加密欄位或 GCP Secret Manager 待定。表用 `CHECK (credential_id = 1)` 限制只能有一筆。
 7. **YouTube 上傳重試**：送出影片檔之前失敗才標記可重試；送出途中或之後失敗標記不可重試，避免重複上傳，需先到 YouTube Studio 確認。主機重啟時卡在「上傳中」的工作一律改成失敗、不可重試。最多 3 次。
 8. **問題回報**（未拍板（candidate））：截圖存在資料庫的 BYTEA（同手冊存 Buffer），備份時一起帶走；量大時再改存檔案系統。每人每天最多 10 筆（`FEEDBACK_DAILY_LIMIT`，手冊沒有規定）。處理狀態四種之間可任意切換，手冊沒有規定轉換規則；狀態變更不另發通知，回報者在「回報問題」頁看到狀態與管理員備註。
+9. **忘記密碼驗證碼**：`password_resets` 一位使用者最多一筆（主鍵＝user_id），重新申請時覆寫並把錯誤次數歸零；`requested_at` 同時用來限制 60 秒內不重寄（`ON CONFLICT … DO UPDATE … WHERE requested_at <= now() - 60 秒`，不成立就不寄信）。驗證碼以伺服器金鑰做 HMAC-SHA256 後才存，6 位數無法從資料庫離線反推。過期的列沒有自動清除（未拍板（candidate）：數量極少，下次申請會覆寫）。
