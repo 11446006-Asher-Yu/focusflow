@@ -85,7 +85,40 @@ def list_my_conversations(user: CurrentUser):
                ORDER BY v.updated_at DESC""",
             {"u": user["user_id"], "role": user["role"]},
         )
-        return {"conversations": cur.fetchall()}
+        conversations = cur.fetchall()
+        # LINE 的提問不分對話串，依課程分組（使用者決定，2026-12-04：LINE 提問也可刪除）
+        cur.execute(
+            """SELECT q.course_id, c.title AS course_title, c.status AS course_status,
+                      count(*) AS question_count, max(q.asked_at) AS last_asked_at
+               FROM questions q JOIN courses c ON c.course_id = q.course_id
+               WHERE q.user_id = %(u)s AND q.channel = 'line'
+               GROUP BY q.course_id, c.title, c.status
+               ORDER BY max(q.asked_at) DESC""",
+            {"u": user["user_id"]},
+        )
+        return {"conversations": conversations, "line_questions": cur.fetchall()}
+
+
+@router.delete("/courses/{course_id}/line-questions")
+def delete_line_questions(course_id: int, user: CurrentUser):
+    """刪除自己在這門課的所有 LINE 提問（問題、回答與引用片段永久刪除）。
+    同刪除對話：只看是不是本人的紀錄，不檢查課程權限；有回答產生中的問題時拒絕。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (user["user_id"],))     # 與建立提問互斥
+        cur.execute(
+            """SELECT count(*) AS n, count(*) FILTER (WHERE status = 'pending') AS pending
+               FROM questions WHERE user_id = %s AND course_id = %s AND channel = 'line'""",
+            (user["user_id"], course_id),
+        )
+        row = cur.fetchone()
+        if row["n"] == 0:
+            raise HTTPException(404, {"code": "line_questions_not_found", "message": "這門課沒有你的 LINE 提問紀錄"})
+        if row["pending"]:
+            raise HTTPException(409, {"code": "line_questions_busy", "message": "還有 LINE 提問正在產生回答，請等回答完成後再刪除"})
+        cur.execute("DELETE FROM questions WHERE user_id = %s AND course_id = %s AND channel = 'line'",
+                    (user["user_id"], course_id))
+        deleted = cur.rowcount
+    return {"ok": True, "deleted_questions": deleted}
 
 
 @router.get("/conversations/{conversation_id}")

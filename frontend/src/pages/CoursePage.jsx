@@ -393,6 +393,14 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
     else setError(errorMessage(res))
   }
 
+  async function extractSlides() {
+    const what = v.slides_status ? '重新擷取投影片文字' : '擷取投影片文字'
+    if (!window.confirm(`${what}？系統會在畫面切換時擷取畫面，送到 Google Gemini 讀出投影片文字（逐字稿保留不動）。\n處理期間（數分鐘）這支影片暫時無法提問。`)) return
+    const res = await api(`/api/videos/${v.video_id}/slides`, { method: 'POST' })
+    if (res.ok) { setSegments(null); setOpen(false); setError(''); onChanged() }
+    else setError(errorMessage(res))
+  }
+
   async function toggle() {
     if (!open && segments === null) {
       const res = await api(`/api/videos/${v.video_id}/segments`)
@@ -421,8 +429,13 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
             ))}
           </select>
         )}
+        {v.status === 'completed' && v.source_type === 'upload' && (
+          <button className="ghost" onClick={extractSlides}>{v.slides_status ? '重新擷取投影片' : '擷取投影片文字'}</button>
+        )}
         {v.segment_count > 0 && (
-          <button className="ghost" onClick={toggle}>{open ? '收起逐字稿' : `逐字稿（${v.segment_count} 段）`}</button>
+          <button className="ghost" onClick={toggle}>
+            {open ? '收起逐字稿' : `逐字稿（${v.segment_count - v.slide_count} 段${v.slide_count > 0 ? `＋投影片 ${v.slide_count} 張` : ''}）`}
+          </button>
         )}
         {v.status === 'failed' && <button onClick={retry}>重試</button>}
         {(v.course_count > 1 || (canDelete && v.status !== 'processing')) && (
@@ -435,6 +448,10 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
       </div>
       {v.status === 'processing' && <p className="muted small">正在辨識語音與建立索引，長影片需要數分鐘。</p>}
       {v.status === 'failed' && <p className="error small">{v.error_message || '處理失敗'}</p>}
+      {v.status === 'completed' && v.slides_status === 'none' && <p className="muted small">畫面中沒有辨識到投影片文字，問答只使用逐字稿。</p>}
+      {v.status === 'completed' && v.slides_status === 'failed' && (
+        <p className="error small">投影片文字擷取失敗（{v.slides_error || '未知原因'}），問答只使用逐字稿；可按「重新擷取投影片」再試。</p>
+      )}
       {v.segment_count > 0 && v.embedded_count < v.segment_count && v.status !== 'processing' && (
         <p className="muted small">已向量化 {v.embedded_count}／{v.segment_count} 段</p>
       )}
@@ -445,7 +462,8 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
           {segments.map((s) => (
             <li key={s.seq}>
               <span className="ts">{fmtTime(s.start_sec)}</span>
-              {v.speech_language === 'mixed' && s.language && <span className="lang">{SEGMENT_LANGUAGE[s.language]}</span>}
+              {s.source === 'slide' && <span className="lang">投影片</span>}
+              {v.speech_language === 'mixed' && s.source !== 'slide' && s.language && <span className="lang">{SEGMENT_LANGUAGE[s.language]}</span>}
               {s.text}
             </li>
           ))}

@@ -351,6 +351,7 @@ def format_answer(q: dict) -> str:
         base = settings.public_base_url.rstrip("/")
         for i, s in enumerate(sources[:MAX_SOURCES], start=1):
             start = int(float(s["start_sec"]))
-            lines.append(f"{i}. {s['video_title']} {fmt_time(start)}")
+            kind = "（投影片）" if s.get("source") == "slide" else ""
+            lines.append(f"{i}. {s['video_title']} {fmt_time(start)}{kind}")
             lines.append(f"{base}/videos/{s['video_id']}?t={start}")
     return "\n".join(lines)

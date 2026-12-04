@@ -18,14 +18,14 @@ export default function PrivacyPage() {
       <h2>我們蒐集哪些資料</h2>
       <ul>
         <li><strong>帳號資料</strong>：姓名、Email、密碼（只儲存雜湊值，無法還原）。教師以 CSV 匯入學生時，學號只用來設定初始密碼，不另外儲存。</li>
-        <li><strong>課程資料</strong>：修課名單、教師上傳的課程影片、影片轉成的逐字稿。</li>
+        <li><strong>課程資料</strong>：修課名單、教師上傳的課程影片、影片轉成的逐字稿與投影片文字。</li>
         <li><strong>使用紀錄</strong>：你提出的問題與系統回答、影片觀看進度、登入與提問紀錄（用於課程儀表板與統計）。</li>
         <li><strong>LINE 綁定</strong>：若你綁定 LINE 官方帳號，會儲存 LINE 提供的使用者識別碼，用來辨識你的帳號；不會取得你的 LINE 好友或聊天內容。</li>
       </ul>
 
       <h2>資料如何使用與交給誰處理</h2>
       <ul>
-        <li><strong>Google Gemini API</strong>：回答問題時，會把你的問題與相關的逐字稿片段送到 Google Gemini 產生回答與向量。影片的語音辨識在本系統主機上完成，不會把影片送給第三方。</li>
+        <li><strong>Google Gemini API</strong>：回答問題時，會把你的問題與相關的逐字稿、投影片片段送到 Google Gemini 產生回答與向量。影片的語音辨識在本系統主機上完成，聲音不會送給第三方；為了讀出投影片上的文字，系統會在畫面切換時擷取影片畫面（每支影片最多 60 張）送到 Google Gemini 辨識。</li>
         <li><strong>YouTube</strong>：教師上傳的課程影片處理完成後，系統會以「不公開」方式上傳到專案的 YouTube 頻道，之後改用 YouTube 嵌入播放器播放。學生與教師不需要提供自己的 YouTube 帳號。</li>
         <li><strong>LINE</strong>：透過 LINE 提問時，問題與回答會經由 LINE Messaging API 傳送。</li>
         <li>我們不販售、不出租你的資料，也不用於廣告。</li>

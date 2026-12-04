@@ -1,6 +1,6 @@
 # FocusFlow（個人實作版）資料庫設計 v0.11
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）；v0.11 YouTube 影片編號唯一、提問記錄 token 數、每日次數不含快取命中（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）；v0.11 YouTube 影片編號唯一、提問記錄 token 數、每日次數不含快取命中（2026-12-04）；v0.12 片段與引用加上來源（逐字稿／投影片）、影片記錄投影片擷取結果（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -134,7 +134,7 @@ erDiagram
 
 1. ~~**向量維度**~~：已確定 768。Gemini API 文件說明 `gemini-embedding-2` 支援 `output_dimensionality=768`（官方建議值之一）並自動正規化，可建 HNSW 索引；手冊的 3072 維超過 pgvector `vector` 型別的 HNSW 上限。
 2. **課程刪除**（使用者決定，2026-12-04）：有提問紀錄的課程禁止刪除（`questions.course_id` 用 RESTRICT，應用層先檢查、資料庫再擋一次），改用「封存」；手冊是連提問紀錄一起刪。可刪除時在同一交易內：鎖住課程 → 刪除只在這門課的影片（同刪除影片，系統上傳的 YouTube 影片寫入 `youtube_deletions`）→ `DELETE courses`，修課、掛載、對話、快取、批次、綁定碼、通知由外鍵 CASCADE 刪除，`line_accounts.active_course_id` 與 `usage_logs.course_id` 為 SET NULL。
-3. **刪除對話**（使用者決定，2026-12-04）：學生刪除自己的網頁對話時，同一交易內先 `DELETE questions WHERE conversation_id = …`（`question_sources` CASCADE），再刪 `conversations`——真的刪除，不是隱藏，教師端的最近提問與統計會跟著減少；常見問題快取 `faqs` 存的是答案副本，不受影響。`questions.conversation_id` 的外鍵仍維持 SET NULL，所以刪對話的規則由應用層明確執行；有回答產生中（pending）的問題時拒絕刪除。
+3. **刪除對話**（使用者決定，2026-12-04）：學生刪除自己的網頁對話時，同一交易內先 `DELETE questions WHERE conversation_id = …`（`question_sources` CASCADE），再刪 `conversations`——真的刪除，不是隱藏，教師端的最近提問與統計會跟著減少；常見問題快取 `faqs` 存的是答案副本，不受影響。`questions.conversation_id` 的外鍵仍維持 SET NULL，所以刪對話的規則由應用層明確執行；有回答產生中（pending）的問題時拒絕刪除。LINE 提問沒有對話串，改以「本人＋課程＋channel = 'line'」整批刪除（使用者決定，2026-12-04），先取與建立提問相同的 advisory lock；`usage_logs` 的 ask 事件只存 question_id 與管道、不含文字，保留作次數統計。
 4. **LINE 多輪對話**：手冊把 LINE 最近幾輪對話存在 users 裡；本設計改成直接從 questions 撈該生 channel='line'、同一門課、`line_accounts.context_since` 之後的最近幾筆。切換課程時只要把 context_since 改成現在，就等於清空對話紀錄，不必刪資料（v0.6）。綁定碼只存 SHA-256。
 5. **同一課程不得重複加入同一支 YouTube 影片**：跨兩張表，無法只用 UNIQUE 表達，先由應用層檢查。
 6. **updated_at**：先由應用程式更新，要不要改用觸發程序（trigger）自動維護待定。
@@ -145,3 +145,4 @@ erDiagram
 11. **影片掛載與刪除**（手冊 FR-11）：解除掛載只刪 `course_videos` 一列，但影片至少要留在一門課（手冊 Course－Video 1..*），所以先 `SELECT … FOR UPDATE` 鎖住影片列再計數，兩門課同時解除最後兩個掛載時第二個會等第一個提交，不會把影片變成孤兒。刪除影片限上傳者或管理員（未拍板（candidate）：掛載這支影片的其他教師只能解除掛載）。系統上傳的 YouTube 影片（`source_type = 'upload'`）刪除時一併刪除遠端影片；手冊是改成「私人」，本實作依使用者決定直接刪除（未拍板（candidate））。
 12. **批次上傳**（手冊 FR-09）：手冊用一個請求送出所有檔案，本實作受 nginx 單一請求 520 MB 限制改為逐檔上傳，因此 `video_batch_items` 多一個 `pending` 狀態。瀏覽器中途關閉時項目會停在 pending；沒有另外的排程去改狀態，而是查詢時把「建立超過 2 小時仍 pending」推導為失敗（未拍板（candidate））。同一項目被重複送出時，用 `UPDATE … WHERE upload_status = 'pending'` 只寫入第一次的結果；影片本身由 `file_hash` 唯一索引防止重複。
 13. **YouTube 連結與 token 紀錄**（v0.11）：`videos.youtube_video_id` 由系統自動上傳與教師附的連結共用，加上部分唯一索引後同一支 YouTube 影片只對應一支影片，「同課程不重複加入」由 `course_videos` 主鍵自然保證。是不是系統自己上傳的，由有沒有 `youtube_uploads` 紀錄判斷（不另加欄位），刪除影片時只刪系統上傳的那支。`questions.prompt_tokens／output_tokens` 記錄生成回答的用量，快取命中與失敗為 NULL；每日次數只算 `status <> 'failed' AND NOT from_faq`（檢視表 `v_daily_question_count` 同步修改，未拍板（candidate））。
+14. **投影片片段**（v0.12）：投影片文字和逐字稿放在同一張 `segments`，以 `source`（speech／slide）區分，共用同一套向量檢索，問答時一起排序；`seq` 接在逐字稿後面，所以 `UNIQUE (video_id, seq)` 不變。引用快照 `question_sources.source` 記錄當下來源。`videos.slides_status`：NULL＝尚未擷取、done、none（畫面沒有投影片文字）、failed（不影響影片完成）。重新辨識語音會清掉投影片片段並重新擷取；「擷取投影片文字」只重做投影片片段、保留逐字稿，且不重複通知學生（以 `completed_at` 判斷是否第一次完成）。

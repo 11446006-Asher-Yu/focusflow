@@ -99,6 +99,10 @@ cd /srv/focusflow/backend
 | `WHISPER_BEAM_SIZE` | 5 | 語音辨識 beam size |
 | `STORAGE_DIR` | `storage` | 上傳影片、音訊、逐字稿存放位置 |
 | `MODELS_DIR` | `storage/models` | Whisper 模型下載位置 |
+| `SLIDES_ENABLED` | true | 是否擷取影片畫面中的投影片文字（畫面會送到 Gemini） |
+| `SLIDE_MODEL` | （空白） | 讀投影片的 Gemini 模型；空白＝沿用 `GENERATION_MODEL` |
+| `SLIDE_SCENE_THRESHOLD` | 0.3 | 畫面切換門檻，越小擷取越多張（未拍板 candidate） |
+| `SLIDE_MAX_FRAMES` | 60 | 一支影片最多送幾張畫面，控制費用（未拍板 candidate）；實測 1 張約 1,300 token |
 
 ### LINE
 

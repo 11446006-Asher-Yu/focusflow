@@ -152,7 +152,7 @@ def _retrieve(cur, course_id: int, qvec: str) -> list[dict]:
     # 避免其他課程的片段佔滿候選名單、使這門課取不到 15 個
     cur.execute("SET LOCAL hnsw.ef_search = 200")
     cur.execute(
-        """SELECT s.segment_id, s.video_id, v.title AS video_title, s.start_sec, s.end_sec, s.text,
+        """SELECT s.segment_id, s.video_id, v.title AS video_title, s.start_sec, s.end_sec, s.text, s.source,
                   1 - (s.embedding <=> %(q)s::vector) AS score
            FROM segments s
            JOIN videos v         ON v.video_id = s.video_id AND v.status = 'completed'
@@ -180,10 +180,11 @@ def _finish(question_id: int, status: str, answer: str | None, sources: list[dic
         if sources:
             cur.executemany(
                 """INSERT INTO question_sources (question_id, rank, segment_id, video_id, video_title,
-                                                 start_sec, end_sec, excerpt, score)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                                 start_sec, end_sec, excerpt, score, source)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 [(question_id, i + 1, s.get("segment_id"), s["video_id"], s["video_title"], s["start_sec"],
-                  s["end_sec"], s["excerpt"], s.get("score")) for i, s in enumerate(sources)],
+                  s["end_sec"], s["excerpt"], s.get("score"), s.get("source", "speech"))
+                 for i, s in enumerate(sources)],
             )
         if faq:
             cur.execute(
@@ -239,8 +240,8 @@ def _answer(question_id: int) -> None:
     if not rows:
         return _finish(question_id, "no_match", NOT_READY_ANSWER, [])
 
-    evidences = [Evidence(i + 1, r["video_title"], float(r["start_sec"]), float(r["end_sec"]), r["text"])
-                 for i, r in enumerate(rows)]
+    evidences = [Evidence(i + 1, r["video_title"], float(r["start_sec"]), float(r["end_sec"]), r["text"],
+                          r["source"]) for i, r in enumerate(rows)]
     try:
         result = generate_answer(q["question_text"], evidences, history)
     except PipelineError as e:
@@ -252,7 +253,8 @@ def _answer(question_id: int) -> None:
     sources = [{"segment_id": rows[n - 1]["segment_id"], "video_id": rows[n - 1]["video_id"],
                 "video_title": rows[n - 1]["video_title"], "start_sec": float(rows[n - 1]["start_sec"]),
                 "end_sec": float(rows[n - 1]["end_sec"]), "excerpt": rows[n - 1]["text"],
-                "score": round(float(rows[n - 1]["score"]), 4)} for n in result.used]
+                "score": round(float(rows[n - 1]["score"]), 4), "source": rows[n - 1]["source"]}
+               for n in result.used]
     faq = None if history else {"course_id": q["course_id"], "normalized": normalized,
                                 "question_text": q["question_text"], "qvec": qvec}
     _finish(question_id, "answered", result.text, sources, faq=faq, result=result)
@@ -269,7 +271,7 @@ def load_questions(cur, where: str, params: tuple) -> list[dict]:
     questions = cur.fetchall()
     if questions:
         cur.execute(
-            """SELECT question_id, rank, video_id, video_title, start_sec, end_sec, excerpt, score
+            """SELECT question_id, rank, video_id, video_title, start_sec, end_sec, excerpt, score, source
                FROM question_sources WHERE question_id = ANY(%s) ORDER BY question_id, rank""",
             ([q["question_id"] for q in questions],),
         )

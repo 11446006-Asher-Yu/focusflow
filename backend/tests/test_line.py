@@ -319,3 +319,30 @@ def test_must_change_password_blocks_line(client, sql, line, ai, course):
     assert sql("SELECT count(*) FROM questions")[0][0] == 0
     post_events(client, [postback(f"action=select_course&course_id={course['cid']}")])
     assert "修改密碼" in last_text(line)["text"]
+
+
+def test_delete_line_questions(client, sql, line, ai, course):
+    """LINE 提問也可刪除（依課程整批）：問題、回答、引用片段永久刪除；網頁對話不受影響；課程封存後也能刪。"""
+    select(client, course)
+    post_events(client, [text_event("什麼是外鍵")])
+    post_events(client, [text_event("那主鍵呢")])
+    web = client.post(f"/api/courses/{course['cid']}/questions", headers=course["student"],
+                      json={"question": "網頁上的問題"}).json()["question"]["conversation_id"]
+    groups = client.get("/api/conversations", headers=course["student"]).json()["line_questions"]
+    assert [(g["course_id"], g["question_count"]) for g in groups] == [(course["cid"], 2)]
+
+    sql("UPDATE questions SET status = 'pending' WHERE channel = 'line' AND question_text = '那主鍵呢'")
+    r = client.delete(f"/api/courses/{course['cid']}/line-questions", headers=course["student"])
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "line_questions_busy"
+    sql("UPDATE questions SET status = 'answered' WHERE channel = 'line'")
+
+    client.patch(f"/api/courses/{course['cid']}", json={"status": "archived"}, headers=course["teacher"])
+    assert client.delete(f"/api/courses/{course['cid']}/line-questions", headers=course["teacher"]).status_code == 404
+    r = client.delete(f"/api/courses/{course['cid']}/line-questions", headers=course["student"])
+    assert r.status_code == 200 and r.json()["deleted_questions"] == 2
+    assert sql("SELECT count(*) FROM questions WHERE channel = 'line'")[0][0] == 0
+    assert sql("""SELECT count(*) FROM question_sources qs LEFT JOIN questions q USING (question_id)
+                  WHERE q.question_id IS NULL""")[0][0] == 0
+    data = client.get("/api/conversations", headers=course["student"]).json()
+    assert data["line_questions"] == [] and [c["conversation_id"] for c in data["conversations"]] == [web]
+    assert client.delete(f"/api/courses/{course['cid']}/line-questions", headers=course["student"]).status_code == 404

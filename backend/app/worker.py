@@ -40,7 +40,8 @@ def claim(conn) -> dict | None:
                                  started_at = now(), updated_at = now()
                WHERE video_id = (SELECT video_id FROM videos WHERE status = 'queued'
                                  ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
-               RETURNING video_id, title, source_type, file_path, duration_sec, speech_language, attempt_count"""
+               RETURNING video_id, title, source_type, file_path, duration_sec, speech_language, attempt_count,
+                         slides_status, completed_at"""
         )
         return cur.fetchone()
 
@@ -82,15 +83,52 @@ def transcribe_to_segments(conn, video: dict) -> int:
         raise PipelineError("no_speech", "影片中沒有辨識到語音")
 
     with conn.transaction():
+        # 重新辨識時投影片片段也一併清掉、重新擷取（seq 接在逐字稿後面）
         conn.execute("DELETE FROM segments WHERE video_id = %s", (video["video_id"],))
+        conn.execute("UPDATE videos SET slides_status = NULL, slides_error = NULL WHERE video_id = %s",
+                     (video["video_id"],))
         with conn.cursor() as cur:
             cur.executemany(
                 """INSERT INTO segments (video_id, seq, start_sec, end_sec, text, language)
                    VALUES (%s, %s, %s, %s, %s, %s)""",
                 [(video["video_id"], i, c.start, c.end, c.text, c.language) for i, c in enumerate(chunks)],
             )
+    video["slides_status"] = None
     log.info("video %s: %d segments saved", video["video_id"], len(chunks))
     return len(chunks)
+
+
+def extract_slide_segments(conn, video: dict) -> None:
+    """擷取投影片文字。失敗不影響影片完成（逐字稿照常可用），結果記在 videos.slides_status。"""
+    from .pipeline import slides
+
+    vid = video["video_id"]
+    try:
+        src = Path(video["file_path"] or "")
+        if video["source_type"] != "upload" or not src.exists():
+            raise PipelineError("source_missing", "原始影片檔已不存在")
+        log.info("video %s: extracting slide text", vid)
+        with tempfile.TemporaryDirectory(prefix="ff-slides-") as tmp:
+            chunks = slides.extract_slides(src, Path(tmp), float(video["duration_sec"] or 0))
+        status, error = ("done" if chunks else "none"), None
+    except PipelineError as e:
+        log.warning("video %s: slides failed %s - %s", vid, e.code, e.message)
+        chunks, status, error = [], "failed", e.message
+    except Exception:
+        log.exception("video %s: slides unexpected error", vid)
+        chunks, status, error = [], "failed", "擷取投影片文字時發生未預期的錯誤"
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("DELETE FROM segments WHERE video_id = %s AND source = 'slide'", (vid,))
+        cur.execute("SELECT COALESCE(max(seq), -1) + 1 FROM segments WHERE video_id = %s", (vid,))
+        base = cur.fetchone()[0]
+        cur.executemany(
+            """INSERT INTO segments (video_id, seq, start_sec, end_sec, text, language, source)
+               VALUES (%s, %s, %s, %s, %s, %s, 'slide')""",
+            [(vid, base + i, c.start, c.end, c.text, c.language) for i, c in enumerate(chunks)],
+        )
+        cur.execute("UPDATE videos SET slides_status = %s, slides_error = %s WHERE video_id = %s",
+                    (status, error, vid))
+    log.info("video %s: slides %s (%d segments)", vid, status, len(chunks))
 
 
 def embed_segments(conn, video: dict) -> int:
@@ -102,17 +140,18 @@ def embed_segments(conn, video: dict) -> int:
             (video["video_id"], EMBEDDING_RULE),
         )
     rows = conn.execute(
-        "SELECT segment_id, text FROM segments WHERE video_id = %s AND embedding IS NULL ORDER BY seq",
+        "SELECT segment_id, text, source FROM segments WHERE video_id = %s AND embedding IS NULL ORDER BY seq",
         (video["video_id"],),
     ).fetchall()
     if not rows:
         return 0
     log.info("video %s: embedding %d segments", video["video_id"], len(rows))
-    vectors = embed_texts([document_text(video["title"], text) for _, text in rows])
+    vectors = embed_texts([document_text(video["title"], f"投影片：{text}" if source == "slide" else text)
+                           for _, text, source in rows])
     with conn.transaction(), conn.cursor() as cur:
         cur.executemany(
             "UPDATE segments SET embedding = %s::vector, embedding_model = %s WHERE segment_id = %s",
-            [(to_pgvector(v), EMBEDDING_RULE, seg_id) for (seg_id, _), v in zip(rows, vectors)],
+            [(to_pgvector(v), EMBEDDING_RULE, seg_id) for (seg_id, _, _), v in zip(rows, vectors)],
         )
     return len(rows)
 
@@ -121,22 +160,26 @@ def process(conn, video: dict) -> None:
     vid = video["video_id"]
     log.info("video %s: start (attempt %s)", vid, video["attempt_count"])
     try:
-        has_segments = conn.execute("SELECT EXISTS (SELECT 1 FROM segments WHERE video_id = %s)",
-                                    (vid,)).fetchone()[0]
+        has_segments = conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM segments WHERE video_id = %s AND source = 'speech')", (vid,)).fetchone()[0]
         if has_segments:
             log.info("video %s: transcript exists, skipping speech recognition", vid)
         else:
             transcribe_to_segments(conn, video)
+        if settings.slides_enabled and video["slides_status"] is None:
+            extract_slide_segments(conn, video)
         embed_segments(conn, video)
+        first_completion = video["completed_at"] is None     # 只補投影片文字時不重複通知
         with conn.transaction(), conn.cursor() as cur:
             cur.execute(
                 """UPDATE videos SET status = 'completed', completed_at = now(), updated_at = now()
                    WHERE video_id = %s AND status = 'processing'""",
                 (vid,),
             )
-            completed = cur.rowcount > 0
+            completed = cur.rowcount > 0 and first_completion
             clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
-            notify.video_completed(cur, vid)     # 通知上傳的教師與修課學生（FR-10、FR-18）
+            if first_completion:
+                notify.video_completed(cur, vid) # 通知上傳的教師與修課學生（FR-10、FR-18）
             if youtube.enqueue(cur, vid):
                 log.info("video %s: queued for youtube upload", vid)
         log.info("video %s: completed", vid)
