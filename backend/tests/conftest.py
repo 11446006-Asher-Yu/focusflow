@@ -15,6 +15,7 @@ os.environ["GEMINI_API_KEY"] = ""      # 測試不呼叫真的 Gemini
 os.environ["YOUTUBE_UPLOAD_ENABLED"] = "false"
 os.environ["YOUTUBE_CLIENT_ID"] = ""
 os.environ["YOUTUBE_CLIENT_SECRET"] = ""
+os.environ["YOUTUBE_TOKEN_KEY"] = ""          # 正式站 .env 設了加密金鑰；需要時由測試自行設定
 os.environ["SMTP_HOST"] = ""                # 測試不寄真信（用 monkeypatch 模擬）
 os.environ["VIDEO_DONE_EMAILS"] = ""        # 正式站 .env 可能設了影片完成通知信
 os.environ["DAILY_QUESTION_LIMIT"] = "5"    # 測試以 5 題驗證上限邏輯（與正式站的設定無關）
