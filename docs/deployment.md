@@ -139,6 +139,43 @@ OAuth 用戶端的授權回呼網址需設為 `<PUBLIC_BASE_URL>/api/youtube/oau
 sudo systemctl restart focusflow-api focusflow-worker
 ```
 
+## 資料庫備份與還原
+
+systemd 計時器 `focusflow-backup.timer` 每天台灣時間 03:00 執行 [`deploy/backup.sh`](../deploy/backup.sh)：
+
+- `pg_dump -Fc` 備份正式資料庫到 `/srv/focusflow-data/backups/db/focusflow-日期-時間.dump`（權限 600）
+- 寫完先用 `pg_restore --list` 確認可讀才保留；保留最近 14 天（`BACKUP_KEEP_DAYS`）
+- 主機關機錯過時，開機後補跑一次（`Persistent=true`）
+
+安裝（只需一次，檔案在 repo 的 `deploy/`）：
+
+```bash
+sudo cp /srv/focusflow/deploy/focusflow-backup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now focusflow-backup.timer
+systemctl list-timers focusflow-backup.timer      # 查看下次執行時間
+journalctl -u focusflow-backup -n 20              # 查看備份結果
+```
+
+手動備份：`bash /srv/focusflow/deploy/backup.sh`。
+
+還原演練（不動正式資料庫）：`bash /srv/focusflow/deploy/restore-check.sh` 會把最新備份還原到暫時的資料庫 `focusflow_restore_check`，逐表比對筆數後刪除。2026-12-04 實測：24 張表筆數完全相同，片段向量與 2 個檢視表都還原成功。
+
+真的要還原正式資料庫時（會覆蓋現有資料，先停服務；**此指令沒有在正式資料庫實測過**，還原演練用的是暫時資料庫，執行前先確認）：
+
+```bash
+sudo systemctl stop focusflow-api focusflow-worker
+bash /srv/focusflow/deploy/backup.sh                         # 先備份目前狀態，以防還原錯檔
+sudo -u postgres pg_restore --clean --if-exists --no-owner --role=focusflow \
+     -d focusflow /srv/focusflow-data/backups/db/要還原的檔案.dump
+sudo systemctl start focusflow-api focusflow-worker
+```
+
+限制（未拍板 candidate）：
+
+- 備份和資料庫在同一顆磁碟，能防誤刪與資料損壞，**不能防整台主機或磁碟遺失**。要防這種情況需要另存到主機外（例如 Google Cloud 磁碟快照排程或 Cloud Storage，會產生少量費用，尚未設定）
+- 只備份資料庫；上傳的影片檔（`/srv/focusflow-data/storage`）沒有另外備份，遺失時需重新上傳
+
 ## 健康檢查
 
 - `GET /api/health`：回傳後端與資料庫狀態；登入頁下方也會顯示

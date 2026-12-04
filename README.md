@@ -22,7 +22,7 @@
 
 ## 完成範圍
 
-手冊 23 項功能性需求：**完成 21 項、部分完成 2 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。非功能性需求 12 項：落實 7 項、部分落實 5 項（缺每月用量配額、排程備份等）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
+手冊 23 項功能性需求：**完成 21 項、部分完成 2 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。非功能性需求 12 項：落實 7 項、部分落實 5 項（缺每月用量配額、備份另存主機外等）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
 
 | 範圍 | 狀態 |
 |---|---|
@@ -85,7 +85,7 @@ backend/
 frontend/src/    React 頁面（pages/）、API 呼叫、共用樣式
 db/              schema.sql、migrations/
 docs/            資料庫設計、需求對照、部署、展示材料
-deploy/          systemd 服務、nginx 設定、部署腳本
+deploy/          systemd 服務、nginx 設定、部署與每日備份腳本
 ```
 
 ## 資料庫設計重點
