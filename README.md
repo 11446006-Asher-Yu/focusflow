@@ -22,12 +22,12 @@
 
 ## 完成範圍
 
-手冊 23 項功能性需求：**完成 21 項、部分完成 2 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。非功能性需求 12 項：落實 7 項、部分落實 5 項（缺每月用量配額、備份另存主機外等）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
+手冊 23 項功能性需求：**完成 22 項、部分完成 1 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。非功能性需求 12 項：落實 7 項、部分落實 5 項（缺每月用量配額、備份另存主機外等）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
 
 | 範圍 | 狀態 |
 |---|---|
 | 帳號：註冊、三種角色登入與失敗鎖定、管理員入口分流、個人資料與改密碼、忘記密碼（FR-01～FR-04） | 完成；FR-03 頭像未做 |
-| 課程與修課名單：建立／發布／封存課程、Email 加入、CSV 匯入、撤銷、存取授權（FR-05～FR-07） | FR-06、FR-07 完成；FR-05 部分完成（課程刪除未做，以封存代替） |
+| 課程與修課名單：建立／發布／封存／刪除課程、Email 加入、CSV 匯入、撤銷、存取授權（FR-05～FR-07） | 完成（有學生提問紀錄的課程不能刪除，改用封存） |
 | 影片：上傳、語音轉文字、切段、向量化、處理狀態與重試、YouTube 自動上傳（FR-08、FR-10） | FR-10 完成（完成通知發給修課學生與上傳的教師）；FR-08 完成（YouTube 連結改為「上傳原檔＋附連結」，見需求對照） |
 | 影片掛載、解除掛載與刪除（FR-11） | 完成（刪除時一併刪除 YouTube 影片） |
 | 批次上傳（FR-09） | 完成（改為逐檔上傳，見需求對照） |
@@ -66,7 +66,7 @@ flowchart LR
 | AI | Faster-Whisper small（語音轉文字，CPU int8）、Gemini `gemini-embedding-2`（向量化）、Gemini `gemini-3.5-flash-lite`（生成回答） |
 | 整合 | LINE Messaging API、YouTube Data API v3（OAuth）、Gmail SMTP |
 | 部署 | GCP Compute Engine、nginx、systemd、Let's Encrypt、DuckDNS |
-| 測試 | pytest（171 項，連真實 PostgreSQL 測試資料庫） |
+| 測試 | pytest（176 項，連真實 PostgreSQL 測試資料庫） |
 
 ## 專案結構
 
