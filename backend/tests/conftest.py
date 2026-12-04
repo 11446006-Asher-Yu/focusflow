@@ -11,6 +11,10 @@ os.environ.setdefault("JWT_SECRET", "test-secret-only-for-pytest-0123456789")
 import tempfile  # noqa: E402
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="ff-test-storage-")
 os.environ["GEMINI_API_KEY"] = ""      # 測試不呼叫真的 Gemini
+# 主機 .env 可能已啟用 YouTube 上傳；測試一律從關閉開始，需要時由 fixture 開啟
+os.environ["YOUTUBE_UPLOAD_ENABLED"] = "false"
+os.environ["YOUTUBE_CLIENT_ID"] = ""
+os.environ["YOUTUBE_CLIENT_SECRET"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
