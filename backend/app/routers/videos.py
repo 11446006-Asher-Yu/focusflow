@@ -13,11 +13,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
+import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
-from .. import qa, youtube
+from .. import qa, youtube, youtube_link
 from ..config import resolve_path, settings
 from ..db import pool
 from ..deps import CurrentUser, require_roles
@@ -45,7 +46,10 @@ VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.dur
                    (SELECT jsonb_build_object('status', yu.status, 'retryable', yu.retryable,
                                               'attempt_count', yu.attempt_count, 'error', yu.last_error,
                                               'privacy_status', yu.privacy_status)
-                      FROM youtube_uploads yu WHERE yu.video_id = v.video_id) AS youtube_upload"""
+                      FROM youtube_uploads yu WHERE yu.video_id = v.video_id) AS youtube_upload,
+                   -- 教師加入時附的 YouTube 連結（不是系統自動上傳的，刪除影片時不會去刪 YouTube 上的那支）
+                   (v.youtube_video_id IS NOT NULL AND NOT EXISTS (
+                      SELECT 1 FROM youtube_uploads yu WHERE yu.video_id = v.video_id)) AS youtube_linked"""
 
 
 def _err(code: int, key: str, message: str) -> HTTPException:
@@ -83,12 +87,43 @@ def probe(path: Path) -> dict:
 @router.post("/courses/{course_id}/videos", status_code=status.HTTP_201_CREATED)
 def upload_video(course_id: int, request: Request, user: ManageUser,
                  file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = "",
-                 speech_language: Annotated[str, Form()] = "zh"):
+                 speech_language: Annotated[str, Form()] = "zh", youtube_url: Annotated[str, Form()] = ""):
+    """上傳影片檔；可另附 YouTube 連結（手冊 FR-08）：辨識用上傳的檔案，播放改用 YouTube，不再自動上傳。"""
     check_content_length(request)
-    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        get_course_for_manage(cur, course_id, user)
-    result = store_upload(course_id, user, file, title, speech_language)
+    youtube_id, youtube_title = None, None
+    try:
+        with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            get_course_for_manage(cur, course_id, user)
+            if youtube_url.strip():
+                youtube_id = youtube_link.parse_video_id(youtube_url)
+                check_youtube_unused(cur, course_id, youtube_id)
+        if youtube_id:
+            youtube_title = youtube_link.lookup(youtube_id)["title"]
+    except youtube_link.LinkError as e:
+        file.file.close()
+        raise _err(e.status, e.code, e.message)
+    except HTTPException:
+        file.file.close()
+        raise
+    result = store_upload(course_id, user, file, title, speech_language,
+                          youtube_id=youtube_id, fallback_title=youtube_title)
     return {"video": result["video"], "duplicate": result["duplicate"]}
+
+
+def check_youtube_unused(cur, course_id: int, youtube_id: str) -> None:
+    """同一支 YouTube 影片在系統裡只能有一支影片；同課程重複加入即為手冊 UC-03 的 E4。"""
+    cur.execute(
+        """SELECT v.video_id, EXISTS (SELECT 1 FROM course_videos cv
+                                      WHERE cv.video_id = v.video_id AND cv.course_id = %s) AS in_course
+           FROM videos v WHERE v.youtube_video_id = %s""",
+        (course_id, youtube_id),
+    )
+    row = cur.fetchone()
+    if row and row["in_course"]:
+        raise _err(409, "youtube_duplicate", "這支 YouTube 影片已經在本課程中")
+    if row:
+        raise _err(409, "youtube_in_use",
+                   "這支 YouTube 影片已經在其他課程加入過；可以用「加入既有影片」把它加到本課程")
 
 
 def check_content_length(request: Request) -> None:
@@ -96,9 +131,11 @@ def check_content_length(request: Request) -> None:
         raise _err(413, "file_too_large", f"影片超過 {settings.max_upload_mb} MB")
 
 
-def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speech_language: str) -> dict:
+def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speech_language: str,
+                 youtube_id: str | None = None, fallback_title: str | None = None) -> dict:
     """接收一個影片檔、檢查、存檔並掛到課程（單檔上傳與批次上傳共用）。不合格時丟出 HTTPException。
 
+    youtube_id：教師附上的 YouTube 影片（已確認存在、未被其他影片使用）；fallback_title：沒填標題時使用。
     回傳 {"video": 影片列, "duplicate": 檔案之前上傳過（沿用既有影片）, "already_in_course": 本來就在這門課}。
     呼叫端須先確認使用者能管理這門課。
     """
@@ -109,7 +146,7 @@ def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speec
         ext = Path(file.filename or "").suffix.lower()
         if ext not in ALLOWED_EXT:
             raise _err(400, "not_video", "只接受影片檔（mp4、mov、m4v、mkv、webm、avi）")
-        title = (title or Path(file.filename or "").stem).strip()[:200] or "未命名影片"
+        title = (title.strip() or fallback_title or Path(file.filename or "").stem).strip()[:200] or "未命名影片"
 
         videos_dir, tmp_dir = storage_dirs()
         tmp_path = tmp_dir / f"{uuid.uuid4().hex}{ext}"
@@ -136,20 +173,33 @@ def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speec
             final_path = videos_dir / f"{file_hash}{ext}"
 
             with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(
-                    """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
-                                           speech_language)
-                       VALUES (%s, %s, 'upload', %s, %s, %s, %s)
-                       ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
-                       RETURNING video_id""",
-                    (user["user_id"], title, str(final_path), file_hash, info["duration"], speech_language),
-                )
+                try:
+                    cur.execute(
+                        """INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
+                                               speech_language, youtube_video_id)
+                           VALUES (%s, %s, 'upload', %s, %s, %s, %s, %s)
+                           ON CONFLICT (file_hash) WHERE file_hash IS NOT NULL DO NOTHING
+                           RETURNING video_id""",
+                        (user["user_id"], title, str(final_path), file_hash, info["duration"], speech_language,
+                         youtube_id),
+                    )
+                except psycopg.errors.UniqueViolation:
+                    # 檢查之後、寫入之前，另一個請求剛好用了同一支 YouTube 影片
+                    raise _err(409, "youtube_in_use", "這支 YouTube 影片剛剛已被加入系統，請重新整理後再試")
                 row = cur.fetchone()
                 duplicate = row is None
                 if duplicate:
                     # 同一個檔案已上傳過：不重複處理，只把既有影片掛到這門課
                     cur.execute("SELECT video_id FROM videos WHERE file_hash = %s", (file_hash,))
                     video_id = cur.fetchone()["video_id"]
+                    if youtube_id:
+                        # 既有影片還沒有 YouTube 影片、也沒排入自動上傳時，補上教師給的連結
+                        cur.execute(
+                            """UPDATE videos SET youtube_video_id = %s, updated_at = now()
+                               WHERE video_id = %s AND youtube_video_id IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM youtube_uploads yu WHERE yu.video_id = videos.video_id)""",
+                            (youtube_id, video_id),
+                        )
                 else:
                     video_id = row["video_id"]
                     os.replace(tmp_path, final_path)

@@ -78,7 +78,7 @@ cd /srv/focusflow/backend
 
 | 變數 | 預設 | 說明 |
 |---|---|---|
-| `DAILY_QUESTION_LIMIT` | 5 | 學生每天提問上限（網頁與 LINE 合併） |
+| `DAILY_QUESTION_LIMIT` | 30 | 學生每天提問上限（網頁與 LINE 合併；常見問題快取命中與失敗不計，手冊預設 5，未拍板 candidate） |
 | `QUESTION_MAX_CHARS` | 50 | 每題字數上限 |
 | `MAX_UPLOAD_MB` | 500 | 影片大小上限（需配合 nginx `client_max_body_size`） |
 | `LOGIN_MAX_FAILURES` | 5 | 登入失敗幾次後鎖定 |
@@ -131,7 +131,7 @@ OAuth 用戶端的授權回呼網址需設為 `<PUBLIC_BASE_URL>/api/youtube/oau
 | `SMTP_PASSWORD` | 空 | 登入密碼（金鑰）；Gmail 需使用「應用程式密碼」，不是 Gmail 登入密碼 |
 | `SMTP_FROM` | 空 | 寄件者地址；Gmail 需與 `SMTP_USER` 相同 |
 | `SMTP_FROM_NAME` | `FocusFlow` | 寄件者顯示名稱 |
-| `VIDEO_DONE_EMAILS` | 空 | 影片處理完成時另寄 Email 通知的地址，逗號分隔；留空＝不寄（未拍板 candidate）。寄信失敗只記錄在 worker 日誌，不影響影片狀態 |
+| `VIDEO_DONE_EMAILS` | 空 | 影片處理完成或失敗時另寄 Email 通知的地址，逗號分隔；留空＝不寄（未拍板 candidate）。寄信失敗只記錄在 worker 日誌，不影響影片狀態 |
 
 修改 `.env` 後需重啟服務：
 

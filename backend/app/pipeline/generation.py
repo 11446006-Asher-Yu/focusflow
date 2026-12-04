@@ -51,6 +51,8 @@ class Answer:
     text: str
     used: list[int]      # 實際採用的片段編號
     no_match: bool
+    prompt_tokens: int | None = None     # Gemini 回傳的 usageMetadata（成本估算、之後的月配額用）
+    output_tokens: int | None = None     # 含思考 token
 
 
 def _fmt_time(sec: float) -> str:
@@ -117,8 +119,13 @@ def parse_answer(data: dict, valid_numbers: set[int]) -> Answer:
     for n in used_raw:
         if isinstance(n, int) and n in valid_numbers and n not in used:
             used.append(n)
+    usage = data.get("usageMetadata") or {}
+    prompt_tokens = usage.get("promptTokenCount")
+    output_tokens = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)
+    tokens = {"prompt_tokens": prompt_tokens if isinstance(prompt_tokens, int) else None,
+              "output_tokens": output_tokens if usage else None}
     no_match = answer == NO_MATCH_ANSWER or not answer
     if no_match or not used:
         # 沒有任何有效引用的回答視為沒有依據，一律改成拒答（不得出現沒有來源的回答）
-        return Answer(text=NO_MATCH_ANSWER, used=[], no_match=True)
-    return Answer(text=answer, used=used, no_match=False)
+        return Answer(text=NO_MATCH_ANSWER, used=[], no_match=True, **tokens)
+    return Answer(text=answer, used=used, no_match=False, **tokens)

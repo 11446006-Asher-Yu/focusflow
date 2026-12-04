@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.10，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.11，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
@@ -109,6 +109,8 @@ CREATE TABLE videos (
 CREATE INDEX idx_videos_status ON videos(status);
 -- 同一個檔案只處理一次；重複上傳時改為把既有影片掛到課程（v0.3）
 CREATE UNIQUE INDEX uq_videos_file_hash ON videos(file_hash) WHERE file_hash IS NOT NULL;
+-- 同一支 YouTube 影片（系統自動上傳或教師貼的連結）只對應一支影片（v0.11）
+CREATE UNIQUE INDEX uq_videos_youtube_id ON videos(youtube_video_id) WHERE youtube_video_id IS NOT NULL;
 
 -- 課程掛載影片（N:M，手冊 FR-11：同一支影片可掛到多門課，有排序）
 CREATE TABLE course_videos (
@@ -242,8 +244,10 @@ CREATE TABLE questions (
     answer_text      TEXT,
     status           VARCHAR(10) NOT NULL DEFAULT 'pending'
                      CHECK (status IN ('pending', 'answered', 'no_match', 'failed')),
-    from_faq         BOOLEAN     NOT NULL DEFAULT FALSE,   -- 命中常見問題快取
+    from_faq         BOOLEAN     NOT NULL DEFAULT FALSE,   -- 命中常見問題快取（不計入每日次數，v0.11）
     error_code       VARCHAR(50),
+    prompt_tokens    INT CHECK (prompt_tokens >= 0),       -- 生成回答用掉的 token；快取命中、失敗為 NULL（v0.11）
+    output_tokens    INT CHECK (output_tokens >= 0),
     asked_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     answered_at      TIMESTAMPTZ,
     CHECK (channel = 'web' OR conversation_id IS NULL)
@@ -398,4 +402,5 @@ SELECT user_id,
        (asked_at AT TIME ZONE 'Asia/Taipei')::date AS ask_date,
        COUNT(*)                                     AS question_count
 FROM questions
+WHERE status <> 'failed' AND NOT from_faq          -- 失敗與快取命中不計（v0.11）
 GROUP BY user_id, (asked_at AT TIME ZONE 'Asia/Taipei')::date;

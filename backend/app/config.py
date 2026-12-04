@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     # 業務上限（手冊的預設值，可由環境變數調整）
-    daily_question_limit: int = 5
+    daily_question_limit: int = 30               # 手冊預設 5；快取命中不計（未拍板 candidate）
     question_max_chars: int = 50
     max_upload_mb: int = 500
     feedback_daily_limit: int = 10               # 問題回報每人每天上限（未拍板 candidate，手冊未規定）

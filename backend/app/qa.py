@@ -2,7 +2,8 @@
 
 一次提問：
   1. 交易 A：鎖住這位使用者（advisory lock）→ 檢查今日次數 → 建立 pending 提問。
-     pending 也算進今日次數，兩個請求同時送出也不會超過上限；失敗（failed）不扣次數。
+     pending 也算進今日次數，兩個請求同時送出也不會超過上限；失敗（failed）與常見問題快取命中不扣次數
+     （快取命中不呼叫 AI 服務、沒有成本；手冊是快取命中也計入，見 docs/requirements.md）。
   2. 常見問題快取（只用於沒有對話歷史的提問）
        第一層：正規化後文字完全相同 → 不呼叫 AI 服務
        第二層：問題向量與快取問題的餘弦相似度 ≥ 0.95
@@ -50,9 +51,10 @@ def clear_faqs_for_video(cur, video_id: int) -> None:
 
 
 def used_today(cur, user_id: int) -> int:
+    """今天用掉的次數：不含失敗與常見問題快取命中（未拍板 candidate）。"""
     cur.execute(
         """SELECT count(*) AS n FROM questions
-           WHERE user_id = %s AND status <> 'failed'
+           WHERE user_id = %s AND status <> 'failed' AND NOT from_faq
              AND (asked_at AT TIME ZONE 'Asia/Taipei')::date = (now() AT TIME ZONE 'Asia/Taipei')::date""",
         (user_id,),
     )
@@ -79,7 +81,8 @@ def create_question(user: dict, course_id: int, text: str, conversation_id: int 
         cur.execute("SELECT pg_advisory_xact_lock(%s)", (user["user_id"],))
         if has_limit(user) and used_today(cur, user["user_id"]) >= settings.daily_question_limit:
             raise QAError(429, "daily_limit_exceeded",
-                          f"今天的 {settings.daily_question_limit} 次提問已用完，明天再來（網頁與 LINE 合併計算）")
+                          f"今天的 {settings.daily_question_limit} 次提問已用完，明天再來"
+                          "（網頁與 LINE 合併計算；直接由常見問題回覆的不計）")
         if channel == "line":
             conversation_id = None
         elif conversation_id is not None:
@@ -162,14 +165,16 @@ def _retrieve(cur, course_id: int, qvec: str) -> list[dict]:
 
 
 def _finish(question_id: int, status: str, answer: str | None, sources: list[dict], from_faq: bool = False,
-            error_code: str | None = None, faq: dict | None = None) -> None:
+            error_code: str | None = None, faq: dict | None = None, result=None) -> None:
     with pool.connection() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM question_sources WHERE question_id = %s", (question_id,))
         cur.execute(
             """UPDATE questions SET status = %s, answer_text = %s, from_faq = %s, error_code = %s,
-                                    answered_at = CASE WHEN %s = 'failed' THEN NULL ELSE now() END
+                                    answered_at = CASE WHEN %s = 'failed' THEN NULL ELSE now() END,
+                                    prompt_tokens = %s, output_tokens = %s
                WHERE question_id = %s""",
-            (status, answer, from_faq, error_code, status, question_id),
+            (status, answer, from_faq, error_code, status,
+             getattr(result, "prompt_tokens", None), getattr(result, "output_tokens", None), question_id),
         )
         if sources:
             cur.executemany(
@@ -242,14 +247,14 @@ def _answer(question_id: int) -> None:
         return _finish(question_id, "failed", None, [], error_code=e.code)
 
     if result.no_match:
-        return _finish(question_id, "no_match", NO_MATCH_ANSWER, [])
+        return _finish(question_id, "no_match", NO_MATCH_ANSWER, [], result=result)
     sources = [{"segment_id": rows[n - 1]["segment_id"], "video_id": rows[n - 1]["video_id"],
                 "video_title": rows[n - 1]["video_title"], "start_sec": float(rows[n - 1]["start_sec"]),
                 "end_sec": float(rows[n - 1]["end_sec"]), "excerpt": rows[n - 1]["text"],
                 "score": round(float(rows[n - 1]["score"]), 4)} for n in result.used]
     faq = None if history else {"course_id": q["course_id"], "normalized": normalized,
                                 "question_text": q["question_text"], "qvec": qvec}
-    _finish(question_id, "answered", result.text, sources, faq=faq)
+    _finish(question_id, "answered", result.text, sources, faq=faq, result=result)
 
 
 # ---------------------------------------------------------------- 讀取

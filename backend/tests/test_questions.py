@@ -2,6 +2,8 @@
 
 外部 AI 服務一律以假函式取代：向量用 one-hot，生成回答由測試指定。
 """
+import re
+
 import pytest
 
 from app import qa
@@ -53,6 +55,8 @@ def ai(monkeypatch):
     def embed(texts):
         calls["embed"] += 1
         t = texts[0]
+        if m := re.search(r"#(\d+)", t):              # 「#n」：每題不同的向量（不會互相命中快取）
+            return [vec(10 + int(m.group(1)))]
         return [vec(0 if "外鍵" in t else 1 if "正規化" in t else 5)]
 
     def generate(question, evidences, history):
@@ -92,10 +96,45 @@ def test_answer_with_sources_then_faq_hits(client, course, ai, sql):
     assert ai["embed"] == embeds and len(ai["generate"]) == 1
 
     # 第二層快取：文字不同但向量相同（相似度 1 ≥ 0.95）
-    q3 = ask(client, c["student"], c["cid"], "外鍵是做什麼的").json()["question"]
+    r3 = ask(client, c["student"], c["cid"], "外鍵是做什麼的").json()
+    q3 = r3["question"]
     assert q3["from_faq"] and len(ai["generate"]) == 1
     assert sql("SELECT hit_count FROM faqs") == [(2,)]
     assert sql("SELECT count(*) FROM usage_logs WHERE event = 'ask'") == [(3,)]
+    # 快取命中不呼叫 AI 服務，不扣今日次數（未拍板 candidate；手冊是快取命中也計入）
+    assert r3["status"]["remaining"] == 4
+
+
+def test_faq_hits_do_not_use_up_daily_limit(client, course, ai):
+    c = course
+    assert ask(client, c["student"], c["cid"], "什麼是外鍵").status_code == 201
+    for i in range(8):                                              # 超過每日 5 題，但都是快取命中
+        assert ask(client, c["student"], c["cid"], "什麼是外鍵" + "？" * i).status_code == 201
+    for i in range(4):
+        assert ask(client, c["student"], c["cid"], f"問題#{i}").status_code == 201
+    r = ask(client, c["student"], c["cid"], "問題#6")
+    assert r.status_code == 429 and "常見問題回覆的不計" in r.json()["detail"]["message"]
+
+
+def test_tokens_recorded(client, course, ai, sql, auth):
+    c = course
+    ai["answer"] = Answer(text="根據課程：外鍵", used=[1], no_match=False, prompt_tokens=1234, output_tokens=56)
+    qid = ask(client, c["student"], c["cid"], "什麼是外鍵").json()["question"]["question_id"]
+    assert sql("SELECT prompt_tokens, output_tokens FROM questions WHERE question_id = %s", (qid,)) == [(1234, 56)]
+    hit = ask(client, c["student"], c["cid"], "什麼是外鍵？").json()["question"]["question_id"]
+    assert sql("SELECT prompt_tokens, output_tokens FROM questions WHERE question_id = %s", (hit,)) == [(None, None)]
+    t = client.get("/api/admin/stats", headers=auth("a@example.com", "admin")).json()["totals"]
+    assert (t["month_generated"], t["month_faq_hits"], t["month_prompt_tokens"], t["month_output_tokens"]) \
+        == (1, 1, 1234, 56)
+
+
+def test_parse_answer_reads_usage():
+    data = {"candidates": [{"content": {"parts": [{"text": '{"answer": "外鍵參照主鍵", "used": [1]}'}]}}],
+            "usageMetadata": {"promptTokenCount": 900, "candidatesTokenCount": 40, "thoughtsTokenCount": 10}}
+    a = parse_answer(data, {1})
+    assert (a.prompt_tokens, a.output_tokens) == (900, 50)
+    no_usage = parse_answer({"candidates": data["candidates"]}, {1})
+    assert (no_usage.prompt_tokens, no_usage.output_tokens) == (None, None)
 
 
 def test_limits_and_permissions(client, course, ai):
@@ -104,8 +143,8 @@ def test_limits_and_permissions(client, course, ai):
     assert ask(client, c["student"], c["cid"], "   ").json()["detail"]["code"] == "question_empty"
     assert ask(client, c["outsider"], c["cid"], "什麼是外鍵").status_code == 404      # 沒修課
     for i in range(5):
-        assert ask(client, c["student"], c["cid"], f"正規化問題{i}").status_code == 201
-    r = ask(client, c["student"], c["cid"], "第六題")
+        assert ask(client, c["student"], c["cid"], f"問題#{i}").status_code == 201
+    r = ask(client, c["student"], c["cid"], "問題#6")
     assert r.status_code == 429 and r.json()["detail"]["code"] == "daily_limit_exceeded"
     # 教師在自己的課程測試不受每日次數限制
     for i in range(6):

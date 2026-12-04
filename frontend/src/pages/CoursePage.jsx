@@ -95,6 +95,7 @@ function UploadPanel({ courseId, onUploaded }) {
   const fileRef = useRef(null)
   const [files, setFiles] = useState([])
   const [title, setTitle] = useState('')
+  const [youtubeUrl, setYoutubeUrl] = useState('')
   const [language, setLanguage] = useState('zh')
   const [progress, setProgress] = useState(null)        // { index, total, ratio }
   const [message, setMessage] = useState(null)
@@ -119,6 +120,7 @@ function UploadPanel({ courseId, onUploaded }) {
   function reset() {
     setFiles([])
     setTitle('')
+    setYoutubeUrl('')
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -127,13 +129,14 @@ function UploadPanel({ courseId, onUploaded }) {
     fd.append('file', files[0])
     fd.append('title', title)
     fd.append('speech_language', language)
+    if (youtubeUrl.trim()) fd.append('youtube_url', youtubeUrl.trim())
     setProgress({ index: 0, total: 1, ratio: 0 })
     const res = await upload(`/api/courses/${courseId}/videos`, fd, (ratio) => setProgress({ index: 0, total: 1, ratio }))
     setProgress(null)
     if (res.ok) {
       setMessage({ error: false, text: res.data.duplicate
           ? '這支影片之前上傳過，已直接加入本課程，不會重新處理（語言沿用之前的設定，可在影片列表更改）。'
-          : '上傳完成，已排入處理。' })
+          : youtubeUrl.trim() ? '上傳完成，已排入處理；網站會用你提供的 YouTube 影片播放。' : '上傳完成，已排入處理。' })
       reset()
       onUploaded()
     } else {
@@ -186,7 +189,17 @@ function UploadPanel({ courseId, onUploaded }) {
           <input ref={fileRef} type="file" accept="video/*" multiple onChange={pick} disabled={busy} />
         </label>
         {files.length === 1 && (
-          <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={busy} /></label>
+          <>
+            <label>標題<input maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={busy} /></label>
+            <label>YouTube 連結（選填）
+              <input type="url" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={youtubeUrl}
+                     onChange={(e) => setYoutubeUrl(e.target.value)} disabled={busy} />
+              <span className="muted small">
+                這支影片已經放在 YouTube 時填入：網站改用 YouTube 播放、不再另外上傳；語音辨識仍使用上面選的檔案，
+                請確認兩者是同一支影片。只能填自己的或有權使用的影片，私人影片無法嵌入播放。
+              </span>
+            </label>
+          </>
         )}
         {files.length > 1 && (
           <div className="small">
@@ -286,7 +299,8 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
       else setError(errorMessage(res))
     } else if (action === 'delete') {
       const others = v.course_count > 1 ? `\n這支影片也在其他 ${v.course_count - 1} 門課程，會一起移除。` : ''
-      const yt = v.youtube_video_id ? '\nYouTube 上的影片也會一併刪除。' : ''
+      const yt = !v.youtube_video_id ? '' : v.youtube_linked
+        ? '\n（YouTube 上的影片是你提供的連結，不會被刪除。）' : '\nYouTube 上的影片也會一併刪除。'
       if (!window.confirm(`永久刪除「${v.title}」？逐字稿、觀看紀錄會一起刪除，無法復原。${others}${yt}\n（學生過去的提問紀錄會保留。）`)) return
       const res = await api(`/api/videos/${v.video_id}`, { method: 'DELETE' })
       if (res.ok) onChanged()
@@ -389,6 +403,14 @@ function YouTubeStatus({ video: v, ready, onChanged, onError }) {
     else onError(errorMessage(res))
   }
 
+  if (v.youtube_linked) {
+    return (
+      <p className="small yt-line">
+        YouTube：使用你提供的連結{' '}
+        <a href={`https://youtu.be/${v.youtube_video_id}`} target="_blank" rel="noreferrer">開啟</a>
+      </p>
+    )
+  }
   if (v.youtube_video_id) {
     return (
       <p className="small yt-line">
