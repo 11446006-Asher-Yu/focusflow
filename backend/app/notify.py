@@ -2,7 +2,7 @@
 
 通知依收件人各自一筆，已讀以 read_at 記錄；同一事件用 dedupe_key 防止重複建立。
 目前兩種通知：
-  video_completed：影片處理完成，通知上傳的教師
+  video_completed：影片處理完成，通知上傳的教師，以及修課學生（手冊 FR-10）
   announcement：管理員對所有啟用中的學生發送系統公告
 另外，影片處理完成時可寄 Email 給 VIDEO_DONE_EMAILS 設定的地址（video_completed_email）。
 """
@@ -15,7 +15,13 @@ log = logging.getLogger("focusflow.notify")
 
 
 def video_completed(cur, video_id: int) -> bool:
-    """影片處理完成時呼叫（與狀態更新同一個交易）。重新處理完成會再通知一次（dedupe_key 帶完成時間）。"""
+    """影片處理完成時呼叫（與狀態更新同一個交易）。有建立任何通知時回傳 True。
+
+    教師：每次處理完成都通知（重新辨識也會，dedupe_key 帶完成時間）。
+    學生（手冊 FR-10）：影片所在、已發布課程的有效修課學生；同一支影片每位學生只通知一次
+      （dedupe_key 不帶時間，重新辨識不再打擾；同時修兩門有這支影片的課也只收到一則）。
+    草稿課程的學生看不到影片，不通知；之後才發布或才掛載到課程時也不補發（未拍板 candidate）。
+    """
     cur.execute(
         """INSERT INTO notifications (recipient_id, type, title, content, course_id, video_id, dedupe_key)
            SELECT v.uploaded_by, 'video_completed',
@@ -31,7 +37,26 @@ def video_completed(cur, video_id: int) -> bool:
            ON CONFLICT (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING""",
         (video_id,),
     )
-    return cur.rowcount > 0
+    created = cur.rowcount
+    cur.execute(
+        """INSERT INTO notifications (recipient_id, type, title, content, course_id, video_id, dedupe_key)
+           SELECT DISTINCT ON (e.student_id)
+                  e.student_id, 'video_completed',
+                  left('新影片：' || v.title, 120),
+                  left('「' || c.title || '」新增了影片「' || v.title || '」，現在可以觀看，也可以針對影片內容提問。', 2000),
+                  c.course_id, v.video_id,
+                  'video_available:' || v.video_id
+           FROM videos v
+           JOIN course_videos cv ON cv.video_id = v.video_id
+           JOIN courses c        ON c.course_id = cv.course_id AND c.status = 'published'
+           JOIN enrollments e    ON e.course_id = c.course_id AND e.status = 'active'
+           JOIN users u          ON u.user_id = e.student_id AND u.is_active AND u.role = 'student'
+           WHERE v.video_id = %s AND v.status = 'completed'
+           ORDER BY e.student_id, c.course_id
+           ON CONFLICT (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING""",
+        (video_id,),
+    )
+    return created + cur.rowcount > 0
 
 
 def video_done_recipients() -> list[str]:

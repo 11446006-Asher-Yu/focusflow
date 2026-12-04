@@ -131,7 +131,7 @@ def process(conn, video: dict) -> None:
             )
             completed = cur.rowcount > 0
             clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
-            notify.video_completed(cur, vid)     # 通知上傳的教師（FR-18）
+            notify.video_completed(cur, vid)     # 通知上傳的教師與修課學生（FR-10、FR-18）
             if youtube.enqueue(cur, vid):
                 log.info("video %s: queued for youtube upload", vid)
         log.info("video %s: completed", vid)
