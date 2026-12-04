@@ -151,6 +151,16 @@ def test_limits_and_permissions(client, course, ai):
         assert ask(client, c["teacher"], c["cid"], f"教師測試{i}").status_code == 201
 
 
+def test_unlimited_by_default(client, course, ai, monkeypatch):
+    """DAILY_QUESTION_LIMIT=0（正式站預設）：學生提問不限次數，也不顯示剩餘題數。"""
+    monkeypatch.setattr(settings, "daily_question_limit", 0)
+    c = course
+    for i in range(7):
+        assert ask(client, c["student"], c["cid"], f"問題#{i}").status_code == 201
+    st = client.get(f"/api/courses/{c['cid']}/qa", headers=c["student"]).json()
+    assert st["remaining"] is None and st["daily_limit"] is None
+
+
 def test_failed_not_counted_and_retry(client, course, ai):
     c = course
     ai["fail"] = True

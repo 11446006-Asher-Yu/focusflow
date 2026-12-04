@@ -29,15 +29,19 @@ function RequireRole({ role, children }) {
   if (state === 'unavailable') return <Unavailable />
   if (state !== 'authenticated') return <ToLogin />
   if (user.role !== role) return <Navigate to={ROLE_HOME[user.role]} replace />
+  if (user.must_change_password) return <Navigate to="/profile#password" replace />
   return children
 }
 
 // 任何已登入的角色都可進入（權限由後端逐一檢查）
 function RequireAuth({ children }) {
-  const { state } = useAuth()
+  const { state, user } = useAuth()
+  const location = useLocation()
   if (state === 'initializing') return <Loading />
   if (state === 'unavailable') return <Unavailable />
   if (state !== 'authenticated') return <ToLogin />
+  // 初始密碼（學號）還沒改：只能停在個人資料頁改密碼（後端也會擋其他 API）
+  if (user.must_change_password && location.pathname !== '/profile') return <Navigate to="/profile#password" replace />
   return children
 }
 

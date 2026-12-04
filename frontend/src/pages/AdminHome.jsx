@@ -89,6 +89,9 @@ function YouTubePanel() {
                   ? <><strong>{yt.connected.channel_title}</strong>（{new Date(yt.connected.connected_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} 連線）</>
                   : '尚未連線'}
               </li>
+              {yt.connected && (
+                <li>授權憑證：{yt.connected.token_encrypted ? '已加密儲存' : '明文儲存（請設定 YOUTUBE_TOKEN_KEY 後執行 encrypt-youtube-token）'}</li>
+              )}
               {Object.keys(yt.counts).length > 0 && (
                 <li>上傳紀錄：{Object.entries(yt.counts).map(([k, n]) => `${UPLOAD_STATUS[k] ?? k} ${n}`).join('、')}</li>
               )}

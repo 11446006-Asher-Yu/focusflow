@@ -62,8 +62,9 @@ def used_today(cur, user_id: int) -> int:
 
 
 def has_limit(user: dict) -> bool:
-    """每日次數只限制學生；教師與管理員在自己的課程測試問答不受限。"""
-    return user["role"] == "student"
+    """預設不限次數（DAILY_QUESTION_LIMIT=0，使用者決定：學習不該被題數限制）。
+    設成正數時只限制學生；教師與管理員在自己的課程測試問答不受限。"""
+    return settings.daily_question_limit > 0 and user["role"] == "student"
 
 
 # ---------------------------------------------------------------- 1. 建立提問

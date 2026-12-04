@@ -1,7 +1,7 @@
 """共用的 FastAPI 依賴：取得目前登入者、檢查角色。"""
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import dict_row
 
@@ -16,6 +16,9 @@ USER_PUBLIC_COLUMNS = "user_id, name, email, role, is_active, must_change_passwo
 # 密碼版本：password_changed_at 的毫秒數，沒改過為 0（簽進登入憑證，改密碼後舊憑證失效）
 PASSWORD_VERSION = "COALESCE((EXTRACT(EPOCH FROM password_changed_at) * 1000)::bigint, 0) AS pv"
 
+# 必須先改密碼的帳號（CSV 匯入、初始密碼為學號）只能呼叫這些 API：讀自己的資料、改密碼
+PASSWORD_CHANGE_ALLOWED = {("GET", "/api/auth/me"), ("POST", "/api/auth/password")}
+
 
 def _unauthorized(code: str, message: str) -> HTTPException:
     return HTTPException(
@@ -26,6 +29,7 @@ def _unauthorized(code: str, message: str) -> HTTPException:
 
 
 def get_current_user(
+    request: Request,
     creds: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> dict:
     if creds is None:
@@ -49,6 +53,12 @@ def get_current_user(
         raise _unauthorized("password_changed", "密碼已變更，請重新登入")
     if not user["is_active"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "inactive", "message": "帳號已停用"})
+    # 初始密碼是學號，知道學號就能登入：改密碼前不能使用其他功能
+    if user["must_change_password"] and (request.method, request.url.path) not in PASSWORD_CHANGE_ALLOWED:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {
+            "code": "password_change_required",
+            "message": "你的密碼還是初始密碼（學號），請先到「個人資料」修改密碼後再使用",
+        })
     return user
 
 
