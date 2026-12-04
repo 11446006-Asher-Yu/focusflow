@@ -1,0 +1,67 @@
+"""站內通知中心（手冊 FR-18、圖 6-1-15）：只查本人的通知、游標分頁、未讀數、標記單筆或全部已讀。"""
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+from psycopg.rows import dict_row
+
+from ..db import pool
+from ..deps import CurrentUser
+
+router = APIRouter(prefix="/api/notifications", tags=["notifications"])
+
+COLUMNS = """notification_id, type, title, content, course_id, video_id, read_at, created_at"""
+
+
+def _unread(cur, user_id: int) -> int:
+    cur.execute("SELECT count(*) AS n FROM notifications WHERE recipient_id = %s AND read_at IS NULL", (user_id,))
+    return cur.fetchone()["n"]
+
+
+@router.get("")
+def list_notifications(user: CurrentUser,
+                       cursor: Annotated[int | None, Query(gt=0)] = None,
+                       limit: Annotated[int, Query(ge=1, le=50)] = 20):
+    """cursor 是上一頁最後一則的 notification_id（新到舊）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"""SELECT {COLUMNS} FROM notifications
+                WHERE recipient_id = %(u)s AND (%(c)s::bigint IS NULL OR notification_id < %(c)s)
+                ORDER BY notification_id DESC LIMIT %(n)s""",
+            {"u": user["user_id"], "c": cursor, "n": limit + 1},
+        )
+        rows = cur.fetchall()
+        more = len(rows) > limit
+        rows = rows[:limit]
+        return {
+            "notifications": rows,
+            "unread_count": _unread(cur, user["user_id"]),
+            "next_cursor": rows[-1]["notification_id"] if more else None,
+        }
+
+
+@router.get("/unread-count")
+def unread_count(user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        return {"unread_count": _unread(cur, user["user_id"])}
+
+
+@router.post("/{notification_id}/read")
+def mark_read(notification_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """UPDATE notifications SET read_at = COALESCE(read_at, now())
+               WHERE notification_id = %s AND recipient_id = %s RETURNING read_at""",
+            (notification_id, user["user_id"]),
+        )
+        row = cur.fetchone()
+        if row is None:          # 不存在或不是本人的通知，一律 404（不透露是否存在）
+            raise HTTPException(404, {"code": "notification_not_found", "message": "找不到這則通知"})
+        return {"read_at": row["read_at"], "unread_count": _unread(cur, user["user_id"])}
+
+
+@router.post("/read-all")
+def mark_all_read(user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("UPDATE notifications SET read_at = now() WHERE recipient_id = %s AND read_at IS NULL",
+                    (user["user_id"],))
+        return {"updated": cur.rowcount, "unread_count": 0}

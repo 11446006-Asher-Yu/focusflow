@@ -1,27 +1,55 @@
+import { useEffect, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { api } from '../api.js'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
 import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 
-// 共用外框：頂部列（身分、姓名、登出）
+// 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
+let unread = 0
+const listeners = new Set()
+function setUnread(n) { unread = n; listeners.forEach((f) => f()) }
+function subscribe(f) { listeners.add(f); return () => listeners.delete(f) }
+export function useUnread() {
+  return { unread: useSyncExternalStore(subscribe, () => unread), setUnread }
+}
+
+const POLL_MS = 60_000
+
+// 共用外框：頂部列（身分、通知、姓名、登出）
 export function Layout({ children }) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const { unread: count } = useUnread()
+
+  useEffect(() => {
+    let alive = true
+    const poll = () => api('/api/notifications/unread-count').then((res) => {
+      if (alive && res.ok) setUnread(res.data.unread_count)
+    })
+    poll()
+    const id = setInterval(() => { if (!document.hidden) poll() }, POLL_MS)
+    return () => { alive = false; clearInterval(id) }
+  }, [])
 
   function logout() {
     const wasAdmin = user.role === 'admin'
     signOut()
+    setUnread(0)
     navigate(wasAdmin ? '/admin' : '/login', { replace: true })
   }
 
   return (
     <>
       <header className="topbar">
-        <strong>FocusFlow</strong>
+        <Link className="brand-link" to="/"><strong>FocusFlow</strong></Link>
         <span className="tag">{ROLE_LABEL[user.role]}</span>
         <span className="spacer" />
+        <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`}>
+          通知{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
+        </Link>
         <Link className="user-link" to="/profile" title="個人資料">{user.name}</Link>
         <button className="ghost" onClick={logout}>登出</button>
       </header>
@@ -37,20 +65,8 @@ export function Layout({ children }) {
   )
 }
 
-// 尚未完成的角色首頁先顯示說明
-const NEXT = {
-  admin: '之後這裡可以管理使用者、課程與影片。',
-}
-
 export default function Dashboard() {
   const { user } = useAuth()
-  if (user.role === 'teacher') return <Layout><TeacherHome /></Layout>
-  if (user.role === 'student') return <Layout><StudentHome /></Layout>
-  if (user.role === 'admin') return <Layout><AdminHome /></Layout>
-  return (
-    <Layout>
-      <h2>{user.name}，歡迎回來</h2>
-      <p className="muted">{NEXT[user.role]}</p>
-    </Layout>
-  )
+  const Home = { teacher: TeacherHome, student: StudentHome, admin: AdminHome }[user.role]
+  return <Layout><Home /></Layout>
 }

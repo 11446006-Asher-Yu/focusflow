@@ -24,11 +24,12 @@ from .config import settings
 from .pipeline import PipelineError
 from .pipeline.chunking import chunk_sentences
 from .pipeline.embedding import EMBEDDING_RULE, document_text, embed_texts, to_pgvector
-from . import youtube
+from . import notify, youtube
 from .qa import clear_faqs_for_video
 
 log = logging.getLogger("focusflow.worker")
 NOTIFY_CHANNEL = "video_queued"
+WORKER_APP_NAME = "focusflow-worker"
 _stop = False
 
 
@@ -129,6 +130,7 @@ def process(conn, video: dict) -> None:
                 (vid,),
             )
             clear_faqs_for_video(cur, vid)       # 內容變了，相關課程的快取答案作廢（FR-16）
+            notify.video_completed(cur, vid)     # 通知上傳的教師（FR-18）
             if youtube.enqueue(cur, vid):
                 log.info("video %s: queued for youtube upload", vid)
         log.info("video %s: completed", vid)
@@ -166,8 +168,9 @@ def main() -> None:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
 
-    with psycopg.connect(settings.database_url, autocommit=True) as conn, \
-         psycopg.connect(settings.database_url, autocommit=True) as listener:
+    # application_name 讓管理後台從 pg_stat_activity 判斷 worker 是否在線
+    with psycopg.connect(settings.database_url, autocommit=True, application_name=WORKER_APP_NAME) as conn, \
+         psycopg.connect(settings.database_url, autocommit=True, application_name=WORKER_APP_NAME) as listener:
         # 上次被中斷（重開機、當機）而停在 processing 的影片，放回佇列（目前只跑一個 worker）
         n = conn.execute("UPDATE videos SET status = 'queued', updated_at = now() WHERE status = 'processing'").rowcount
         if n:

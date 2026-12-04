@@ -1,0 +1,165 @@
+"""通知（FR-18）、觀看紀錄與儀表板統計（FR-19）、管理員後台（UC-09）。"""
+import psycopg
+import pytest
+
+from app import notify
+from app.config import settings
+
+
+@pytest.fixture
+def course(client, auth, sql):
+    """一門已發布的課、兩支處理完成的影片、一位修課學生、一位沒修課的學生。"""
+    teacher = auth("t@example.com", "teacher")
+    student = auth("s@example.com", "student")
+    other = auth("o@example.com", "student")
+    cid = client.post("/api/courses", json={"title": "資料庫"}, headers=teacher).json()["course"]["course_id"]
+    client.patch(f"/api/courses/{cid}", json={"status": "published"}, headers=teacher)
+    vids = []
+    for i in (1, 2):
+        vid = sql("""INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec,
+                                         status, completed_at)
+                     SELECT user_id, %s, 'upload', '/tmp/x.mp4', %s, 60, 'completed', now()
+                     FROM users WHERE email = 't@example.com' RETURNING video_id""",
+                  (f"第{i}講", str(i) * 64))[0][0]
+        sql("INSERT INTO course_videos (course_id, video_id, position) VALUES (%s, %s, %s)", (cid, vid, i))
+        vids.append(vid)
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+    sql("INSERT INTO enrollments (course_id, student_id) VALUES (%s, %s)", (cid, sid))
+    return {"cid": cid, "vids": vids, "teacher": teacher, "student": student, "other": other, "sid": sid}
+
+
+# ---------------------------------------------------------------- 通知
+
+def test_video_completed_notifies_uploader_once(course, client, sql):
+    vid = course["vids"][0]
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        assert notify.video_completed(cur, vid) is True
+        assert notify.video_completed(cur, vid) is False          # 同一次完成不重複通知
+    r = client.get("/api/notifications", headers=course["teacher"]).json()
+    assert r["unread_count"] == 1
+    n = r["notifications"][0]
+    assert n["type"] == "video_completed" and n["video_id"] == vid and n["course_id"] == course["cid"]
+    assert "第1講" in n["title"]
+    # 重新處理完成（完成時間不同）會再通知
+    sql("UPDATE videos SET completed_at = now() + interval '1 minute' WHERE video_id = %s", (vid,))
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        assert notify.video_completed(cur, vid) is True
+
+
+def test_notification_read_and_pagination(course, client, auth):
+    admin = auth("a@example.com", "admin")
+    for i in range(3):
+        r = client.post("/api/admin/announcements", json={"title": f"公告{i}", "content": "內容"}, headers=admin)
+        assert r.status_code == 201 and r.json()["recipients"] == 2          # 兩位啟用中的學生
+    s = course["student"]
+    page1 = client.get("/api/notifications?limit=2", headers=s).json()
+    assert [n["title"] for n in page1["notifications"]] == ["公告2", "公告1"] and page1["unread_count"] == 3
+    page2 = client.get(f"/api/notifications?limit=2&cursor={page1['next_cursor']}", headers=s).json()
+    assert [n["title"] for n in page2["notifications"]] == ["公告0"] and page2["next_cursor"] is None
+    assert client.get("/api/notifications?cursor=abc", headers=s).status_code == 422     # 游標格式錯誤
+
+    nid = page1["notifications"][0]["notification_id"]
+    r = client.post(f"/api/notifications/{nid}/read", headers=s).json()
+    assert r["unread_count"] == 2
+    # 別人的通知：404，不影響對方
+    assert client.post(f"/api/notifications/{nid}/read", headers=course["other"]).status_code == 404
+    assert client.get("/api/notifications/unread-count", headers=course["other"]).json()["unread_count"] == 3
+    assert client.post("/api/notifications/read-all", headers=s).json()["updated"] == 2
+    assert client.get("/api/notifications/unread-count", headers=s).json()["unread_count"] == 0
+    # 教師不會收到學生公告
+    assert client.get("/api/notifications/unread-count", headers=course["teacher"]).json()["unread_count"] == 0
+
+
+def test_announcement_rules(client, auth, course):
+    admin = auth("a@example.com", "admin")
+    assert client.post("/api/admin/announcements", json={"title": " ", "content": "x"}, headers=admin).status_code == 422
+    assert client.post("/api/admin/announcements", json={"title": "t", "content": "x"},
+                       headers=course["teacher"]).status_code == 403
+    client.post("/api/admin/announcements", json={"title": "停課通知", "content": "下週停課"}, headers=admin)
+    a = client.get("/api/admin/announcements", headers=admin).json()["announcements"]
+    assert a[0]["title"] == "停課通知" and a[0]["recipients"] == 2 and a[0]["read_count"] == 0
+
+
+# ---------------------------------------------------------------- 觀看紀錄與學生儀表板
+
+def test_views_and_student_stats(course, client, sql):
+    s, v1, v2 = course["student"], *course["vids"]
+    r = client.post(f"/api/videos/{v1}/views", json={}, headers=s).json()
+    assert r["recorded"] and r["completed_at"] is None
+    r = client.post(f"/api/videos/{v1}/views", json={"completed": True}, headers=s).json()
+    assert r["completed_now"] is True and r["completed_at"] is not None
+    assert client.post(f"/api/videos/{v1}/views", json={"completed": True}, headers=s).json()["completed_now"] is False
+    client.post(f"/api/videos/{v2}/views", json={}, headers=s)
+    events = [r[0] for r in sql("SELECT event FROM usage_logs WHERE event LIKE 'video%%' ORDER BY log_id")]
+    assert events == ["video_open", "video_complete", "video_open"]
+    # 沒修課的學生不能記錄；教師開啟不記錄
+    assert client.post(f"/api/videos/{v1}/views", json={}, headers=course["other"]).status_code == 404
+    assert client.post(f"/api/videos/{v1}/views", json={}, headers=course["teacher"]).json() == {"recorded": False}
+
+    vids = client.get(f"/api/courses/{course['cid']}/videos", headers=s).json()["videos"]
+    assert [(v["viewed_at"] is not None, v["watched_at"] is not None) for v in vids] == [(True, True), (True, False)]
+
+    st = client.get("/api/stats/student", headers=s).json()
+    c = st["courses"][0]
+    assert (c["total_videos"], c["opened_videos"], c["completed_videos"]) == (2, 2, 1)
+    assert client.get("/api/stats/student", headers=course["teacher"]).status_code == 403
+
+
+def test_teacher_and_course_stats(course, client, sql, auth):
+    s, v1 = course["student"], course["vids"][0]
+    client.post(f"/api/videos/{v1}/views", json={"completed": True}, headers=s)
+    sql("""INSERT INTO questions (user_id, course_id, channel, question_text, status)
+           VALUES (%s, %s, 'web', '外鍵是什麼', 'answered'), (%s, %s, 'line', '期末考範圍', 'no_match')""",
+        (course["sid"], course["cid"], course["sid"], course["cid"]))
+
+    t = client.get("/api/stats/teacher", headers=course["teacher"]).json()
+    c = t["courses"][0]
+    assert (c["students"], c["ready_videos"], c["avg_progress_pct"], c["finished_students"]) == (1, 2, 50, 0)
+    assert (c["questions_7d"], c["no_match_7d"]) == (2, 1)
+    assert {q["question_text"] for q in t["recent_questions"]} == {"外鍵是什麼", "期末考範圍"}
+    assert "user_name" not in t["recent_questions"][0]           # 不顯示學生姓名
+
+    cs = client.get(f"/api/courses/{course['cid']}/stats", headers=course["teacher"]).json()
+    assert cs["students"] == 1
+    assert [(v["viewers"], v["completers"]) for v in cs["videos"]] == [(1, 1), (0, 0)]
+    assert len(cs["daily"]) == 14 and cs["daily"][-1]["questions"] == 2 and cs["daily"][-1]["no_match"] == 1
+    assert [q["question_text"] for q in cs["recent_no_match"]] == ["期末考範圍"]
+
+    other_teacher = auth("t2@example.com", "teacher")
+    assert client.get(f"/api/courses/{course['cid']}/stats", headers=other_teacher).status_code == 404
+    assert client.get("/api/stats/teacher", headers=other_teacher).json()["courses"] == []
+
+
+# ---------------------------------------------------------------- 管理員
+
+def test_admin_stats(course, client, auth):
+    admin = auth("a@example.com", "admin")
+    assert client.get("/api/admin/stats", headers=course["teacher"]).status_code == 403
+    r = client.get("/api/admin/stats", headers=admin).json()
+    assert r["totals"]["users_by_role"] == {"student": 2, "teacher": 1, "admin": 1}
+    assert r["totals"]["videos_by_status"] == {"completed": 2}
+    assert r["services"]["database"] is True and r["services"]["queue"]["queued"] == 0
+    assert {"worker", "gemini", "line", "youtube"} <= r["services"].keys()
+    assert r["recent_events"][0]["event"] == "login" and r["recent_events"][0]["user_name"]
+
+
+def test_admin_user_management(course, client, auth, sql):
+    admin = auth("a@example.com", "admin")
+    aid = sql("SELECT user_id FROM users WHERE email = 'a@example.com'")[0][0]
+    users = client.get("/api/admin/users?q=example.com&role=student", headers=admin).json()["users"]
+    assert {u["email"] for u in users} == {"s@example.com", "o@example.com"}
+    assert "password_hash" not in users[0]
+    page = client.get("/api/admin/users?limit=2", headers=admin).json()
+    assert len(page["users"]) == 2 and page["next_cursor"]
+
+    sid = course["sid"]
+    r = client.patch(f"/api/admin/users/{sid}", json={"name": " 王小明 ", "role": "teacher"}, headers=admin)
+    assert r.status_code == 200 and r.json()["user"]["name"] == "王小明" and r.json()["user"]["role"] == "teacher"
+    assert client.patch(f"/api/admin/users/{sid}", json={"is_active": False}, headers=admin).status_code == 200
+    assert client.get("/api/auth/me", headers=course["student"]).status_code == 403          # 停用後立即失效
+    assert client.patch(f"/api/admin/users/{sid}", json={"role": "boss"}, headers=admin).status_code == 422
+    assert client.patch(f"/api/admin/users/{sid}", json={}, headers=admin).status_code == 400
+    assert client.patch("/api/admin/users/999999", json={"name": "x"}, headers=admin).status_code == 404
+    assert client.patch(f"/api/admin/users/{aid}", json={"is_active": False}, headers=admin).status_code == 409
+    assert client.patch(f"/api/admin/users/{aid}", json={"role": "teacher"}, headers=admin).status_code == 409
+    assert client.patch(f"/api/admin/users/{aid}", json={"name": "總管理員"}, headers=admin).status_code == 200

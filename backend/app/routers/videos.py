@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from .. import qa
@@ -163,11 +164,16 @@ def upload_video(course_id: int, request: Request, user: ManageUser,
 def list_videos(course_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_view(cur, course_id, user)
-        only_ready = "AND v.status = 'completed'" if user["role"] == "student" else ""
-        cur.execute(f"""SELECT {VIDEO_COLUMNS} FROM videos v
+        student = user["role"] == "student"
+        only_ready = "AND v.status = 'completed'" if student else ""
+        # 學生多帶自己的觀看紀錄（學習進度：哪些影片還沒看）
+        view_cols = (", vv.first_opened_at AS viewed_at, vv.completed_at AS watched_at" if student
+                     else ", NULL::timestamptz AS viewed_at, NULL::timestamptz AS watched_at")
+        cur.execute(f"""SELECT {VIDEO_COLUMNS} {view_cols} FROM videos v
                         JOIN course_videos cv ON cv.video_id = v.video_id
-                        WHERE cv.course_id = %s {only_ready}
-                        ORDER BY cv.position, v.video_id""", (course_id,))
+                        LEFT JOIN video_views vv ON vv.video_id = v.video_id AND vv.student_id = %(u)s
+                        WHERE cv.course_id = %(c)s {only_ready}
+                        ORDER BY cv.position, v.video_id""", {"c": course_id, "u": user["user_id"]})
         return {"videos": cur.fetchall()}
 
 
@@ -287,6 +293,49 @@ def play_url(video_id: int, user: CurrentUser):
     if video["source_type"] != "upload":
         raise _err(409, "not_playable", "這支影片無法在網站上播放")
     return {"type": "file", "url": f"/api/media/videos/{video_id}?t={create_media_token(user['user_id'], video_id)}"}
+
+
+class ViewIn(BaseModel):
+    completed: bool = False
+    course_id: int | None = None       # 從哪門課開啟（使用紀錄用，可省略）
+
+
+@router.post("/videos/{video_id}/views")
+def record_view(video_id: int, body: ViewIn, user: CurrentUser):
+    """學生開啟影片時記一筆觀看；看到 90% 或播完時標記完成（學習進度，FR-19）。教師與管理員不記錄。"""
+    if user["role"] != "student":
+        return {"recorded": False}
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_video_for_view(cur, video_id, user)
+        cur.execute(
+            """SELECT cv.course_id FROM course_videos cv
+               JOIN courses c ON c.course_id = cv.course_id AND c.status = 'published'
+               JOIN enrollments e ON e.course_id = cv.course_id AND e.status = 'active' AND e.student_id = %s
+               WHERE cv.video_id = %s ORDER BY (cv.course_id = %s) DESC, cv.course_id LIMIT 1""",
+            (user["user_id"], video_id, body.course_id or 0),
+        )
+        course_id = cur.fetchone()["course_id"]
+        cur.execute(
+            """INSERT INTO video_views (student_id, video_id) VALUES (%s, %s)
+               ON CONFLICT (student_id, video_id) DO NOTHING RETURNING first_opened_at""",
+            (user["user_id"], video_id),
+        )
+        if cur.fetchone() is not None:
+            cur.execute("INSERT INTO usage_logs (user_id, course_id, event, metadata) VALUES (%s, %s, 'video_open', %s)",
+                        (user["user_id"], course_id, Jsonb({"video_id": video_id})))
+        completed_now = False
+        if body.completed:
+            cur.execute("""UPDATE video_views SET completed_at = now()
+                           WHERE student_id = %s AND video_id = %s AND completed_at IS NULL""",
+                        (user["user_id"], video_id))
+            completed_now = cur.rowcount > 0
+            if completed_now:
+                cur.execute("""INSERT INTO usage_logs (user_id, course_id, event, metadata)
+                               VALUES (%s, %s, 'video_complete', %s)""",
+                            (user["user_id"], course_id, Jsonb({"video_id": video_id})))
+        cur.execute("SELECT first_opened_at, completed_at FROM video_views WHERE student_id = %s AND video_id = %s",
+                    (user["user_id"], video_id))
+        return {"recorded": True, "completed_now": completed_now, **cur.fetchone()}
 
 
 @router.get("/media/videos/{video_id}")

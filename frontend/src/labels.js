@@ -21,3 +21,17 @@ export function fmtTime(sec) {
 export function fmtSize(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
 }
+
+export const QUESTION_STATUS = { pending: '回答中', answered: '已回答', no_match: '無法回答', failed: '失敗' }
+export const USAGE_EVENT = { login: '登入', video_open: '開啟影片', video_complete: '看完影片', ask: '提問', line_bind: '綁定 LINE' }
+
+// 時間顯示（台灣時間）
+export function fmtDateTime(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+                                                 hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+export function pct(n, total) {
+  return total > 0 ? Math.round((100 * n) / total) : 0
+}

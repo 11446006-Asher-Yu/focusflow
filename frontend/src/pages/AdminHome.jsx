@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
+import { AnnouncementPanel, OverviewPanel, UsersPanel } from './AdminPanels.jsx'
 
 const RESULT = {
   connected: { ok: true, text: 'YouTube 頻道已連線。' },
@@ -12,8 +13,21 @@ const RESULT = {
 
 const UPLOAD_STATUS = { pending: '等待', uploading: '上傳中', uploaded: '已上傳', failed: '失敗' }
 
-// 管理員首頁：目前只有 YouTube 頻道連線（手冊：由系統代為上傳到專題頻道，教師與學生不需要 YouTube 帳密）
+// 管理員後台（手冊 UC-09）：全站統計與服務狀態、系統公告、使用者管理、YouTube 頻道連線
 export default function AdminHome() {
+  return (
+    <>
+      <h2>管理後台</h2>
+      <OverviewPanel />
+      <AnnouncementPanel />
+      <UsersPanel />
+      <YouTubePanel />
+    </>
+  )
+}
+
+// YouTube 頻道連線（手冊：由系統代為上傳到專題頻道，教師與學生不需要 YouTube 帳密）
+function YouTubePanel() {
   const [params, setParams] = useSearchParams()
   const result = RESULT[params.get('result')]
   const [yt, setYt] = useState(null)
@@ -45,7 +59,6 @@ export default function AdminHome() {
 
   return (
     <>
-      <h2>管理後台</h2>
       {result && (
         <p className={result.ok ? 'ok' : 'error'} role="status">
           {result.text}{' '}

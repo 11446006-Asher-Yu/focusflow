@@ -5,6 +5,7 @@ import {
   COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
 } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import CourseStatsPanel from './CourseStatsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
 
 const MAX_MB = 500
@@ -73,6 +74,7 @@ export default function CoursePage() {
         {videos.map((v) => <VideoRow key={v.video_id} video={v} onChanged={load} ytReady={ytReady} />)}
       </ul>
 
+      <CourseStatsPanel courseId={courseId} />
       <RosterPanel courseId={courseId} />
     </Layout>
   )

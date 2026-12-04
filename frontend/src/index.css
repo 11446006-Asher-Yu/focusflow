@@ -139,3 +139,57 @@ video.watch { width: 100%; max-height: 70vh; background: #000; border-radius: 10
 .doc h1 { margin-bottom: 4px; }
 .doc h2 { margin-top: 28px; font-size: 1.15rem; }
 .doc ul { padding-left: 20px; }
+
+/* 頂部列：通知 */
+.brand-link { color: inherit; text-decoration: none; }
+.bell { position: relative; display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; font-size: 14px; padding: 4px 8px; border-radius: 8px; }
+.bell:hover { background: #f1f5f9; }
+.bell .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 600; }
+
+/* 通知中心 */
+.notif-list { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.notif { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: #fff; color: inherit; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.notif-list li.unread .notif { border-color: #93c5fd; background: #f8fbff; }
+.notif-list li.read .notif strong { font-weight: 500; }
+.notif-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notif-body { color: #374151; line-height: 1.6; white-space: pre-wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); display: inline-block; flex: none; }
+
+/* 儀表板 */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 16px 0; }
+.stat-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.stat-card .row-actions { margin-top: 4px; }
+.meter { height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+.meter > span { display: block; height: 100%; background: #22c55e; border-radius: 999px; transition: width .2s; }
+.meter.small { display: inline-block; width: 80px; vertical-align: middle; margin-right: 6px; }
+.list.compact > li { padding: 8px 14px; }
+.video-list li { display: flex; align-items: center; gap: 10px; }
+.badge.answered { background: #dcfce7; color: #15803d; }
+.badge.no_match { background: #fef9c3; color: #a16207; }
+.badge.pending { background: #dbeafe; color: #1d4ed8; }
+table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.table th, table.table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.table th { color: #6b7280; font-weight: 600; }
+table.table tr.inactive td { color: #9ca3af; }
+.panel h4 { margin: 20px 0 8px; font-size: 15px; }
+.bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 120px; margin-top: 8px; }
+.bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.bar-fill { position: relative; width: 100%; max-width: 28px; min-height: 2px; background: #93c5fd; border-radius: 4px 4px 0 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.bar-miss { display: block; width: 100%; background: #fbbf24; }
+.bar-label { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #93c5fd; vertical-align: middle; }
+.swatch.miss { background: #fbbf24; }
+
+/* 管理後台 */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 12px 0; }
+.kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; color: #475569; }
+.kpi-n { font-size: 24px; font-weight: 700; color: #1f2937; }
+.services { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; }
+.services li { display: flex; align-items: center; gap: 6px; }
+.services li.up .dot { background: #22c55e; }
+.services li.down .dot { background: #ef4444; }
+.warn-text { color: #b91c1c; font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.toolbar input { flex: 1; min-width: 180px; }
+.inline-edit { display: flex; gap: 6px; align-items: center; }
+.inline-edit input { width: 140px; }

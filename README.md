@@ -90,6 +90,16 @@ worker 需要額外套件（含原生模組，建議只裝在 Linux 主機）：
 - 預設關閉。需要在 `backend/.env` 設定 `YOUTUBE_UPLOAD_ENABLED=true`、`YOUTUBE_CLIENT_ID`、`YOUTUBE_CLIENT_SECRET`、`PUBLIC_BASE_URL`，並在 Google Cloud 的 OAuth 用戶端（網頁應用程式）加入重新導向 URI `https://你的網域/api/youtube/oauth/callback`
 - YouTube Data API 每個專案每天的上傳次數有限，超過時會標記失敗，隔天可重試
 
+## 通知與儀表板
+
+手冊 FR-18、FR-19、UC-09。
+
+- **站內通知**：頂部列顯示未讀數（每分鐘更新）；通知中心可標記單筆或全部已讀。影片處理完成時通知上傳的教師；管理員可發系統公告給所有啟用中的學生
+- **學習進度**：學生在課程頁看影片清單與自己的觀看狀態；看到影片的 90% 或播完就算看完（YouTube 嵌入播放器透過 postMessage 回報進度）
+- **學生儀表板**：每門課的看完比例、本週提問數、最近的提問
+- **教師儀表板**：每門課的修課人數、平均看完比例、近 7 天提問與無法回答的題數、學生最近的提問（不顯示姓名）；課程頁另有每支影片的觀看人數、近 14 天提問長條圖、最近無法回答的問題
+- **管理後台**：全站統計、系統服務狀態（資料庫、影片處理程式、Gemini、LINE、YouTube、影片佇列）、近期事件、使用者管理（姓名、角色、啟用狀態；不能停用自己）、系統公告
+
 ## 本機開發
 
 需要：Python 3.12 以上、Node.js 20.19 以上、PostgreSQL 16 以上並安裝 pgvector、FFmpeg。

@@ -53,13 +53,13 @@ export default function AskPage() {
     loadList()
   }
 
-  const back = user.role === 'student' ? '/student' : `/teacher/courses/${courseId}`
+  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
   if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
   if (!course || !status) return <Layout><p className="muted">載入中…</p></Layout>
 
   return (
     <Layout>
-      <p className="small"><Link to={back}>← {user.role === 'student' ? '我的課程' : '回到課程管理'}</Link></p>
+      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
       <div className="heading-row">
         <h2>{course.title}：課程問答</h2>
         <span className="spacer" />
@@ -93,7 +93,7 @@ export default function AskPage() {
         </section>
       </div>
 
-      {player && <VideoPlayer clip={player} onClose={() => setPlayer(null)} />}
+      {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
     </Layout>
   )
 }
@@ -175,7 +175,7 @@ function QuestionItem({ q, onPlay, onRetried }) {
   )
 }
 
-function VideoPlayer({ clip, onClose }) {
+function VideoPlayer({ clip, courseId, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -191,7 +191,7 @@ function VideoPlayer({ clip, onClose }) {
           <span className="spacer" />
           <button className="ghost" onClick={onClose}>關閉</button>
         </div>
-        <ClipPlayer videoId={clip.video_id} start={Number(clip.start_sec) || 0} />
+        <ClipPlayer videoId={clip.video_id} start={Number(clip.start_sec) || 0} courseId={courseId} />
       </div>
     </div>
   )

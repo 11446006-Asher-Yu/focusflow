@@ -5,11 +5,13 @@ import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import LinePage from './pages/LinePage.jsx'
+import NotificationsPage from './pages/NotificationsPage.jsx'
 import Login from './pages/Login.jsx'
 import PrivacyPage from './pages/PrivacyPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import WatchPage from './pages/WatchPage.jsx'
 import Register from './pages/Register.jsx'
+import StudentCoursePage from './pages/StudentCoursePage.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
 
 // 只允許特定角色進入；未登入導回登入頁，角色不符導回自己的首頁
@@ -62,6 +64,8 @@ export default function App() {
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+          <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+          <Route path="/courses/:courseId" element={<RequireRole role="student"><StudentCoursePage /></RequireRole>} />
           <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

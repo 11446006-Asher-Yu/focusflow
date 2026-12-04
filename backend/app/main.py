@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import check_db, pool
-from .routers import auth, courses, enrollments, line, questions, videos, youtube
+from .routers import admin, auth, courses, enrollments, line, notifications, questions, stats, videos, youtube
 
 
 @asynccontextmanager
@@ -32,6 +32,9 @@ app.include_router(videos.router)
 app.include_router(questions.router)
 app.include_router(line.router)
 app.include_router(youtube.router)
+app.include_router(notifications.router)
+app.include_router(stats.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")

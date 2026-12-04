@@ -9,14 +9,19 @@ export default function WatchPage() {
   const { videoId } = useParams()
   const [params] = useSearchParams()
   const start = Math.max(0, Number(params.get('t')) || 0)
+  const courseId = params.get('course')
   const { user } = useAuth()
 
   return (
     <Layout>
-      <p className="small"><Link to={ROLE_HOME[user.role]}>← 回首頁</Link></p>
-      <h2>影片片段</h2>
-      <p className="muted">從 {fmtTime(start)} 開始播放</p>
-      <ClipPlayer videoId={videoId} start={start} className="watch" />
+      <p className="small">
+        {courseId && user.role === 'student'
+          ? <Link to={`/courses/${courseId}`}>← 課程影片</Link>
+          : <Link to={ROLE_HOME[user.role]}>← 回首頁</Link>}
+      </p>
+      <h2>影片</h2>
+      {start > 0 && <p className="muted">從 {fmtTime(start)} 開始播放</p>}
+      <ClipPlayer videoId={videoId} start={start} className="watch" courseId={courseId} />
     </Layout>
   )
 }

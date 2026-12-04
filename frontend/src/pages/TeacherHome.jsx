@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { COURSE_STATUS } from '../labels.js'
+import { COURSE_STATUS, QUESTION_STATUS, fmtDateTime } from '../labels.js'
 
 export default function TeacherHome() {
   const [courses, setCourses] = useState(null)
+  const [stats, setStats] = useState(null)            // 儀表板統計（FR-19）
   const [error, setError] = useState('')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -12,8 +13,9 @@ export default function TeacherHome() {
   const [formError, setFormError] = useState('')
 
   async function load() {
-    const res = await api('/api/courses')
+    const [res, st] = await Promise.all([api('/api/courses'), api('/api/stats/teacher')])
     if (res.ok) { setCourses(res.data.courses); setError('') } else setError(errorMessage(res))
+    if (st.ok) setStats(st.data)
   }
   useEffect(() => { load() }, [])
 
@@ -34,14 +36,38 @@ export default function TeacherHome() {
       {courses?.length === 0 && <p className="muted">還沒有課程，先在下方建立一門。</p>}
       {courses?.length > 0 && (
         <ul className="list">
-          {courses.map((c) => (
-            <li key={c.course_id}>
-              <Link to={`/teacher/courses/${c.course_id}`}><strong>{c.title}</strong></Link>
-              <span className={`badge ${c.status}`}>{COURSE_STATUS[c.status]}</span>
-              <span className="muted small-inline">{c.video_count} 支影片</span>
-            </li>
-          ))}
+          {courses.map((c) => {
+            const s = stats?.courses.find((x) => x.course_id === c.course_id)
+            return (
+              <li key={c.course_id}>
+                <Link to={`/teacher/courses/${c.course_id}`}><strong>{c.title}</strong></Link>
+                <span className={`badge ${c.status}`}>{COURSE_STATUS[c.status]}</span>
+                <span className="muted small-inline">{c.video_count} 支影片</span>
+                {s && (
+                  <span className="muted small-inline">
+                    ・{s.students} 位學生・平均看完 {s.avg_progress_pct}%・近 7 天提問 {s.questions_7d} 題
+                    {s.no_match_7d > 0 && <>（{s.no_match_7d} 題無法回答）</>}
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ul>
+      )}
+
+      {stats?.recent_questions.length > 0 && (
+        <section className="panel">
+          <h3>學生最近的提問</h3>
+          <ul className="list compact">
+            {stats.recent_questions.map((q) => (
+              <li key={q.question_id}>
+                <span>{q.question_text}</span>
+                <span className={`badge ${q.status}`}>{QUESTION_STATUS[q.status]}</span>
+                <span className="muted small-inline">{q.course_title}・{q.channel === 'line' ? 'LINE' : '網頁'}・{fmtDateTime(q.asked_at)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="panel">
