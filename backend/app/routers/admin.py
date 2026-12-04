@@ -45,6 +45,19 @@ def admin_stats(user: Admin):
                       = (now() AT TIME ZONE 'Asia/Taipei')::date)                      AS questions_today,
               (SELECT count(*) FROM questions WHERE asked_at >= now() - interval '7 days') AS questions_7d,
               (SELECT count(*) FROM questions)                                         AS questions_total,
+              -- 本月（台灣時間）的生成用量：成本估算用；token 自 v0.11 起才記錄
+              (SELECT count(*) FROM questions WHERE asked_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Taipei')
+                                                    AT TIME ZONE 'Asia/Taipei' AND prompt_tokens IS NOT NULL)
+                                                                                       AS month_generated,
+              (SELECT count(*) FROM questions WHERE asked_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Taipei')
+                                                    AT TIME ZONE 'Asia/Taipei' AND from_faq)
+                                                                                       AS month_faq_hits,
+              (SELECT COALESCE(sum(prompt_tokens), 0) FROM questions
+                WHERE asked_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'Asia/Taipei')
+                                                                                       AS month_prompt_tokens,
+              (SELECT COALESCE(sum(output_tokens), 0) FROM questions
+                WHERE asked_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'Asia/Taipei')
+                                                                                       AS month_output_tokens,
               (SELECT count(*) FROM line_accounts)                                     AS line_bound,
               (SELECT count(*) FROM videos WHERE youtube_video_id IS NOT NULL)         AS youtube_uploaded,
               (SELECT count(*) FROM feedbacks WHERE status IN ('open', 'in_progress')) AS feedback_pending""")

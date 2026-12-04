@@ -17,6 +17,7 @@ os.environ["YOUTUBE_CLIENT_ID"] = ""
 os.environ["YOUTUBE_CLIENT_SECRET"] = ""
 os.environ["SMTP_HOST"] = ""                # 測試不寄真信（用 monkeypatch 模擬）
 os.environ["VIDEO_DONE_EMAILS"] = ""        # 正式站 .env 可能設了影片完成通知信
+os.environ["DAILY_QUESTION_LIMIT"] = "5"    # 測試以 5 題驗證上限邏輯（與正式站的設定無關）
 os.environ["DEMO_COURSE_ID"] = "0"         # 正式站 .env 可能開了展示模式
 
 from fastapi.testclient import TestClient  # noqa: E402

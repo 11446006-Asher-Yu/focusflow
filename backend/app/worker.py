@@ -47,12 +47,17 @@ def claim(conn) -> dict | None:
 
 def fail(conn, video_id: int, code: str, message: str) -> None:
     with conn.transaction():
-        conn.execute(
+        failed = conn.execute(
             """UPDATE videos SET status = 'failed', failed_at = now(), error_code = %s, error_message = %s,
                                  updated_at = now()
                WHERE video_id = %s AND status = 'processing'""",
             (code, message[:1000], video_id),
-        )
+        ).rowcount > 0
+    try:
+        if failed and notify.video_failed_email(conn, video_id):     # 狀態提交後才寄信
+            log.info("video %s: failure email sent", video_id)
+    except Exception:
+        log.exception("video %s: failure email error", video_id)
 
 
 def transcribe_to_segments(conn, video: dict) -> int:

@@ -53,6 +53,9 @@ export function OverviewPanel() {
         <li>課程：{counts(t.courses_by_status, COURSE_STATUS)}</li>
         <li>影片：{counts(t.videos_by_status, VIDEO_STATUS)}；已上傳 YouTube {t.youtube_uploaded}</li>
         <li>提問累計：{t.questions_total}</li>
+        <li>本月 AI 生成回答：{t.month_generated} 次（另有 {t.month_faq_hits} 次由常見問題直接回覆）；
+          用量 輸入 {(t.month_prompt_tokens ?? 0).toLocaleString()}／輸出 {(t.month_output_tokens ?? 0).toLocaleString()} tokens
+          <span className="muted">（12/4 之後才開始記錄）</span></li>
       </ul>
 
       <h4>系統服務狀態</h4>

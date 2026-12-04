@@ -125,6 +125,33 @@ def test_video_completed_email_skips_and_survives_failure(course, monkeypatch):
         assert notify.video_completed_email(conn, vid) == 0
 
 
+def test_video_failed_email_sent_by_worker(course, monkeypatch, sql):
+    """worker 把影片標成失敗後寄信；狀態沒有真的改成 failed（例如已不在 processing）就不寄。"""
+    from app import mailer, worker
+    sent = []
+    monkeypatch.setattr(settings, "video_done_emails", "a@example.test")
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@example.test")
+    monkeypatch.setattr(settings, "public_base_url", "https://ff.example.test")
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body: sent.append((to, subject, body)))
+    vid = course["vids"][0]
+    sql("UPDATE videos SET status = 'processing', attempt_count = 2 WHERE video_id = %s", (vid,))
+    with psycopg.connect(settings.database_url, autocommit=True) as conn:
+        worker.fail(conn, vid, "no_speech", "影片中沒有辨識到語音")
+        assert len(sent) == 1
+        to, subject, body = sent[0]
+        assert subject == "[FocusFlow] 影片處理失敗：第1講"
+        assert "失敗原因：影片中沒有辨識到語音（no_speech）" in body and "已嘗試次數：2" in body
+        assert f"https://ff.example.test/teacher/courses/{course['cid']}" in body
+        worker.fail(conn, vid, "no_speech", "x")          # 已經是 failed：不重複寄
+        assert len(sent) == 1
+        # 寄信出錯也不影響失敗狀態
+        sql("UPDATE videos SET status = 'processing' WHERE video_id = %s", (vid,))
+        monkeypatch.setattr(notify, "video_failed_email", lambda *a: 1 / 0)
+        worker.fail(conn, vid, "internal_error", "處理時發生未預期的錯誤")
+    assert sql("SELECT status, error_code FROM videos WHERE video_id = %s", (vid,)) == [("failed", "internal_error")]
+
+
 def test_notification_read_and_pagination(course, client, auth):
     admin = auth("a@example.com", "admin")
     for i in range(3):

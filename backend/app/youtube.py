@@ -277,8 +277,14 @@ def delete_remote(youtube_video_id: str, refresh_token: str, client: httpx.Clien
 
 
 def queue_deletion(cur, video: dict, user_id: int) -> bool:
-    """刪除影片的交易內呼叫：只有系統自己上傳的影片（source_type = 'upload'）才刪 YouTube 上的那支。"""
+    """刪除影片的交易內呼叫：只有系統自己上傳到 YouTube 的影片才刪 YouTube 上的那支。
+
+    教師加入影片時附的 YouTube 連結（沒有 youtube_uploads 紀錄）是教師自己的影片，不能代為刪除。
+    """
     if video["source_type"] != "upload" or not video["youtube_video_id"]:
+        return False
+    cur.execute("SELECT 1 FROM youtube_uploads WHERE video_id = %s AND status = 'uploaded'", (video["video_id"],))
+    if cur.fetchone() is None:
         return False
     cur.execute(
         """INSERT INTO youtube_deletions (youtube_video_id, video_title, requested_by) VALUES (%s, %s, %s)

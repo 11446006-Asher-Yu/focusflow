@@ -1,6 +1,6 @@
-# FocusFlow（個人實作版）資料庫設計 v0.10
+# FocusFlow（個人實作版）資料庫設計 v0.11
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）；v0.11 YouTube 影片編號唯一、提問記錄 token 數、每日次數不含快取命中（2026-12-04）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -143,3 +143,4 @@ erDiagram
 9. **忘記密碼驗證碼**：`password_resets` 一位使用者最多一筆（主鍵＝user_id），重新申請時覆寫並把錯誤次數歸零；`requested_at` 同時用來限制 60 秒內不重寄（`ON CONFLICT … DO UPDATE … WHERE requested_at <= now() - 60 秒`，不成立就不寄信）。驗證碼以伺服器金鑰做 HMAC-SHA256 後才存，6 位數無法從資料庫離線反推。過期的列沒有自動清除（未拍板（candidate）：數量極少，下次申請會覆寫）。
 10. **影片掛載與刪除**（手冊 FR-11）：解除掛載只刪 `course_videos` 一列，但影片至少要留在一門課（手冊 Course－Video 1..*），所以先 `SELECT … FOR UPDATE` 鎖住影片列再計數，兩門課同時解除最後兩個掛載時第二個會等第一個提交，不會把影片變成孤兒。刪除影片限上傳者或管理員（未拍板（candidate）：掛載這支影片的其他教師只能解除掛載）。系統上傳的 YouTube 影片（`source_type = 'upload'`）刪除時一併刪除遠端影片；手冊是改成「私人」，本實作依使用者決定直接刪除（未拍板（candidate））。
 11. **批次上傳**（手冊 FR-09）：手冊用一個請求送出所有檔案，本實作受 nginx 單一請求 520 MB 限制改為逐檔上傳，因此 `video_batch_items` 多一個 `pending` 狀態。瀏覽器中途關閉時項目會停在 pending；沒有另外的排程去改狀態，而是查詢時把「建立超過 2 小時仍 pending」推導為失敗（未拍板（candidate））。同一項目被重複送出時，用 `UPDATE … WHERE upload_status = 'pending'` 只寫入第一次的結果；影片本身由 `file_hash` 唯一索引防止重複。
+12. **YouTube 連結與 token 紀錄**（v0.11）：`videos.youtube_video_id` 由系統自動上傳與教師附的連結共用，加上部分唯一索引後同一支 YouTube 影片只對應一支影片，「同課程不重複加入」由 `course_videos` 主鍵自然保證。是不是系統自己上傳的，由有沒有 `youtube_uploads` 紀錄判斷（不另加欄位），刪除影片時只刪系統上傳的那支。`questions.prompt_tokens／output_tokens` 記錄生成回答的用量，快取命中與失敗為 NULL；每日次數只算 `status <> 'failed' AND NOT from_faq`（檢視表 `v_daily_question_count` 同步修改，未拍板（candidate））。

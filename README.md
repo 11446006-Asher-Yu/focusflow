@@ -15,20 +15,20 @@
 |---|---|
 | [docs/db-design.md](docs/db-design.md) | ERD、對照手冊 MongoDB 集合的取捨、尚未拍板的設計決定 |
 | [db/schema.sql](db/schema.sql) | 完整資料庫綱要（24 張表＋2 個檢視表） |
-| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～010） |
+| [db/migrations/](db/migrations/) | 每一版對既有資料庫的變更（002～011） |
 | [docs/requirements.md](docs/requirements.md) | 手冊 FR-01～FR-23 逐項完成狀態、與手冊不同之處、未拍板項目 |
 | [docs/deployment.md](docs/deployment.md) | 正式環境架構、部署流程、環境變數 |
 | [docs/demo/](docs/demo/) | 期末展示用 QR code、一頁說明、展示腳本與演練清單 |
 
 ## 完成範圍
 
-手冊 23 項功能性需求：**完成 20 項、部分完成 3 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
+手冊 23 項功能性需求：**完成 21 項、部分完成 2 項、未做 3 項**（未做的是 FR-20～FR-22 短影音，屬手冊的可選模組）。逐項說明與和手冊不同之處見 [docs/requirements.md](docs/requirements.md)。
 
 | 範圍 | 狀態 |
 |---|---|
 | 帳號：註冊、三種角色登入與失敗鎖定、管理員入口分流、個人資料與改密碼、忘記密碼（FR-01～FR-04） | 完成；FR-03 頭像未做 |
 | 課程與修課名單：建立／發布／封存課程、Email 加入、CSV 匯入、撤銷、存取授權（FR-05～FR-07） | FR-06、FR-07 完成；FR-05 部分完成（課程刪除未做，以封存代替） |
-| 影片：上傳、語音轉文字、切段、向量化、處理狀態與重試、YouTube 自動上傳（FR-08、FR-10） | FR-10 完成（完成通知發給修課學生與上傳的教師）；FR-08 部分完成（貼 YouTube 連結加入未做） |
+| 影片：上傳、語音轉文字、切段、向量化、處理狀態與重試、YouTube 自動上傳（FR-08、FR-10） | FR-10 完成（完成通知發給修課學生與上傳的教師）；FR-08 完成（YouTube 連結改為「上傳原檔＋附連結」，見需求對照） |
 | 影片掛載、解除掛載與刪除（FR-11） | 完成（刪除時一併刪除 YouTube 影片） |
 | 批次上傳（FR-09） | 完成（改為逐檔上傳，見需求對照） |
 | 觀看紀錄與學習進度（FR-12） | 完成 |
@@ -66,7 +66,7 @@ flowchart LR
 | AI | Faster-Whisper small（語音轉文字，CPU int8）、Gemini `gemini-embedding-2`（向量化）、Gemini `gemini-3.5-flash-lite`（生成回答） |
 | 整合 | LINE Messaging API、YouTube Data API v3（OAuth）、Gmail SMTP |
 | 部署 | GCP Compute Engine、nginx、systemd、Let's Encrypt、DuckDNS |
-| 測試 | pytest（138 項，連真實 PostgreSQL 測試資料庫） |
+| 測試 | pytest（171 項，連真實 PostgreSQL 測試資料庫） |
 
 ## 專案結構
 
@@ -141,7 +141,7 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 
 ### 課程問答
 
-學生在課程頁提問（每題 50 字以內、每天 5 題，網頁與 LINE 合併計算；教師在自己的課程測試不限次數）：
+學生在課程頁提問（每題 50 字以內、每天 30 題，網頁與 LINE 合併計算，直接由常見問題回覆的不計；教師在自己的課程測試不限次數）：
 
 1. 常見問題快取（只用於沒有對話歷史的提問）：文字相同或問題向量相似度 ≥ 0.95，直接沿用先前的回答
 2. 沒命中：只在這門課、已處理完成的影片中，以 pgvector 找出最相近的 15 個片段
@@ -163,7 +163,7 @@ deploy/          systemd 服務、nginx 設定、部署腳本
 
 ### 通知與儀表板
 
-- **站內通知**：頂部列顯示未讀數；影片處理完成時通知上傳的教師與已發布課程的修課學生，學生點通知直接開影片（另可設定 `VIDEO_DONE_EMAILS` 寄 Email 給指定地址）；管理員可發系統公告給所有啟用中的學生
+- **站內通知**：頂部列顯示未讀數；影片處理完成時通知上傳的教師與已發布課程的修課學生，學生點通知直接開影片（另可設定 `VIDEO_DONE_EMAILS`，影片處理完成或失敗時寄 Email 給指定地址）；管理員可發系統公告給所有啟用中的學生
 - **學習進度**：看到影片的 80% 或播完就算看完（YouTube 嵌入播放器透過 postMessage 回報進度）
 - **學生儀表板**：每門課的看完比例、本週提問數、最近的提問
 - **教師儀表板**：每門課的修課人數、平均看完比例、近 7 天提問與無法回答的題數、每支影片的觀看人數、近 14 天提問長條圖
