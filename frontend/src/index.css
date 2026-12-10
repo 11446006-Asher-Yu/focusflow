@@ -384,9 +384,9 @@ button.linkish:hover:not(:disabled) { background: none; color: var(--primary-dar
 .tool-icon { flex: none; width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--primary-text); }
 .lesson-list { list-style: none; margin: 0; padding: 0; }
 .lesson-list li + li { border-top: 1px solid #f0f2f5; }
-.lesson-list a { display: flex; align-items: center; gap: 14px; padding: 13px 8px; color: var(--heading); text-decoration: none; border-radius: 8px; }
-.lesson-list a:hover { background: #f7f9fc; }
-.lesson-list a:hover .lesson-title { color: var(--primary-text); }
+.lesson-list a, .lesson-list .lesson-btn { display: flex; align-items: center; gap: 14px; padding: 13px 8px; color: var(--heading); text-decoration: none; border-radius: 8px; }
+.lesson-list a:hover, .lesson-list .lesson-btn:hover:not(:disabled) { background: #f7f9fc; }
+.lesson-list a:hover .lesson-title, .lesson-list .lesson-btn:hover .lesson-title { color: var(--primary-text); }
 .lesson-no { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f0f2f5; color: #4a5462; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .lesson-list li.done .lesson-no { background: #e3f6ea; color: #15803d; }
 .lesson-title { flex: 1; min-width: 0; font-weight: 500; }
@@ -412,7 +412,7 @@ button.linkish:hover:not(:disabled) { background: none; color: var(--primary-dar
   .top-search { max-width: none; }
   .course-grid { grid-template-columns: 1fr; }
   .section-sub { border-left: 0; padding-left: 0; width: 100%; }
-  .lesson-list a { gap: 10px; flex-wrap: wrap; }
+  .lesson-list a, .lesson-list .lesson-btn { gap: 10px; flex-wrap: wrap; }
   .lesson-title { flex-basis: calc(100% - 44px); }
   .lesson-time { margin-left: 40px; }
   .lesson-list li.done .lesson-title { color: #4a5462; }
@@ -445,7 +445,7 @@ main > *:nth-child(n+4) { animation-delay: .09s; }
 main > .error, main > .ok, main > .notice { animation-delay: 0s; }
 
 /* 按鈕與可點的卡片：滑過稍微浮起、按下微縮再彈回 */
-button, .button-link, .tool-tile, .course-card, .chip, .ref, .conv, .bell, .avatar-btn, .section-more, .lesson-list a {
+button, .button-link, .tool-tile, .course-card, .chip, .ref, .conv, .bell, .avatar-btn, .section-more, .lesson-list a, .lesson-list .lesson-btn {
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease,
               box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-spring);
 }
@@ -453,7 +453,7 @@ button:active:not(:disabled), .button-link:active, .chip:active, .ref:active, .b
   transform: scale(.96); transition-duration: .08s;
 }
 .tool-tile:active, .course-card:active { transform: scale(.985); transition-duration: .08s; }
-.lesson-list a:active { transform: scale(.99); }
+.lesson-list a:active, .lesson-list .lesson-btn:active { transform: scale(.99); }
 .cover img { transition: transform .5s var(--ease-out); }
 .course-card:hover .cover img { transform: scale(1.04); }
 .hero-play { transition: transform var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease-out); }
@@ -501,4 +501,35 @@ details[open] > :not(summary) { animation: ff-rise .22s var(--ease-out) both; }
     animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
     transition-duration: .01ms !important; scroll-behavior: auto !important;
   }
+}
+
+/* 課程頁原地播放：按播放後播放器展開成整頁寬，課程資訊移到下方 */
+.course-hero { scroll-margin-top: 72px; }
+.course-hero.playing { grid-template-columns: 1fr; gap: 16px; align-items: stretch; }
+.player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0b0d12; border-radius: 14px; overflow: hidden; animation: ff-zoom .3s var(--ease-out) both; }
+.player-box > .yt-frame { position: absolute; inset: 0; margin: 0; aspect-ratio: auto; border-radius: 0; }
+.player-box > video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.player-box > .muted, .player-box > .error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: #cbd2dc; background: transparent; animation: none; }
+.player-box > .error { color: #fecaca; }
+.now-playing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.now-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.now-title h2 { margin: 0; font-size: 20px; line-height: 1.4; }
+.now-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.now-actions button { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.now-actions button:first-child:not(.ghost) { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.course-hero.playing .hero-info h1 { font-size: 22px; }
+/* 原本是連結、改成按鈕的元件：還原成卡片／列表的外觀 */
+button.hero-play { border: 0; padding: 0 0 0 4px; }
+button.hero-play:hover:not(:disabled) { background: rgba(255, 255, 255, .94); }
+button.tool-tile { width: 100%; border: 0; font: inherit; font-weight: 400; text-align: left; background: #fff; color: var(--heading); cursor: pointer; }
+button.tool-tile:hover:not(:disabled) { background: #fff; }
+.lesson-list .lesson-btn { width: 100%; border: 0; background: transparent; font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.lesson-list li.on .lesson-btn { background: var(--primary-soft); }
+.lesson-list li.on .lesson-no { background: var(--primary); color: #fff; }
+.lesson-list li.on .lesson-title { color: var(--primary-text); font-weight: 600; }
+@media (max-width: 560px) {
+  .player-box { border-radius: 10px; }
+  .now-playing { flex-direction: column; align-items: stretch; }
+  .now-actions button { width: 100%; justify-content: center; }
+  .now-actions button:first-child:not(.ghost) { max-width: none; }
 }

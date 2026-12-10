@@ -7,7 +7,8 @@ const YT_ORIGINS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com
 
 // 影片播放：已上傳 YouTube 用嵌入播放器（由 YouTube 承擔串流），否則播放主機上的檔案。
 // 兩種都從 start 秒開始。學生觀看時記錄開啟與看完（POST /api/videos/:id/views）。
-export default function ClipPlayer({ videoId, start = 0, className = '', courseId = null }) {
+// onRecorded(completed)：紀錄寫入成功後通知外層（課程頁用來即時更新清單狀態）
+export default function ClipPlayer({ videoId, start = 0, className = '', courseId = null, onRecorded = null }) {
   const { user } = useAuth()
   const ref = useRef(null)
   const iframe = useRef(null)
@@ -35,7 +36,7 @@ export default function ClipPlayer({ videoId, start = 0, className = '', courseI
     if (completed) sent.current.done = true
     api(`/api/videos/${videoId}/views`, {
       method: 'POST', body: { completed, course_id: courseId ? Number(courseId) : null },
-    })  // 記錄失敗不影響播放
+    }).then((res) => { if (res.ok) onRecorded?.(completed) })  // 記錄失敗不影響播放
   }
 
   // YouTube：透過 postMessage 收播放進度（嵌入網址加 enablejsapi=1）
