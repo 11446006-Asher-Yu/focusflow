@@ -45,6 +45,8 @@ export default function StudentHome() {
                 <div className="row-actions">
                   <Link className="button-link" to={`/courses/${c.course_id}`}>看影片</Link>
                   <Link className="button-link" to={`/courses/${c.course_id}/ask`}>提問</Link>
+                  <Link className="button-link" to={`/courses/${c.course_id}/teach`}>教 AI 學弟</Link>
+                  <Link className="button-link" to={`/courses/${c.course_id}/practice`}>SQL 練習</Link>
                 </div>
               </section>
             )

@@ -103,6 +103,11 @@ cd /srv/focusflow/backend
 | `SLIDE_MODEL` | （空白） | 讀投影片的 Gemini 模型；空白＝沿用 `GENERATION_MODEL` |
 | `SLIDE_SCENE_THRESHOLD` | 0.3 | 畫面切換門檻，越小擷取越多張（未拍板 candidate） |
 | `SLIDE_MAX_FRAMES` | 60 | 一支影片最多送幾張畫面，控制費用（未拍板 candidate）；實測 1 張約 1,300 token |
+| `TEACH_MAX_ROUNDS` | 3 | 教 AI 學弟：學生最多解釋幾次（未拍板 candidate） |
+| `TEACH_MAX_CHARS` | 600 | 教 AI 學弟：每次解釋的字數上限 |
+| `PRACTICE_DATABASE_URL` | （空白） | SQL 練習的沙盒資料庫；空白＝不開放 SQL 練習。**不可指向正式資料庫**，建立方式見下方「SQL 練習資料庫」 |
+| `PRACTICE_TIMEOUT_MS` | 3000 | 每條學生 SQL 的執行時間上限（未拍板 candidate） |
+| `PRACTICE_RUNS_PER_MINUTE` | 30 | 每人每分鐘最多執行／提交幾次（未拍板 candidate） |
 
 ### LINE
 
@@ -193,9 +198,25 @@ sudo systemctl start focusflow-api focusflow-worker
 - 備份和資料庫在同一顆磁碟，能防誤刪與資料損壞，**不能防整台主機或磁碟遺失**。要防這種情況需要另存到主機外（例如 Google Cloud 磁碟快照排程或 Cloud Storage，會產生少量費用，尚未設定）
 - 只備份資料庫；上傳的影片檔（`/srv/focusflow-data/storage`）沒有另外備份，遺失時需重新上傳
 
+## SQL 練習資料庫
+
+學生在「SQL 練習」寫的 SQL 在一個獨立的資料庫執行，和正式資料庫用不同的角色與資料庫，互相看不到：
+
+```bash
+sudo -u postgres psql <<'SQL'
+CREATE ROLE focusflow_practice LOGIN PASSWORD '（自行產生）' CONNECTION LIMIT 10;
+CREATE DATABASE focusflow_practice OWNER focusflow_practice;
+REVOKE ALL ON DATABASE focusflow_practice FROM PUBLIC;
+REVOKE ALL ON DATABASE focusflow FROM focusflow_practice;
+SQL
+```
+
+再把 `PRACTICE_DATABASE_URL=postgresql://focusflow_practice:密碼@localhost:5432/focusflow_practice` 寫進正式 `.env`。
+每次執行都在交易裡建隨機名稱的 schema、執行後 ROLLBACK，資料庫裡平常是空的。
+
 ## 資料保存期限與清除
 
-提問紀錄（`questions`，含引用片段 `question_sources`）與使用紀錄（`usage_logs`）保存 1 年，到期由管理員手動刪除（使用者決定，2026-12-04）：
+提問紀錄（`questions`，含引用片段 `question_sources`）、使用紀錄（`usage_logs`）、教 AI 學弟練習（`teach_sessions`）與 SQL 作答（`practice_attempts`）保存 1 年，到期由管理員手動刪除（使用者決定，2026-12-04）：
 
 ```bash
 cd /srv/focusflow/backend

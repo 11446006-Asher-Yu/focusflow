@@ -40,14 +40,20 @@ def normalize_question(text: str) -> str:
     return "".join(ch for ch in text if not (ch.isspace() or unicodedata.category(ch).startswith("P")))
 
 
-def clear_course_faqs(cur, course_ids) -> None:
+def clear_course_faqs(cur, course_ids) -> int:
     """影片處理完成、重新辨識、掛載或解除掛載時清除相關課程的快取（FR-16）。"""
     cur.execute("DELETE FROM faqs WHERE course_id = ANY(%s)", (list(course_ids),))
+    cleared = cur.rowcount
+    # 教 AI 學弟的建議主題也依影片內容產生，一起作廢（v0.13）
+    cur.execute("UPDATE courses SET teach_topics = NULL WHERE course_id = ANY(%s)", (list(course_ids),))
+    return cleared
 
 
 def clear_faqs_for_video(cur, video_id: int) -> None:
     cur.execute("DELETE FROM faqs WHERE course_id IN (SELECT course_id FROM course_videos WHERE video_id = %s)",
                 (video_id,))
+    cur.execute("UPDATE courses SET teach_topics = NULL "
+                "WHERE course_id IN (SELECT course_id FROM course_videos WHERE video_id = %s)", (video_id,))
 
 
 def used_today(cur, user_id: int) -> int:
@@ -147,7 +153,7 @@ def _faq_by_vector(cur, course_id: int, qvec: str) -> dict | None:
     return row if row and row["similarity"] >= settings.faq_similarity else None
 
 
-def _retrieve(cur, course_id: int, qvec: str) -> list[dict]:
+def _retrieve(cur, course_id: int, qvec: str, k: int | None = None) -> list[dict]:
     # pgvector 0.6 的 HNSW 先取 ef_search 個最近鄰再套用 WHERE；調高 ef_search，
     # 避免其他課程的片段佔滿候選名單、使這門課取不到 15 個
     cur.execute("SET LOCAL hnsw.ef_search = 200")
@@ -160,7 +166,7 @@ def _retrieve(cur, course_id: int, qvec: str) -> list[dict]:
            WHERE s.embedding IS NOT NULL AND s.embedding_model = %(rule)s
            ORDER BY s.embedding <=> %(q)s::vector
            LIMIT %(k)s""",
-        {"q": qvec, "c": course_id, "rule": EMBEDDING_RULE, "k": settings.qa_top_k},
+        {"q": qvec, "c": course_id, "rule": EMBEDDING_RULE, "k": k or settings.qa_top_k},
     )
     return cur.fetchall()
 

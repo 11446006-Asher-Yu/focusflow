@@ -9,6 +9,8 @@ import { Layout } from './Dashboard.jsx'
 import BatchPanel from './BatchPanel.jsx'
 import CourseStatsPanel from './CourseStatsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
+import { TeachReviewPanel } from './TeachPage.jsx'
+import { PracticePanel } from './PracticePage.jsx'
 
 const MAX_MB = 500
 const MAX_FILES = 10
@@ -91,6 +93,8 @@ export default function CoursePage() {
       </ul>
 
       <CourseStatsPanel courseId={courseId} refreshKey={videoKey} />
+      <PracticePanel courseId={courseId} />
+      <TeachReviewPanel courseId={courseId} />
       <RosterPanel courseId={courseId} />
       <DeleteCoursePanel course={course} />
     </Layout>

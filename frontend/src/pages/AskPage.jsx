@@ -191,7 +191,7 @@ function QuestionItem({ q, onPlay, onRetried }) {
   )
 }
 
-function VideoPlayer({ clip, courseId, onClose }) {
+export function VideoPlayer({ clip, courseId, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)

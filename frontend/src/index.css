@@ -241,3 +241,39 @@ button.danger { background: #b91c1c; }
 button.danger:hover:not(:disabled) { background: #991b1b; }
 .panel.danger-zone { border-color: #fecaca; }
 .panel.danger-zone h3 { color: #b91c1c; }
+
+/* 教 AI 學弟（v0.13） */
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.chip { padding: 5px 12px; border-radius: 999px; background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe; font-size: 14px; }
+.bubble .who { display: block; font-size: 13px; color: var(--primary); }
+.bubble p.pre { white-space: pre-wrap; }
+.askbox textarea { width: 100%; box-sizing: border-box; }
+.teach-feedback h4 { margin: 16px 0 6px; }
+.score-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.score-total { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 50%; background: #f1f5f9; }
+.score-total strong { font-size: 34px; line-height: 1; }
+.score-total span { font-size: 13px; color: var(--muted); }
+.score-total.completed { background: #dcfce7; color: #15803d; }
+.score-total.queued { background: #fef9c3; color: #a16207; }
+.score-total.failed { background: #fee2e2; color: #b91c1c; }
+.score-bars { flex: 1; min-width: 220px; display: grid; gap: 8px; }
+.score-bar { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 8px; font-size: 14px; }
+.score-bar .progress { height: 20px; }
+.fb-list { margin: 0; padding-left: 20px; line-height: 1.8; }
+.fb-list.good li::marker { color: #15803d; }
+.fb-list.miss li::marker { color: #a16207; }
+.fb-list.bad li::marker { color: #b91c1c; }
+.refs { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 4px; }
+.ref { padding: 1px 8px; font-size: 12px; background: #f8fafc; color: var(--primary); border: 1px solid var(--border); border-radius: 999px; }
+
+/* SQL 實作練習（v0.14） */
+.sql-editor { width: 100%; box-sizing: border-box; font-size: 14px; line-height: 1.5; tab-size: 2; white-space: pre; overflow-x: auto; }
+.result-table { margin-top: 8px; max-height: 360px; overflow: auto; }
+.result-table td { white-space: pre; }
+.schema-tables { display: grid; gap: 8px; margin-top: 10px; }
+.schema-table summary { cursor: pointer; }
+.diff-rows { margin: 4px 0 8px; padding-left: 20px; }
+.sql-block { margin: 6px 0; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; white-space: pre-wrap; }
+p.pre { white-space: pre-wrap; }
+label.check { flex-direction: row; align-items: center; gap: 6px; }
+.problem-card .form label { display: flex; flex-direction: column; gap: 4px; }

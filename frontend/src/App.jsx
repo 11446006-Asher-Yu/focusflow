@@ -14,6 +14,8 @@ import ProfilePage from './pages/ProfilePage.jsx'
 import WatchPage from './pages/WatchPage.jsx'
 import Register from './pages/Register.jsx'
 import StudentCoursePage from './pages/StudentCoursePage.jsx'
+import TeachHome, { TeachSession } from './pages/TeachPage.jsx'
+import PracticeHome, { PracticeSetPage } from './pages/PracticePage.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
 
 // 只允許特定角色進入；未登入導回登入頁，角色不符導回自己的首頁
@@ -75,6 +77,10 @@ export default function App() {
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
           <Route path="/courses/:courseId" element={<RequireRole role="student"><StudentCoursePage /></RequireRole>} />
           <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
+          <Route path="/courses/:courseId/teach" element={<RequireAuth><TeachHome /></RequireAuth>} />
+          <Route path="/teach/:sessionId" element={<RequireAuth><TeachSession /></RequireAuth>} />
+          <Route path="/courses/:courseId/practice" element={<RequireAuth><PracticeHome /></RequireAuth>} />
+          <Route path="/practice/:setId" element={<RequireAuth><PracticeSetPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

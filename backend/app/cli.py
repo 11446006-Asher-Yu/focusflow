@@ -76,12 +76,18 @@ PURGE_COUNTS = {
         "SELECT count(*) FROM question_sources qs JOIN questions q USING (question_id) "
         "WHERE q.asked_at < now() - make_interval(days => %(days)s)",
     "使用紀錄（usage_logs）": "SELECT count(*) FROM usage_logs WHERE created_at < now() - make_interval(days => %(days)s)",
+    "教 AI 學弟練習（teach_sessions，含對話與評分）":
+        "SELECT count(*) FROM teach_sessions WHERE created_at < now() - make_interval(days => %(days)s)",
+    "SQL 練習作答（practice_attempts）":
+        "SELECT count(*) FROM practice_attempts WHERE created_at < now() - make_interval(days => %(days)s)",
 }
 PURGE_STEPS = [
     "DELETE FROM questions WHERE asked_at < now() - make_interval(days => %(days)s)",
     """DELETE FROM conversations c WHERE c.updated_at < now() - make_interval(days => %(days)s)
          AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.conversation_id = c.conversation_id)""",
     "DELETE FROM usage_logs WHERE created_at < now() - make_interval(days => %(days)s)",
+    "DELETE FROM teach_sessions WHERE created_at < now() - make_interval(days => %(days)s)",
+    "DELETE FROM practice_attempts WHERE created_at < now() - make_interval(days => %(days)s)",
 ]
 
 
@@ -103,7 +109,7 @@ def purge_old_records(args: argparse.Namespace) -> int:
             print("已取消，沒有刪除任何資料")
             return 1
         deleted = [conn.execute(q, params).rowcount for q in PURGE_STEPS]
-    print(f"已刪除：提問 {deleted[0]} 筆、空對話 {deleted[1]} 筆、使用紀錄 {deleted[2]} 筆")
+    print(f"已刪除：提問 {deleted[0]} 筆、空對話 {deleted[1]} 筆、使用紀錄 {deleted[2]} 筆、教學練習 {deleted[3]} 筆、SQL 作答 {deleted[4]} 筆")
     return 0
 
 

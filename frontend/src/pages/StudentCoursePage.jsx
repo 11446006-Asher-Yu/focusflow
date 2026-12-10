@@ -31,6 +31,8 @@ export default function StudentCoursePage() {
         <h2>{course.title}</h2>
         <span className="muted small-inline">看完 {done}／{videos.length}</span>
         <span className="spacer" />
+        <Link className="button-link" to={`/courses/${courseId}/practice`}>SQL 練習</Link>
+        <Link className="button-link" to={`/courses/${courseId}/teach`}>教 AI 學弟</Link>
         <Link className="button-link" to={`/courses/${courseId}/ask`}>提問</Link>
       </div>
       {course.description && <p className="muted">{course.description}</p>}

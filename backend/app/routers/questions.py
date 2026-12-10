@@ -204,5 +204,4 @@ def clear_faqs(course_id: int, user: ManageUser):
     """教師或管理員手動清除課程的常見問題快取（FR-16）。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_manage(cur, course_id, user)
-        qa.clear_course_faqs(cur, [course_id])
-        return {"cleared": cur.rowcount}
+        return {"cleared": qa.clear_course_faqs(cur, [course_id])}

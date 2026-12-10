@@ -25,7 +25,7 @@ export function fmtSize(bytes) {
 }
 
 export const QUESTION_STATUS = { pending: '回答中', answered: '已回答', no_match: '無法回答', failed: '失敗' }
-export const USAGE_EVENT = { login: '登入', video_open: '開啟影片', video_complete: '看完影片', ask: '提問', line_bind: '綁定 LINE' }
+export const USAGE_EVENT = { login: '登入', video_open: '開啟影片', video_complete: '看完影片', ask: '提問', line_bind: '綁定 LINE', teach: '教 AI 學弟', practice: 'SQL 練習' }
 
 // 時間顯示（台灣時間）
 export function fmtDateTime(iso) {

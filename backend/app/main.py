@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import check_db, pool
-from .routers import (admin, auth, courses, enrollments, feedback, line, notifications, password_reset, questions, stats,
+from .routers import (admin, auth, courses, enrollments, feedback, line, notifications, password_reset, practice, questions, stats, teach,
                       video_batches, videos, youtube)
 
 
@@ -37,6 +37,8 @@ app.include_router(line.router)
 app.include_router(youtube.router)
 app.include_router(notifications.router)
 app.include_router(stats.router)
+app.include_router(teach.router)
+app.include_router(practice.router)
 app.include_router(admin.router)
 app.include_router(feedback.router)
 app.include_router(feedback.admin_router)

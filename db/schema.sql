@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.11，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.14，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
@@ -57,7 +57,8 @@ CREATE TABLE courses (
     status       VARCHAR(10)  NOT NULL DEFAULT 'draft'
                  CHECK (status IN ('draft', 'published', 'archived')),
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    teach_topics JSONB         -- 教 AI 學弟的建議主題快取；影片內容改變時清除（v0.13）
 );
 CREATE INDEX idx_courses_teacher ON courses(teacher_id);
 
@@ -342,7 +343,8 @@ CREATE TABLE usage_logs (
     user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
     course_id   BIGINT REFERENCES courses(course_id) ON DELETE SET NULL,
     event       VARCHAR(20) NOT NULL
-                CHECK (event IN ('login', 'video_open', 'video_complete', 'ask', 'line_bind')),
+                CONSTRAINT usage_logs_event_check
+                CHECK (event IN ('login', 'video_open', 'video_complete', 'ask', 'line_bind', 'teach', 'practice')),
     metadata    JSONB       NOT NULL DEFAULT '{}',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -383,6 +385,106 @@ CREATE TABLE feedback_attachments (
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_feedback_attachments_feedback ON feedback_attachments(feedback_id);
+
+-- ---------------------------------------------------------------------
+-- 7c. 教 AI 學弟（v0.13）：學生向 AI 學弟解釋主題，依課程片段評分；學生決定是否交給老師（shared_at）
+-- ---------------------------------------------------------------------
+CREATE TABLE teach_sessions (
+    session_id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id             BIGINT       NOT NULL REFERENCES users(user_id)     ON DELETE CASCADE,
+    course_id           BIGINT       NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    topic               VARCHAR(60)  NOT NULL,
+    status              VARCHAR(10)  NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'finished')),
+    score_accuracy      SMALLINT CHECK (score_accuracy BETWEEN 0 AND 100),       -- 正確性
+    score_completeness  SMALLINT CHECK (score_completeness BETWEEN 0 AND 100),   -- 完整性
+    score_clarity       SMALLINT CHECK (score_clarity BETWEEN 0 AND 100),        -- 清楚度
+    score_total         SMALLINT CHECK (score_total BETWEEN 0 AND 100),
+    feedback            JSONB,          -- {summary, correct[], missing[], wrong[]}，每項附引用片段 rank
+    shared_at           TIMESTAMPTZ,    -- 交給老師的時間；NULL＝只有自己看得到
+    prompt_tokens       INT NOT NULL DEFAULT 0 CHECK (prompt_tokens >= 0),
+    output_tokens       INT NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    finished_at         TIMESTAMPTZ,
+    CHECK ((status = 'finished') = (finished_at IS NOT NULL)),
+    CHECK (shared_at IS NULL OR status = 'finished')          -- 只有完成的練習能交給老師
+);
+CREATE INDEX teach_sessions_user_course ON teach_sessions (user_id, course_id, created_at DESC);
+CREATE INDEX teach_sessions_shared ON teach_sessions (course_id, shared_at DESC) WHERE shared_at IS NOT NULL;
+
+-- 對話回合：student＝學生的解釋、junior＝AI 學弟的提問
+CREATE TABLE teach_turns (
+    session_id  BIGINT      NOT NULL REFERENCES teach_sessions(session_id) ON DELETE CASCADE,
+    seq         SMALLINT    NOT NULL CHECK (seq >= 1),
+    role        VARCHAR(7)  NOT NULL CHECK (role IN ('student', 'junior')),
+    content     TEXT        NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id, seq)
+);
+
+-- 評分依據：開始練習時檢索到的課程片段快照（影片之後被刪除或重新辨識，回饋的引用仍可顯示）
+CREATE TABLE teach_sources (
+    session_id   BIGINT        NOT NULL REFERENCES teach_sessions(session_id) ON DELETE CASCADE,
+    rank         SMALLINT      NOT NULL CHECK (rank >= 1),
+    segment_id   BIGINT REFERENCES segments(segment_id) ON DELETE SET NULL,
+    video_id     BIGINT,
+    video_title  VARCHAR(200)  NOT NULL,
+    start_sec    NUMERIC(10,2) NOT NULL,
+    end_sec      NUMERIC(10,2) NOT NULL,
+    excerpt      TEXT          NOT NULL,
+    source       VARCHAR(6)    NOT NULL DEFAULT 'speech' CHECK (source IN ('speech', 'slide')),
+    PRIMARY KEY (session_id, rank)
+);
+
+-- ---------------------------------------------------------------------
+-- 7d. 實作練習區（v0.14）：SQL 查詢練習；AI 出草稿、教師驗證後上架；學生的 SQL 在獨立的練習資料庫執行
+-- ---------------------------------------------------------------------
+CREATE TABLE practice_sets (
+    set_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id     BIGINT       NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    kind          VARCHAR(10)  NOT NULL DEFAULT 'sql' CHECK (kind IN ('sql')),
+    title         VARCHAR(100) NOT NULL,
+    description   TEXT         NOT NULL DEFAULT '',     -- 情境說明
+    schema_sql    TEXT         NOT NULL,                -- 建立練習資料表與資料（CREATE TABLE、INSERT）
+    status        VARCHAR(10)  NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    ai_generated  BOOLEAN      NOT NULL DEFAULT FALSE,
+    created_by    BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX practice_sets_course ON practice_sets (course_id, created_at);
+
+CREATE TABLE practice_problems (
+    problem_id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    set_id             BIGINT       NOT NULL REFERENCES practice_sets(set_id) ON DELETE CASCADE,
+    position           SMALLINT     NOT NULL CHECK (position >= 1),
+    title              VARCHAR(100) NOT NULL,
+    prompt             TEXT         NOT NULL,
+    answer_sql         TEXT         NOT NULL,           -- 標準答案，不會傳給學生
+    order_matters      BOOLEAN      NOT NULL DEFAULT FALSE,
+    hint               TEXT         NOT NULL DEFAULT '',
+    status             VARCHAR(10)  NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    ai_generated       BOOLEAN      NOT NULL DEFAULT FALSE,
+    sources            JSONB        NOT NULL DEFAULT '[]',   -- 相關影片片段快照（答錯時給學生回去看）
+    answer_checked_at  TIMESTAMPTZ,                      -- 標準答案在目前的資料表上執行成功的時間
+    check_error        TEXT,                             -- 標準答案執行失敗的原因
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK (status = 'draft' OR answer_checked_at IS NOT NULL)    -- 標準答案驗證過才能上架
+);
+CREATE INDEX practice_problems_set ON practice_problems (set_id, position);
+
+CREATE TABLE practice_attempts (
+    attempt_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    problem_id  BIGINT      NOT NULL REFERENCES practice_problems(problem_id) ON DELETE CASCADE,
+    user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    sql_text    TEXT        NOT NULL,
+    is_correct  BOOLEAN     NOT NULL,
+    message     TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX practice_attempts_problem_user ON practice_attempts (problem_id, user_id);
+CREATE INDEX practice_attempts_user_time ON practice_attempts (user_id, created_at);
 
 -- ---------------------------------------------------------------------
 -- 8. 檢視表（衍生資料用查詢算出，不另存欄位）

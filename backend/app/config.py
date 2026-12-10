@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     qa_top_k: int = 15                           # 送入提示詞的片段數
     qa_history_turns: int = 3                    # 追問時帶入的前幾輪對話
     faq_similarity: float = 0.95                 # 常見問題快取的語意相似度門檻
+    # 教 AI 學弟（v0.13）：輪數、字數、評分依據片段數皆為暫定值（未拍板 candidate）
+    teach_max_rounds: int = 3                    # 學生最多解釋幾次，最後一次送出後自動評分
+    teach_max_chars: int = 600                   # 每次解釋的字數上限
+    teach_top_k: int = 8                         # 評分依據的片段數
+    # SQL 練習區（v0.14）：學生的 SQL 在獨立的練習資料庫執行；空白＝不開放
+    practice_database_url: str = ""
+    practice_timeout_ms: int = 3000              # 每條 SQL 的執行時間上限（未拍板 candidate）
+    practice_query_max_chars: int = 2000
+    practice_schema_max_chars: int = 20000
+    practice_runs_per_minute: int = 30           # 每人每分鐘最多執行／提交幾次（未拍板 candidate）
 
     # 外部服務
     gemini_api_key: str = ""

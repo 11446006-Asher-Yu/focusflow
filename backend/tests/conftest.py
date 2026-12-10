@@ -21,6 +21,7 @@ os.environ["SMTP_HOST"] = ""                # 測試不寄真信（用 monkeypat
 os.environ["VIDEO_DONE_EMAILS"] = ""        # 正式站 .env 可能設了影片完成通知信
 os.environ["DAILY_QUESTION_LIMIT"] = "5"    # 測試以 5 題驗證上限邏輯（與正式站的設定無關）
 os.environ["DEMO_COURSE_ID"] = "0"         # 正式站 .env 可能開了展示模式
+os.environ["PRACTICE_DATABASE_URL"] = TEST_URL   # SQL 練習沙盒在測試資料庫裡建暫時 schema（一律 ROLLBACK）
 
 from fastapi.testclient import TestClient  # noqa: E402
 
