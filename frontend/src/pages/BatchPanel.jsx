@@ -33,10 +33,33 @@ export default function BatchPanel({ courseId, refreshKey, onChanged }) {
     else setError(errorMessage(res))
   }
 
+  // 沒有處理中的批次時收合，只顯示一行摘要
+  if (!active && !batches.some((b) => b.retryable > 0)) {
+    return (
+      <details className="panel batch-collapsed">
+        <summary><strong>最近的批次上傳</strong><span className="muted small-inline">最近 {Math.min(batches.length, SHOW)} 批都已處理完（點開查看）</span></summary>
+        {error && <p className="error">{error}</p>}
+        <BatchList batches={batches} retry={retry} />
+      </details>
+    )
+  }
   return (
     <section className="panel">
       <h3>最近的批次上傳</h3>
       {error && <p className="error">{error}</p>}
+      <BatchList batches={batches} retry={retry} />
+    </section>
+  )
+}
+
+function summarize(counts) {
+  return Object.entries(counts)
+    .map(([state, n]) => `${BATCH_ITEM_STATE[state]} ${n}`)
+    .join('、')
+}
+
+function BatchList({ batches, retry }) {
+  return (
       <ul className="list batches">
         {batches.slice(0, SHOW).map((b) => (
           <li key={b.batch_id}>
@@ -66,12 +89,5 @@ export default function BatchPanel({ courseId, refreshKey, onChanged }) {
           </li>
         ))}
       </ul>
-    </section>
   )
-}
-
-function summarize(counts) {
-  return Object.entries(counts)
-    .map(([state, n]) => `${BATCH_ITEM_STATE[state]} ${n}`)
-    .join('、')
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import {
@@ -16,9 +16,21 @@ const MAX_MB = 500
 const MAX_FILES = 10
 const POLL_MS = 5000
 
-// 教師的課程頁：課程狀態、上傳影片、加入既有影片、處理進度、重試、查看逐字稿、移出／刪除影片、修課名單
+// 課程管理的分頁（每個分頁有自己的網址 /teacher/courses/:id/:tab）
+const TABS = [
+  { key: 'overview', label: '總覽' },
+  { key: 'videos', label: '影片' },
+  { key: 'students', label: '學生' },
+  { key: 'practice', label: 'SQL 練習' },
+  { key: 'teach', label: '教 AI 學弟' },
+  { key: 'settings', label: '設定' },
+]
+
+// 教師的課程頁：依功能分頁——總覽（統計）、影片（上傳、加入、處理）、學生（修課名單）、SQL 練習、教 AI 學弟、設定（狀態、刪除）
 export default function CoursePage() {
-  const { courseId } = useParams()
+  const { courseId, tab: tabParam } = useParams()
+  const [showUpload, setShowUpload] = useState(false)
+  const [showMount, setShowMount] = useState(false)
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState([])
   const [error, setError] = useState('')
@@ -60,6 +72,11 @@ export default function CoursePage() {
   }
   if (!course) return <Layout><p className="muted">載入中…</p></Layout>
 
+  // 沒指定分頁時：還沒有影片先到「影片」（第一件事是上傳），否則到「總覽」
+  const tab = TABS.some((t) => t.key === tabParam) ? tabParam : (videos.length === 0 ? 'videos' : 'overview')
+  const base = `/teacher/courses/${courseId}`
+  const processing = videos.filter((v) => v.status === 'queued' || v.status === 'processing').length
+
   return (
     <Layout>
       <p className="small"><Link to="/teacher">← 我的課程</Link></p>
@@ -70,34 +87,85 @@ export default function CoursePage() {
         <Link className="button-link" to={`/courses/${courseId}/ask`}>問答測試</Link>
         {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>發布</button>}
         {course.status === 'published' && <button className="ghost" onClick={() => setStatus('draft')}>改回草稿</button>}
-        {course.status !== 'archived' && (
-          <button className="ghost" onClick={() => {
-            if (window.confirm(`封存「${course.title}」？學生將看不到這門課，資料都會保留，之後可以重新發布。`)) setStatus('archived')
-          }}>封存</button>
-        )}
       </div>
       {course.status === 'archived' && <p className="muted small">已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留；按「發布」可重新開放。</p>}
-      {course.description && <p className="muted">{course.description}</p>}
+      {course.description && <p className="muted course-desc">{course.description}</p>}
+
+      <nav className="course-tabs" role="tablist" aria-label="課程管理">
+        {TABS.map((t) => (
+          <NavLink key={t.key} to={`${base}/${t.key}`} role="tab" aria-selected={tab === t.key}
+                   className={tab === t.key ? 'on' : ''} replace={false}>
+            {t.label}
+            {t.key === 'videos' && processing > 0 && <span className="tab-count" title="處理中">{processing}</span>}
+          </NavLink>
+        ))}
+      </nav>
       {error && <p className="error">{error}</p>}
 
-      <UploadPanel courseId={courseId} onUploaded={() => { load(); setBatchKey((k) => k + 1) }} />
-      <BatchPanel courseId={courseId} refreshKey={batchKey} onChanged={load} />
-      <MountPanel courseId={courseId} onMounted={load} refreshKey={videoKey} />
+      <div className="tab-body" key={tab}>
+        {tab === 'overview' && <CourseStatsPanel courseId={courseId} refreshKey={videoKey} summary videoCount={videos.length} />}
 
-      <h3>影片</h3>
-      {videos.length === 0 && <p className="muted">還沒有影片。</p>}
-      <ul className="list videos">
-        {videos.map((v) => (
-          <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady} />
-        ))}
-      </ul>
+        {tab === 'videos' && <>
+          <div className="tab-toolbar">
+            <button onClick={() => { setShowUpload(!showUpload); setShowMount(false) }} aria-expanded={showUpload}>
+              {showUpload ? '收起上傳' : '＋ 上傳影片'}
+            </button>
+            <button className="ghost" onClick={() => { setShowMount(!showMount); setShowUpload(false) }} aria-expanded={showMount}>
+              {showMount ? '收起' : '加入既有影片'}
+            </button>
+            <span className="muted small-inline">共 {videos.length} 支{processing > 0 && `，${processing} 支處理中`}</span>
+          </div>
+          {showUpload && <UploadPanel courseId={courseId} onUploaded={() => { load(); setBatchKey((k) => k + 1) }} />}
+          {showMount && <MountPanel courseId={courseId} onMounted={load} refreshKey={videoKey} />}
+          <BatchPanel courseId={courseId} refreshKey={batchKey} onChanged={load} />
+          {videos.length === 0 && !showUpload && (
+            <section className="empty-hero">
+              <h3>還沒有影片</h3>
+              <p className="muted">上傳上課影片後，系統會轉成逐字稿，學生就能看影片、向 AI 提問。</p>
+              <button onClick={() => setShowUpload(true)}>上傳第一支影片</button>
+            </section>
+          )}
+          <ul className="list videos">
+            {videos.map((v) => (
+              <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady} />
+            ))}
+          </ul>
+        </>}
 
-      <CourseStatsPanel courseId={courseId} refreshKey={videoKey} />
-      <PracticePanel courseId={courseId} />
-      <TeachReviewPanel courseId={courseId} />
-      <RosterPanel courseId={courseId} />
-      <DeleteCoursePanel course={course} />
+        {tab === 'students' && <RosterPanel courseId={courseId} />}
+        {tab === 'practice' && <PracticePanel courseId={courseId} />}
+        {tab === 'teach' && <TeachReviewPanel courseId={courseId} />}
+
+        {tab === 'settings' && <>
+          <CourseStatusPanel course={course} onStatus={setStatus} />
+          <DeleteCoursePanel course={course} />
+        </>}
+      </div>
     </Layout>
+  )
+}
+
+// 課程狀態：發布、改回草稿、封存（封存不常用，放在設定分頁避免誤按）
+function CourseStatusPanel({ course, onStatus }) {
+  const HINT = {
+    draft: '草稿：只有你看得到，學生看不到這門課。',
+    published: '已發布：修課學生看得到這門課，可以看影片、提問與練習。',
+    archived: '已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留，之後可以重新發布。',
+  }
+  return (
+    <section className="panel">
+      <h3>課程狀態</h3>
+      <p><span className={`badge ${course.status}`}>{COURSE_STATUS[course.status]}</span> <span className="muted small-inline">{HINT[course.status]}</span></p>
+      <div className="row-actions">
+        {course.status !== 'published' && <button onClick={() => onStatus('published')}>{course.status === 'archived' ? '重新發布' : '發布'}</button>}
+        {course.status === 'published' && <button className="ghost" onClick={() => onStatus('draft')}>改回草稿</button>}
+        {course.status !== 'archived' && (
+          <button className="ghost" onClick={() => {
+            if (window.confirm(`封存「${course.title}」？學生將看不到這門課，資料都會保留，之後可以重新發布。`)) onStatus('archived')
+          }}>封存課程</button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -316,7 +384,15 @@ function MountPanel({ courseId, onMounted, refreshKey }) {
     })
   }, [courseId, refreshKey])
 
-  if (!candidates || candidates.length === 0) return null
+  if (!candidates) return null
+  if (candidates.length === 0) {
+    return (
+      <section className="panel">
+        <h3>加入既有影片</h3>
+        <p className="muted">目前沒有可以加入的影片。你在其他課程上傳過的影片會出現在這裡，加入後不用重新上傳與辨識。</p>
+      </section>
+    )
+  }
 
   async function mount(e) {
     e.preventDefault()

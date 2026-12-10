@@ -533,3 +533,27 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
   .now-actions button { width: 100%; justify-content: center; }
   .now-actions button:first-child:not(.ghost) { max-width: none; }
 }
+
+/* 教師課程頁分頁（2026-12-10） */
+.course-desc { margin: 4px 0 0; }
+.course-tabs { position: sticky; top: 62px; z-index: 5; display: flex; gap: 4px; margin: 18px -4px 4px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; background: var(--bg-tabs, #f5f7f9); border-bottom: 1px solid var(--border); }
+.course-tabs::-webkit-scrollbar { display: none; }
+.course-tabs a { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 12px 14px; color: #4a5462; text-decoration: none; font-weight: 500; white-space: nowrap; transition: color var(--dur-fast) ease; }
+.course-tabs a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); transform: scaleX(0); transition: transform var(--dur) var(--ease-out); }
+.course-tabs a:hover { color: var(--primary-text); }
+.course-tabs a.on { color: var(--primary-text); }
+.course-tabs a.on::after { transform: none; }
+.tab-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.tab-body > * { animation: ff-rise var(--dur) var(--ease-out) both; }
+.tab-body > .panel:first-child, .tab-body > .kpis:first-child { margin-top: 20px; }
+.tab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0 4px; }
+.overview-kpis .kpi { background: #fff; border: 0; box-shadow: var(--shadow); border-radius: var(--radius); padding: 16px 18px; }
+.batch-collapsed { padding: 14px 20px; }
+.batch-collapsed > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; cursor: pointer; }
+.batch-collapsed[open] > summary { margin-bottom: 10px; }
+.tab-body .empty-hero { margin: 20px 0; }
+.tab-body .empty-hero button { margin-top: 8px; }
+@media (max-width: 560px) {
+  .course-tabs { top: 54px; margin-left: -14px; margin-right: -14px; padding: 0 10px; }
+  .course-tabs a { padding: 11px 10px; }
+}

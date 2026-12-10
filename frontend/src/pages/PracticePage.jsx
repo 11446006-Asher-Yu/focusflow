@@ -95,7 +95,7 @@ export default function PracticeHome() {
     })
   }, [courseId])
 
-  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
+  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}/practice`
   if (error) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
   if (!course || !data) return <Layout><p className="muted">載入中…</p></Layout>
 
@@ -284,7 +284,7 @@ function PracticeEditor({ data, setData, reload }) {
   async function removeSet() {
     if (!window.confirm(`刪除題組「${data.title}」？題目與所有學生的作答紀錄都會永久刪除，無法復原。`)) return
     const r = await api(`/api/practice/sets/${data.set_id}`, { method: 'DELETE' })
-    if (r.ok) navigate(`/teacher/courses/${data.course_id}`)
+    if (r.ok) navigate(`/teacher/courses/${data.course_id}/practice`)
     else setError(errorMessage(r))
   }
 
@@ -300,7 +300,7 @@ function PracticeEditor({ data, setData, reload }) {
   const nameOf = Object.fromEntries(data.problems.map((p, i) => [p.problem_id, `第 ${i + 1} 題`]))
   return (
     <Layout>
-      <p className="small"><Link to={`/teacher/courses/${data.course_id}`}>← 回到課程管理</Link></p>
+      <p className="small"><Link to={`/teacher/courses/${data.course_id}/practice`}>← 回到課程管理（SQL 練習）</Link></p>
       <div className="heading-row">
         <h2>練習題組：{data.title}</h2>
         <span className={`badge ${data.status === 'published' ? 'published' : ''}`}>{data.status === 'published' ? '已上架' : '草稿'}</span>

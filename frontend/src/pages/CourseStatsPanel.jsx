@@ -3,7 +3,8 @@ import { api, errorMessage } from '../api.js'
 import { fmtDateTime, pct } from '../labels.js'
 
 // 教師課程頁的「觀看與提問」：每支影片的觀看／看完人數、近 14 天每日提問、最近無法回答的問題
-export default function CourseStatsPanel({ courseId, refreshKey }) {
+// summary：總覽分頁上方加數字摘要（修課人數、影片數、近 7 天提問、平均看完比例）
+export default function CourseStatsPanel({ courseId, refreshKey, summary = false, videoCount = null }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -17,8 +18,20 @@ export default function CourseStatsPanel({ courseId, refreshKey }) {
   if (error) return <section className="panel"><h3>觀看與提問</h3><p className="error">{error}</p></section>
   if (!data) return null
   const max = Math.max(1, ...data.daily.map((d) => d.questions))
+  const q7 = data.daily.slice(-7).reduce((s, d) => s + d.questions, 0)
+  const avgDone = data.videos.length && data.students
+    ? pct(data.videos.reduce((s, v) => s + (v.completers ?? 0), 0), data.videos.length * data.students) : null
 
   return (
+    <>
+    {summary && (
+      <div className="kpis overview-kpis">
+        <div className="kpi"><span>修課學生</span><span className="kpi-n">{data.students}</span></div>
+        <div className="kpi"><span>影片</span><span className="kpi-n">{videoCount ?? data.videos.length}</span></div>
+        <div className="kpi"><span>近 7 天提問</span><span className="kpi-n">{q7}</span></div>
+        <div className="kpi"><span>平均看完比例</span><span className="kpi-n">{avgDone === null ? '—' : `${avgDone}%`}</span></div>
+      </div>
+    )}
     <section className="panel">
       <h3>觀看與提問</h3>
       <p className="muted small-inline">有效修課 {data.students} 人；看到影片 80% 或播完算看完。</p>
@@ -75,5 +88,6 @@ export default function CourseStatsPanel({ courseId, refreshKey }) {
         )}
       <p className="muted small-inline">這些問題影片裡找不到答案，可以考慮補充教材或在課堂上說明。</p>
     </section>
+    </>
   )
 }

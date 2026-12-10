@@ -42,7 +42,7 @@ export default function TeachHome() {
     else setError(errorMessage(res))
   }
 
-  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
+  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}/teach`
   if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
   if (!course || !data) return <Layout><p className="muted">載入中…</p></Layout>
 
@@ -161,7 +161,7 @@ export function TeachSession() {
 
   const owner = s.viewer === 'owner'
   const active = s.status === 'active'
-  const back = owner ? `/courses/${s.course_id}/teach` : `/teacher/courses/${s.course_id}`
+  const back = owner ? `/courses/${s.course_id}/teach` : `/teacher/courses/${s.course_id}/teach`
   const lastRound = s.rounds_used + 1 >= s.max_rounds
 
   return (

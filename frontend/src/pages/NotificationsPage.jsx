@@ -49,7 +49,7 @@ export default function NotificationsPage() {
     if (n.type === 'video_completed' && user.role === 'student' && n.video_id) {
       navigate(`/videos/${n.video_id}${n.course_id ? `?course=${n.course_id}` : ''}`)   // 學生：直接開影片
     } else if (n.type === 'video_completed' && n.course_id && user.role !== 'student') {
-      navigate(`/teacher/courses/${n.course_id}`)
+      navigate(`/teacher/courses/${n.course_id}/videos`)   // 教師：到影片分頁看處理結果
     } else {
       setOpen(open === n.notification_id ? null : n.notification_id)
     }

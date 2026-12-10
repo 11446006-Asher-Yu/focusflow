@@ -70,6 +70,7 @@ export default function App() {
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
           <Route path="/teacher/courses/:courseId" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
+          <Route path="/teacher/courses/:courseId/:tab" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
