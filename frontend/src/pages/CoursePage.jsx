@@ -6,6 +6,7 @@ import {
   COURSE_STATUS, SEGMENT_LANGUAGE, SPEECH_LANGUAGE, SPEECH_LANGUAGE_HINT, VIDEO_STATUS, fmtSize, fmtTime,
 } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import ClipPlayer from './ClipPlayer.jsx'
 import BatchPanel from './BatchPanel.jsx'
 import CourseStatsPanel from './CourseStatsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
@@ -31,6 +32,8 @@ export default function CoursePage() {
   const { courseId, tab: tabParam } = useParams()
   const [showUpload, setShowUpload] = useState(false)
   const [showMount, setShowMount] = useState(false)
+  const [player, setPlayer] = useState(null)   // 老師預覽中的影片 { id, start, n }：同時只展開一支
+  const playAt = useCallback((id, start = 0) => setPlayer((p) => ({ id, start, n: (p?.n || 0) + 1 })), [])
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState([])
   const [error, setError] = useState('')
@@ -127,7 +130,8 @@ export default function CoursePage() {
           )}
           <ul className="list videos">
             {videos.map((v) => (
-              <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady} />
+              <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady}
+                    player={player?.id === v.video_id ? player : null} playAt={playAt} onClosePlayer={() => setPlayer(null)} />
             ))}
           </ul>
         </>}
@@ -428,7 +432,8 @@ function MountPanel({ courseId, onMounted, refreshKey }) {
   )
 }
 
-function VideoRow({ video: v, courseId, onChanged, ytReady }) {
+// player：這支影片正在預覽時為 { start, n }；playAt(id, 秒數) 展開播放器並從該秒開始（逐字稿點段落也用它）
+function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onClosePlayer }) {
   const { user } = useAuth()
   const [segments, setSegments] = useState(null)
   const [open, setOpen] = useState(false)
@@ -490,9 +495,24 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
     setOpen(!open)
   }
 
+  const rowRef = useRef(null)
+  // 逐字稿點段落：展開（或重新載入）播放器從該時間點播放，並捲回播放器
+  function seekTo(sec) {
+    playAt(v.video_id, sec)
+    requestAnimationFrame(() => rowRef.current?.querySelector('.teacher-player, .video-head')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
   return (
-    <li>
+    <li ref={rowRef}>
       <div className="video-head">
+        {v.status === 'completed' && (
+          <button className={`play-btn ${player ? 'on' : ''}`} aria-expanded={!!player}
+                  aria-label={player ? `收起 ${v.title} 的播放器` : `播放 ${v.title}`} title={player ? '收起播放器' : '播放'}
+                  onClick={() => (player ? onClosePlayer() : playAt(v.video_id, 0))}>
+            {player ? '■' : '▶'}
+          </button>
+        )}
         <strong>{v.title}</strong>
         <span className={`badge ${v.status}`}>{VIDEO_STATUS[v.status]}</span>
         {v.duration_sec && <span className="muted small-inline">{fmtTime(v.duration_sec)}</span>}
@@ -526,6 +546,18 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
           </select>
         )}
       </div>
+      {player && (
+        <div className="teacher-player">
+          <div className="player-box">
+            <ClipPlayer key={`${v.video_id}-${player.n}`} videoId={v.video_id} start={player.start} courseId={courseId} />
+          </div>
+          <div className="row-actions">
+            <span className="muted small-inline">預覽不會計入學生觀看統計{v.segment_count > 0 && '；打開逐字稿點任一段可跳到該時間點'}</span>
+            <span className="spacer" />
+            <button className="ghost" onClick={onClosePlayer}>收起播放器</button>
+          </div>
+        </div>
+      )}
       {v.status === 'processing' && <p className="muted small">正在辨識語音與建立索引，長影片需要數分鐘。</p>}
       {v.status === 'failed' && <p className="error small">{v.error_message || '處理失敗'}</p>}
       {v.status === 'completed' && v.slides_status === 'none' && <p className="muted small">畫面中沒有辨識到投影片文字，問答只使用逐字稿。</p>}
@@ -541,10 +573,13 @@ function VideoRow({ video: v, courseId, onChanged, ytReady }) {
         <ol className="transcript">
           {segments.map((s) => (
             <li key={s.seq}>
-              <span className="ts">{fmtTime(s.start_sec)}</span>
-              {s.source === 'slide' && <span className="lang">投影片</span>}
-              {v.speech_language === 'mixed' && s.source !== 'slide' && s.language && <span className="lang">{SEGMENT_LANGUAGE[s.language]}</span>}
-              {s.text}
+              <button className="seg-btn" title={`從 ${fmtTime(s.start_sec)} 開始播放`}
+                      disabled={v.status !== 'completed'} onClick={() => seekTo(s.start_sec)}>
+                <span className="ts">{fmtTime(s.start_sec)}</span>
+                {s.source === 'slide' && <span className="lang">投影片</span>}
+                {v.speech_language === 'mixed' && s.source !== 'slide' && s.language && <span className="lang">{SEGMENT_LANGUAGE[s.language]}</span>}
+                {s.text}
+              </button>
             </li>
           ))}
         </ol>

@@ -557,3 +557,14 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
   .course-tabs { top: 54px; margin-left: -14px; margin-right: -14px; padding: 0 10px; }
   .course-tabs a { padding: 11px 10px; }
 }
+
+/* 教師影片列：播放預覽與逐字稿跳時間點 */
+.play-btn { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; }
+.play-btn.on { background: var(--primary-dark); }
+.teacher-player { margin: 12px 0 4px; scroll-margin-top: 130px; }
+.teacher-player .row-actions { margin-top: 8px; align-items: center; }
+.list.videos .video-head { scroll-margin-top: 130px; }
+.transcript .seg-btn { display: block; width: 100%; padding: 2px 6px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 400; text-align: left; line-height: inherit; cursor: pointer; }
+.transcript .seg-btn:hover:not(:disabled) { background: var(--primary-soft); }
+.transcript .seg-btn:hover:not(:disabled) .ts { color: var(--primary-text); text-decoration: underline; }
+.transcript .seg-btn:disabled { cursor: default; }
