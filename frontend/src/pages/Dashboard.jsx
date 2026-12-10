@@ -1,10 +1,11 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { ROLE_LABEL, useAuth } from '../auth.jsx'
 import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
+import { IconBell, IconDown, IconSearch } from '../icons.jsx'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
 let unread = 0
@@ -45,17 +46,14 @@ export function Layout({ children }) {
   return (
     <>
       <header className="topbar">
-        <Link className="brand-link" to="/"><strong>FocusFlow</strong></Link>
-        <span className="tag">{ROLE_LABEL[user.role]}</span>
-        <span className="spacer" />
-        <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`}>
-          通知{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
-        </Link>
-        {user.role !== 'admin' && (
-          <Link className="feedback-link" to="/feedback" state={{ from: location.pathname }}>回報問題</Link>
-        )}
-        <Link className="user-link" to="/profile" title="個人資料">{user.name}</Link>
-        <button className="ghost" onClick={logout}>登出</button>
+        <div className="topbar-inner">
+          <Link className="brand-link" to="/"><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
+          {user.role === 'student' ? <TopSearch /> : <span className="spacer" />}
+          <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`} title="通知">
+            <IconBell size={22} />{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
+          </Link>
+          <UserMenu user={user} from={location.pathname} onLogout={logout} />
+        </div>
       </header>
       <main>
         {user.must_change_password && (
@@ -67,6 +65,60 @@ export function Layout({ children }) {
         {children}
       </main>
     </>
+  )
+}
+
+// 頂部搜尋（學生）：搜尋自己的課程，結果顯示在首頁
+function TopSearch() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const location = useLocation()
+  const [q, setQ] = useState(location.pathname === '/student' ? params.get('q') ?? '' : '')
+  useEffect(() => { if (location.pathname !== '/student') setQ('') }, [location.pathname])
+  function submit(e) {
+    e.preventDefault()
+    navigate(q.trim() ? `/student?q=${encodeURIComponent(q.trim())}` : '/student')
+  }
+  return (
+    <form className="top-search" role="search" onSubmit={submit}>
+      <IconSearch size={18} />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋我的課程" aria-label="搜尋我的課程" />
+    </form>
+  )
+}
+
+// 頭像選單：個人資料、LINE 綁定、回報問題、登出
+function UserMenu({ user, from, onLogout }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  const location = useLocation()
+  useEffect(() => { setOpen(false) }, [location.pathname])
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <div className="user-menu" ref={ref}>
+      <button className="avatar-btn" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={user.name}>
+        <span className="avatar" aria-hidden="true">{(user.name || '?').trim().slice(0, 1).toUpperCase()}</span>
+        <span className="avatar-name">{user.name}</span>
+        <IconDown size={16} />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
+          <Link role="menuitem" to="/profile">個人資料</Link>
+          {user.role === 'student' && <Link role="menuitem" to="/line">LINE 綁定</Link>}
+          <Link role="menuitem" to="/notifications">通知</Link>
+          {user.role !== 'admin' && <Link role="menuitem" to="/feedback" state={{ from }}>回報問題</Link>}
+          <button role="menuitem" className="menu-logout" onClick={onLogout}>登出</button>
+        </div>
+      )}
+    </div>
   )
 }
 
