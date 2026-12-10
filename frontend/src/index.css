@@ -417,3 +417,88 @@ button.linkish:hover:not(:disabled) { background: none; color: var(--primary-dar
   .lesson-time { margin-left: 40px; }
   .lesson-list li.done .lesson-title { color: #4a5462; }
 }
+
+/* ===== 動態效果（2026-12-10）：短、先快後慢、只用透明度／縮放／小位移 ===== */
+:root {
+  --ease-out: cubic-bezier(.22, .8, .24, 1);        /* 先快後慢 */
+  --ease-spring: cubic-bezier(.34, 1.28, .64, 1);   /* 輕微回彈，不晃動 */
+  --dur-fast: .15s;
+  --dur: .26s;
+}
+@keyframes ff-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ff-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ff-pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes ff-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.97) translateY(-3px); } }
+@keyframes ff-zoom { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes ff-grow-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes ff-grow-y { from { transform: scaleY(0); } to { transform: none; } }
+
+/* 換頁：每個頁面的內容淡入並輕微上移；載入完成後出現的內容也一樣 */
+main > * { animation: ff-rise var(--dur) var(--ease-out) both; }
+main > *:nth-child(2) { animation-delay: .03s; }
+main > *:nth-child(3) { animation-delay: .06s; }
+main > *:nth-child(n+4) { animation-delay: .09s; }
+.doc { animation: ff-rise var(--dur) var(--ease-out) both; }
+
+/* 新出現的結果：問答、教 AI 學弟的對話、批改結果與提示訊息 */
+.qa-item, .bubble, .ok, .error, .notice, .result-table, .diff-rows, .teach-feedback { animation: ff-rise var(--dur) var(--ease-out) both; }
+main > .error, main > .ok, main > .notice { animation-delay: 0s; }
+
+/* 按鈕與可點的卡片：滑過稍微浮起、按下微縮再彈回 */
+button, .button-link, .tool-tile, .course-card, .chip, .ref, .conv, .bell, .avatar-btn, .section-more, .lesson-list a {
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease,
+              box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-spring);
+}
+button:active:not(:disabled), .button-link:active, .chip:active, .ref:active, .bell:active, .avatar-btn:active {
+  transform: scale(.96); transition-duration: .08s;
+}
+.tool-tile:active, .course-card:active { transform: scale(.985); transition-duration: .08s; }
+.lesson-list a:active { transform: scale(.99); }
+.cover img { transition: transform .5s var(--ease-out); }
+.course-card:hover .cover img { transform: scale(1.04); }
+.hero-play { transition: transform var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease-out); }
+.hero-play:active { transform: scale(.94); }
+
+/* 選中狀態平滑換色 */
+.list > li, .notif, .tabs button, .source, tr td { transition: background-color var(--dur) ease, border-color var(--dur) ease, box-shadow var(--dur) var(--ease-out); }
+.top-search { transition: background-color var(--dur) ease, border-color var(--dur) ease, box-shadow var(--dur) ease; }
+.top-search:focus-within { box-shadow: 0 0 0 4px var(--primary-soft); }
+input, textarea, select { transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease; }
+
+/* 登入身分切換：白色底塊滑到選中的那一邊 */
+.segmented.slider { position: relative; isolation: isolate; }
+.segmented.slider::before {
+  content: ""; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px;
+  width: calc((100% - 6px) / var(--n, 2));
+  transform: translateX(calc(var(--i, 0) * 100%));
+  background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+  transition: transform .32s var(--ease-spring);
+}
+.segmented.slider button.on { background: transparent; box-shadow: none; }
+.segmented.slider button { transition: color var(--dur) ease; }
+
+/* 頭像選單：從右上角輕輕彈出、淡出 */
+.menu { transform-origin: top right; animation: ff-pop .18s var(--ease-out) both; }
+.menu.closing { animation: ff-pop-out .14s ease-in both; pointer-events: none; }
+.avatar-btn > svg { transition: transform var(--dur) var(--ease-out); }
+.avatar-btn[aria-expanded="true"] > svg { transform: rotate(180deg); }
+
+/* 影片視窗：背景淡入、內容輕微放大 */
+.modal { animation: ff-fade .2s ease both; }
+.modal-body { animation: ff-zoom .26s var(--ease-out) both; }
+
+/* 進度條、分數條、長條圖：出現時從 0 長到目前的值，之後數值改變平滑過渡 */
+.meter > span, .progress > div { transform-origin: left center; animation: ff-grow-x .7s var(--ease-out) both; transition: width .5s var(--ease-out); }
+.bar-fill { transform-origin: bottom center; animation: ff-grow-y .6s var(--ease-out) both; }
+.score-total { animation: ff-zoom .4s var(--ease-spring) both; }
+
+/* 展開區塊（資料表預覽等） */
+details[open] > :not(summary) { animation: ff-rise .22s var(--ease-out) both; }
+
+/* 系統設定「減少動態效果」時關閉所有動畫 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}

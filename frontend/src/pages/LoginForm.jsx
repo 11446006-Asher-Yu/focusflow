@@ -32,7 +32,8 @@ export default function LoginForm({ roles, submitLabel = '登入' }) {
   return (
     <form onSubmit={onSubmit} className="form">
       {roles.length > 1 && (
-        <div className="segmented" role="radiogroup" aria-label="登入身分">
+        <div className="segmented slider" role="radiogroup" aria-label="登入身分"
+             style={{ '--n': roles.length, '--i': Math.max(0, roles.findIndex((r) => r.value === role)) }}>
           {roles.map((r) => (
             <button type="button" key={r.value} role="radio" aria-checked={role === r.value}
               className={role === r.value ? 'on' : ''} onClick={() => setRole(r.value)}>

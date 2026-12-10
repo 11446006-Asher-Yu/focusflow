@@ -89,10 +89,20 @@ function TopSearch() {
 
 // 頭像選單：個人資料、LINE 綁定、回報問題、登出
 function UserMenu({ user, from, onLogout }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenRaw] = useState(false)
+  const [closing, setClosing] = useState(false)
   const ref = useRef(null)
+  const timer = useRef(null)
   const location = useLocation()
-  useEffect(() => { setOpen(false) }, [location.pathname])
+  // 關閉時先播 0.14 秒淡出再移除選單；淡出途中再打開就取消關閉
+  function setOpen(v) {
+    clearTimeout(timer.current)
+    if (v) { setClosing(false); setOpenRaw(true); return }
+    setClosing(true)
+    timer.current = setTimeout(() => { setOpenRaw(false); setClosing(false) }, 140)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => { setOpenRaw(false); setClosing(false) }, [location.pathname])
   useEffect(() => {
     if (!open) return undefined
     const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
@@ -103,13 +113,13 @@ function UserMenu({ user, from, onLogout }) {
   }, [open])
   return (
     <div className="user-menu" ref={ref}>
-      <button className="avatar-btn" onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={user.name}>
+      <button className="avatar-btn" onClick={() => setOpen(!open || closing)} aria-haspopup="menu" aria-expanded={open && !closing} title={user.name}>
         <span className="avatar" aria-hidden="true">{(user.name || '?').trim().slice(0, 1).toUpperCase()}</span>
         <span className="avatar-name">{user.name}</span>
         <IconDown size={16} />
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className={`menu${closing ? ' closing' : ''}`} role="menu">
           <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
           <Link role="menuitem" to="/profile">個人資料</Link>
           {user.role === 'student' && <Link role="menuitem" to="/line">LINE 綁定</Link>}
