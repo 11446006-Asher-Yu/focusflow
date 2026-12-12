@@ -2,8 +2,9 @@
 .avatar-skin-art {
   inset: 0;
   border-radius: inherit;
-  background: url('./parts/face-skin.png') center / 112% 110% no-repeat;
-  opacity: .83;
+  background: url('./parts/face-painted.png') center / 114% 112% no-repeat;
+  filter: saturate(.6) brightness(.84);
+  opacity: .84;
   mix-blend-mode: soft-light;
   pointer-events: none;
 }
@@ -20,16 +21,21 @@
 .character-figure:is([data-facing="left"],[data-facing="right"]) .avatar-eye { width: 27%; }
 .avatar-eye::after { content: none; }
 .avatar-eye-open, .avatar-eye-closed { inset: 0; }
-.avatar-eye-open { background: url('./parts/eye-open.png') center / 100% 100% no-repeat; }
+.avatar-eye-open {
+  inset: 4% 8% 2%;
+  border-radius: 49% 49% 48% 48% / 46% 46% 52% 52%;
+  background: url('./parts/iris-painted.png') center / 108% 103% no-repeat;
+  box-shadow: inset 0 1px #422b30ac;
+}
 .avatar-eye-open::after {
   content: "";
   position: absolute;
   inset: 3% 14% 4%;
   border-radius: 50%;
   background: var(--avatar-iris);
-  opacity: .88;
+  opacity: .9;
   mix-blend-mode: color;
-  mask-image: radial-gradient(ellipse 42% 45% at 50% 52%, #000 0 80%, transparent 99%);
+  mask-image: radial-gradient(ellipse 51% 51% at 50% 55%, #000 0 79%, transparent 99%);
 }
 .avatar-eye-closed {
   inset: 30% 2% 13%;
@@ -74,3 +80,80 @@
   mask: url('./parts/hair-back.png') center / 100% 100% no-repeat;
 }
 .character-figure[data-facing="up"] .avatar-hair-front { mask: none; clip-path: none; border-radius: 45% 45% 34% 34%; }
+
+.avatar-head[data-hair="crop"] {
+  --painted-hair: url('./parts/hair-crop-painted.png');
+  --painted-hair-inset: 2% 5% 35%;
+  --painted-rear-inset: 2% 5% 25%;
+}
+.avatar-head[data-hair="swept"] {
+  --painted-hair: url('./parts/hair-swept-painted.png');
+  --painted-hair-inset: 3% 6% 36%;
+  --painted-rear-inset: 3% 6% 26%;
+}
+.avatar-head[data-hair="bob"] {
+  --painted-hair: url('./parts/hair-bob-painted.png');
+  --painted-hair-inset: 7% 4% 15%;
+}
+.avatar-head[data-hair="waves"] {
+  --painted-hair: url('./parts/hair-waves-painted.png');
+  --painted-hair-inset: 3% 0 -18%;
+}
+
+.avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-hair-front {
+  inset: var(--painted-hair-inset);
+  border-radius: 0;
+  clip-path: none;
+  mask: var(--painted-hair) center / 100% 100% no-repeat;
+  background: radial-gradient(ellipse at 28% 16%, var(--hair-light), var(--avatar-hair-color) 57%, var(--hair-shadow));
+}
+
+.avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-hair-front::before {
+  background-image: var(--painted-hair);
+  filter: grayscale(1);
+  opacity: .93;
+}
+
+.avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-hair-front::after {
+  content: none;
+}
+
+.avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-hair-back {
+  visibility: hidden;
+}
+
+.character-figure[data-facing="up"]
+  .avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-hair-front {
+  inset: var(--painted-rear-inset, var(--painted-hair-inset));
+  mask: var(--painted-hair) center / 100% 100% no-repeat,
+    radial-gradient(ellipse 33% 40% at 50% 48%, #000 95%, transparent 100%);
+}
+.character-figure[data-facing="up"]
+  .avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-face {
+  inset: 49% 30% 26%;
+}
+
+.character-figure:is([data-top="cardigan"], [data-top="sweater"]) :is(.avatar-top, .avatar-arm)::after {
+  background-image: url('./parts/knit-painted.png');
+  background-size: 100% auto;
+  opacity: .86;
+}
+
+.character-figure[data-top="sweater"] .avatar-top {
+  inset-inline: 19%;
+  border-radius: 30% 30% 18% 18%;
+}
+.character-figure[data-top="sweater"] .avatar-arm { width: 20%; }
+.character-figure[data-top="cardigan"] .avatar-top {
+  inset-inline: 20%;
+  bottom: 17%;
+}
+.character-figure[data-top="tunic"] .avatar-top {
+  inset-inline: 15%;
+  border-radius: 31% 31% 12% 12% / 30% 30% 11% 11%;
+}
+
+.character-figure:is([data-bottom="skirt"], [data-bottom="pleated"]) .avatar-legs {
+  inset: 72% 13% 9%;
+  clip-path: polygon(22% 0, 78% 0, 100% 63%, 78% 63%, 78% 100%, 22% 100%, 22% 63%, 0 63%);
+}

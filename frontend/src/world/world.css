@@ -108,12 +108,12 @@
 .world-player-marker::before, .world-actor-motion::before {
   content: "";
   position: absolute;
-  left: 11%;
-  width: 81%;
-  height: 18%;
-  bottom: -4%;
+  left: 13%;
+  width: 74%;
+  height: 13%;
+  bottom: -1%;
   border-radius: 50%;
-  background: radial-gradient(ellipse, #4c402b68, #473f2930 53%, transparent 73%);
+  background: radial-gradient(ellipse, #43352680, #473f293b 42%, transparent 73%);
   transform: skewX(-14deg);
 }
 
