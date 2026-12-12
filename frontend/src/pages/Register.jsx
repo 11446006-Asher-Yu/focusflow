@@ -49,6 +49,7 @@ export default function Register() {
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" disabled={busy}>{busy ? '建立中…' : '註冊'}</button>
         </form>
+        <p className="small muted">註冊即表示你同意<Link to="/privacy">隱私權政策</Link>。</p>
         <p className="small">已經有帳號？<Link to="/login">登入</Link></p>
       </div>
     </main>

@@ -494,6 +494,11 @@ def delete_assignment(assignment_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         _manage_assignment(cur, assignment_id, user)
         cur.execute("DELETE FROM teach_assignments WHERE assignment_id = %s", (assignment_id,))
+        # 題目刪了，出題／提醒通知也一併移除，免得學生點通知卻找不到題目
+        cur.execute("""DELETE FROM notifications
+                       WHERE type = 'teach_assignment'
+                         AND (dedupe_key = %s OR dedupe_key LIKE %s)""",
+                    (f"teach_assignment:{assignment_id}", f"teach_remind:{assignment_id}:%"))
     return {"ok": True}
 
 

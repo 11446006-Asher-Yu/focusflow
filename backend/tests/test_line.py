@@ -150,6 +150,13 @@ def test_bind_flow(client, sql, line, course):
     r = client.get("/api/line/binding", headers=course["student"]).json()
     assert r["bound"] is True and r["active_course"] is None
 
+    # 選了課：網站顯示該課；課程改回草稿（學生看不到）後當作尚未選課
+    sql("UPDATE line_accounts SET active_course_id = %s WHERE user_id = %s", (course["cid"], course["sid"]))
+    r = client.get("/api/line/binding", headers=course["student"]).json()
+    assert r["active_course"]["course_id"] == course["cid"]
+    sql("UPDATE courses SET status = 'draft' WHERE course_id = %s", (course["cid"],))
+    assert client.get("/api/line/binding", headers=course["student"]).json()["active_course"] is None
+
 
 def test_expired_code(client, sql, line, course):
     d = bind_code(client, course["student"])

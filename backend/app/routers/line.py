@@ -53,8 +53,13 @@ async def webhook(request: Request, background: BackgroundTasks):
 def get_binding(user: Student):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """SELECT la.bound_at, la.active_course_id, c.title AS active_course_title
-               FROM line_accounts la LEFT JOIN courses c ON c.course_id = la.active_course_id
+            # 只顯示學生現在還能提問的課（已發布、仍在修）；課程封存或退選時當作尚未選課，
+            # 與 LINE 上「目前課程」的判斷一致，避免網站顯示一門學生已看不到的課
+            """SELECT la.bound_at, c.course_id AS active_course_id, c.title AS active_course_title
+               FROM line_accounts la
+               LEFT JOIN courses c ON c.course_id = la.active_course_id AND c.status = 'published'
+                    AND EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = c.course_id
+                                AND e.student_id = la.user_id AND e.status = 'active')
                WHERE la.user_id = %s""",
             (user["user_id"],),
         )

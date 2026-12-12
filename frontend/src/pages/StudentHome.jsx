@@ -76,7 +76,7 @@ function CourseCard({ c }) {
       </Link>
       <div className="course-card-body">
         <Link to={to} className="course-card-title">{c.title}</Link>
-        <span className="muted small-inline">by {c.teacher_name}</span>
+        <span className="muted small-inline">授課教師・{c.teacher_name}</span>
         <div className="meter" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100}
              aria-label={`${c.title} 觀看進度`}>
           <span style={{ width: `${p}%` }} />

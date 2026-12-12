@@ -107,7 +107,7 @@ export default function PracticeHome({ embeddedCourseId, onOpenSet } = {}) {
 
   return (
     <Frame>
-      {!embeddedCourseId && <><p className="small"><Link to={back}>← 課程影片</Link></p><h2>{course.title}：SQL 實作練習</h2></>}
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← 回到課程</Link></p><h2>{course.title}：SQL 實作練習</h2></>}
       <p className="muted">每個題組有一份練習用的資料表。寫 SQL、按「執行」看結果，答案正確再按「提交」；答錯會告訴你差在哪裡，並附上相關的上課影片片段。</p>
       {data.sets.length === 0 && <p className="muted">老師還沒有上架練習題。</p>}
       <ul className="list">

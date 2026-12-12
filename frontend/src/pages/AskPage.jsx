@@ -30,7 +30,7 @@ export default function AskPage() {
     <Layout>
       <p className="small"><Link to={back}>← {user.role === 'student' ? '回到課程' : '回到課程管理'}</Link></p>
       <div className="heading-row">
-        <h2>{course.title}：課程問答</h2>
+        <h2>{course.title}：{user.role === 'student' ? 'AI 提問' : '試問 AI'}</h2>
         <span className="spacer" />
         {status?.remaining != null && <span className="muted small-inline">今天還可以問 {status.remaining}／{status.daily_limit} 題（直接由常見問題回覆的不計）</span>}
         {user.role === 'student' && <Link className="button-link" to={`/line?course=${courseId}`}>在 LINE 提問</Link>}

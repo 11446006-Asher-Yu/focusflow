@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api, errorMessage, fetchImage, upload } from '../api.js'
-import { useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_HOME_LABEL, useAuth } from '../auth.jsx'
 import { FEEDBACK_CATEGORY, FEEDBACK_SEVERITY, FEEDBACK_STATUS, fmtDateTime, fmtSize } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
 import { FileInput } from '../ui.jsx'
@@ -87,6 +87,7 @@ export default function FeedbackPage() {
 
   return (
     <Layout>
+      <p className="small"><Link to={ROLE_HOME[user.role]}>← {ROLE_HOME_LABEL[user.role]}</Link></p>
       <h2>回報問題</h2>
       <div className="split-2">
       <section className="panel">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { ROLE_HOME, ROLE_LABEL, ROLE_LANDING, useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_HOME_LABEL, ROLE_LABEL, ROLE_LANDING, useAuth } from '../auth.jsx'
 import { Layout } from './Dashboard.jsx'
 
 // 個人資料頁（手冊 UC-06）：改姓名不需密碼；改 Email 與密碼需輸入目前密碼
@@ -16,14 +16,14 @@ export default function ProfilePage() {
   }
   return (
     <Layout>
-      {!user.must_change_password && <p className="small"><Link to={ROLE_HOME[user.role]}>← 回首頁</Link></p>}
+      {!user.must_change_password && <p className="small"><Link to={ROLE_HOME[user.role]}>← {ROLE_HOME_LABEL[user.role]}</Link></p>}
       <h2>個人資料</h2>
       <p className="muted">身分：{ROLE_LABEL[user.role]}</p>
       <div className="narrow-page">
         {!user.must_change_password && <ProfileForm />}
         <PasswordForm />
+        {!user.must_change_password && <MyConversations />}
       </div>
-      {!user.must_change_password && <MyConversations />}
     </Layout>
   )
 }

@@ -58,7 +58,7 @@ export default function LinePage() {
           )}
           {binding.add_friend_url && (
             <p className="small">
-              官方帳號 <span className="mono">{binding.bot_id}</span>
+              官方帳號 <span className="mono">{binding.bot_id}</span>{' '}
               <a href={binding.add_friend_url} target="_blank" rel="noreferrer">加入好友</a>
             </p>
           )}

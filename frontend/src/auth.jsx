@@ -12,6 +12,7 @@ const AuthContext = createContext(null)
 export const ROLE_HOME = { student: '/student', teacher: '/teacher', admin: '/admin' }
 export const ROLE_LANDING = { student: '/campus', teacher: '/campus', admin: '/admin' }
 export const ROLE_LABEL = { student: '學生', teacher: '教師', admin: '管理員' }
+export const ROLE_HOME_LABEL = { student: '我的課程', teacher: '我的課程', admin: '管理後台' }
 
 export function AuthProvider({ children }) {
   const [state, setState] = useState(() => (tokenStore.get() ? 'initializing' : 'anonymous'))

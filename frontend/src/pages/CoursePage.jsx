@@ -101,11 +101,11 @@ export default function CoursePage() {
         <span className={`badge ${course.status}`}>{COURSE_STATUS[course.status]}</span>
         <span className="spacer" />
         <Link className="button-link" to={`/courses/${courseId}/world`}>預覽校園地圖</Link>
-        <Link className="button-link" to={`/courses/${courseId}/ask`}>問答測試</Link>
-        {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>發布</button>}
+        <Link className="button-link" to={`/courses/${courseId}/ask`}>試問 AI</Link>
+        {course.status !== 'published' && <button className="ghost" onClick={() => setStatus('published')}>{course.status === 'archived' ? '重新發布' : '發布'}</button>}
         {course.status === 'published' && <button className="ghost" onClick={() => setStatus('draft')}>改回草稿</button>}
       </div>
-      {course.status === 'archived' && <p className="muted small">已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留；按「發布」可重新開放。</p>}
+      {course.status === 'archived' && <p className="muted small">已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留；按「重新發布」可重新開放；重新發布後才能上傳影片。</p>}
       {course.description && <p className="muted course-desc">{course.description}</p>}
 
       <nav className="course-tabs" role="tablist" aria-label="課程管理">
@@ -135,6 +135,9 @@ export default function CoursePage() {
         {tab === 'overview' && <CourseStatsPanel courseId={courseId} refreshKey={videoKey} summary videoCount={videos.length} />}
 
         {tab === 'videos' && <>
+          {course.status === 'archived' ? (
+            <p className="hint-bar">課程已封存，不能新增影片；要上傳請先到<Link to={`${base}/settings`}>設定</Link>重新發布。</p>
+          ) : (
           <div className="tab-toolbar">
             <button onClick={() => { setShowUpload(!showUpload); setShowMount(false) }} aria-expanded={showUpload}>
               {showUpload ? '收起上傳' : '＋ 上傳影片'}
@@ -144,16 +147,18 @@ export default function CoursePage() {
             </button>
             <span className="muted small-inline">共 {videos.length} 支{processing > 0 && `，${processing} 支處理中`}</span>
           </div>
+          )}
           {showUpload && <UploadPanel courseId={courseId} onUploaded={() => { load(); setBatchKey((k) => k + 1) }} />}
           {showMount && <MountPanel courseId={courseId} onMounted={load} refreshKey={videoKey} />}
           <BatchPanel courseId={courseId} refreshKey={batchKey} onChanged={load} />
-          {videos.length === 0 && !showUpload && (
+          {videos.length === 0 && !showUpload && course.status !== 'archived' && (
             <section className="empty-hero">
               <h3>還沒有影片</h3>
               <p className="muted">上傳上課影片後，系統會轉成逐字稿，學生就能看影片、向 AI 提問。</p>
               <button onClick={() => setShowUpload(true)}>上傳第一支影片</button>
             </section>
           )}
+          {videos.length === 0 && course.status === 'archived' && <p className="muted">這門課沒有影片。</p>}
           <ul className="list videos">
             {videos.map((v) => (
               <VideoRow key={v.video_id} video={v} courseId={courseId} onChanged={load} ytReady={ytReady}
@@ -257,9 +262,9 @@ function PracticeAreasPanel({ course, onSaved }) {
 // 課程狀態：發布、改回草稿、封存（封存不常用，放在設定分頁避免誤按）
 function CourseStatusPanel({ course, onStatus }) {
   const HINT = {
-    draft: '草稿：只有你看得到，學生看不到這門課。',
-    published: '已發布：修課學生看得到這門課，可以看影片、提問與練習。',
-    archived: '已封存：學生看不到這門課，影片、提問紀錄與修課名單都保留，之後可以重新發布。',
+    draft: '只有你看得到，學生看不到這門課。',
+    published: '修課學生看得到這門課，可以看影片、提問與練習。',
+    archived: '學生看不到這門課，影片、提問紀錄與修課名單都保留，之後可以重新發布。',
   }
   return (
     <section className="panel">

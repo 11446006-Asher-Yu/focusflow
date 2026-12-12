@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_HOME_LABEL, useAuth } from '../auth.jsx'
 import { fmtDateTime } from '../labels.js'
 import { Layout, useUnread } from './Dashboard.jsx'
 
@@ -61,6 +61,7 @@ export default function NotificationsPage() {
 
   return (
     <Layout>
+      <p className="small"><Link to={ROLE_HOME[user.role]}>← {ROLE_HOME_LABEL[user.role]}</Link></p>
       <div className="heading-row">
         <h2>通知</h2>
         <span className="spacer" />

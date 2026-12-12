@@ -60,7 +60,7 @@ export default function TeachHome({ embeddedCourseId, onOpenSession } = {}) {
 
   return (
     <Frame>
-      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p><h2>{course.title}：教 AI 學弟</h2></>}
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '回到課程' : '回到課程管理'}</Link></p><h2>{course.title}：教 AI 學弟</h2></>}
       {assignments.length > 0 && (
         <section className="panel assign-card">
           <SectionTitle as="h3" title="老師出的題目" sub="完成後會自動交給老師（含姓名、完整對話、分數與回饋），可以重做，老師看最高分" />

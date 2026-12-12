@@ -87,8 +87,10 @@ def test_late_remind_close_and_delete(client, sql, course, ai):
     client.patch(f"/api/teach/assignments/{aid}", json={"closed": False}, headers=c["t"])
     assert len(client.get(f"/api/courses/{c['cid']}/teach/assignments", headers=c["s"]).json()["assignments"]) == 1
 
-    # 刪除題目：學生交來的練習保留
+    # 刪除題目：學生交來的練習保留，出題與提醒通知一併移除
+    assert sql("SELECT count(*) FROM notifications WHERE type = 'teach_assignment'")[0][0] == 3
     assert client.delete(f"/api/teach/assignments/{aid}", headers=c["t"]).status_code == 200
+    assert sql("SELECT count(*) FROM notifications WHERE type = 'teach_assignment'")[0][0] == 0
     assert sql("SELECT assignment_id, shared_at IS NOT NULL FROM teach_sessions WHERE session_id = %s", (sid,))[0] == (None, True)
     assert client.post(f"/api/courses/{c['cid']}/teach", json={"assignment_id": aid}, headers=c["s"]).status_code == 404
     assert client.post(f"/api/courses/{c['cid']}/teach", json={}, headers=c["s"]).json()["detail"]["code"] == "topic_required"

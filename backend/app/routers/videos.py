@@ -521,6 +521,37 @@ def get_video_for_view(cur, video_id: int, user: dict) -> dict:
     return video
 
 
+@router.get("/videos/{video_id}/info")
+def video_info(video_id: int, user: CurrentUser):
+    """影片頁的標題與所屬課程：學生只列自己有效修課、已發布的課；教師只列自己的課；管理員全部。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        video = get_video_for_view(cur, video_id, user)
+        if user["role"] == "student":
+            cur.execute(
+                """SELECT c.course_id, c.title FROM course_videos cv
+                   JOIN courses c     ON c.course_id = cv.course_id AND c.status = 'published'
+                   JOIN enrollments e ON e.course_id = cv.course_id AND e.status = 'active' AND e.student_id = %s
+                   WHERE cv.video_id = %s ORDER BY c.course_id""",
+                (user["user_id"], video_id),
+            )
+        elif user["role"] == "teacher":
+            cur.execute(
+                """SELECT c.course_id, c.title FROM course_videos cv
+                   JOIN courses c ON c.course_id = cv.course_id AND c.teacher_id = %s
+                   WHERE cv.video_id = %s ORDER BY c.course_id""",
+                (user["user_id"], video_id),
+            )
+        else:
+            cur.execute(
+                """SELECT c.course_id, c.title FROM course_videos cv
+                   JOIN courses c ON c.course_id = cv.course_id
+                   WHERE cv.video_id = %s ORDER BY c.course_id""",
+                (video_id,),
+            )
+        courses = cur.fetchall()
+    return {"video_id": video_id, "title": video["title"], "courses": courses}
+
+
 @router.get("/videos/{video_id}/play")
 def play_url(video_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:

@@ -251,6 +251,14 @@ def test_play_url_and_media_token(client, course):
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
+def test_video_info_lists_visible_courses(client, course):
+    c = course
+    info = client.get(f"/api/videos/{c['vid']}/info", headers=c["student"]).json()
+    assert info["courses"] == [{"course_id": c["cid"], "title": "資料庫管理"}] and info["title"]
+    assert client.get(f"/api/videos/{c['vid']}/info", headers=c["teacher"]).json()["courses"][0]["course_id"] == c["cid"]
+    assert client.get(f"/api/videos/{c['vid']}/info", headers=c["outsider"]).status_code == 404
+
+
 def test_unexpected_error_marks_failed(client, course, ai, monkeypatch, sql):
     """回答流程發生非預期錯誤：記為失敗（不扣次數），不會卡在 pending。"""
     def boom(*a):

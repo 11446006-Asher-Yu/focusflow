@@ -302,7 +302,7 @@ export default function QuizHome({ embeddedCourseId, onPlayClip } = {}) {
 
   return (
     <Frame>
-      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p><h2>{course.title}：觀念測驗</h2></>}
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '回到課程' : '回到課程管理'}</Link></p><h2>{course.title}：觀念測驗</h2></>}
       <section className="panel">
         <p className="muted small">
           {user.role === 'student'
