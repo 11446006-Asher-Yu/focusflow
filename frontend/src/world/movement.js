@@ -79,3 +79,31 @@ export function followCamera({ x, y }, overview = false) {
   const offset = (axis) => Math.min(0, Math.max(100 - 100 * zoom, 50 - axis * zoom))
   return { zoom, left: offset(x), top: offset(y) }
 }
+
+// A resident waits at each corner before turning, and keeps all footsteps on the terrain.
+const RESIDENT_PATH = [
+  { x: 0, y: 0, facing: 'down' },
+  { x: 2.9, y: 0, facing: 'right' },
+  { x: 2.9, y: 3.8, facing: 'down' },
+  { x: 0, y: 3.8, facing: 'left' },
+  { x: 0, y: 0, facing: 'up' },
+]
+const RESIDENT_PAUSE = 1.45
+const RESIDENT_WALK = .85
+
+export function residentPose(scene, seconds, phase = 0) {
+  const section = RESIDENT_PAUSE + RESIDENT_WALK
+  const duration = section * (RESIDENT_PATH.length - 1)
+  const time = (Math.max(0, seconds) + phase) % duration
+  const index = Math.floor(time / section)
+  const progress = Math.max(0, (time % section - RESIDENT_PAUSE) / RESIDENT_WALK)
+  const from = RESIDENT_PATH[index]
+  const to = RESIDENT_PATH[index + 1]
+  const target = {
+    x: scene.npc.x + from.x + (to.x - from.x) * progress,
+    y: scene.npc.y + from.y + (to.y - from.y) * progress,
+    facing: progress > 0 ? to.facing : from.facing,
+    walking: progress > 0,
+  }
+  return walkable(target) ? target : { ...scene.npc, facing: 'down', walking: false }
+}

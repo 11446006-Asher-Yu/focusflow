@@ -41,7 +41,7 @@ function activitiesFor(resources) {
 function CastMember({ person, speaking }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <CharacterFigure appearance={person.appearance} />
+      <CharacterFigure appearance={person.appearance} blinkPhase={speaking ? .4 : 2.1} animated />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )

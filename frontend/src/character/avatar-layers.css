@@ -1,0 +1,76 @@
+/* Recolorable painted layers register against the existing face, fringe and rear-hair anchors. */
+.avatar-skin-art {
+  inset: 0;
+  border-radius: inherit;
+  background: url('./parts/face-skin.png') center / 112% 110% no-repeat;
+  opacity: .83;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.avatar-eye {
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+.avatar-head .avatar-eye { top: 44%; width: 24%; height: 25%; }
+.avatar-head[data-eyes="wide"] .avatar-eye { top: 42%; width: 27%; height: 30%; }
+.avatar-head[data-eyes="sleepy"] .avatar-eye { top: 51%; height: 13%; }
+.avatar-head[data-eyes="soft"] .avatar-eye { top: 47%; height: 20%; }
+.character-figure:is([data-facing="left"],[data-facing="right"]) .avatar-eye { width: 27%; }
+.avatar-eye::after { content: none; }
+.avatar-eye-open, .avatar-eye-closed { inset: 0; }
+.avatar-eye-open { background: url('./parts/eye-open.png') center / 100% 100% no-repeat; }
+.avatar-eye-open::after {
+  content: "";
+  position: absolute;
+  inset: 3% 14% 4%;
+  border-radius: 50%;
+  background: var(--avatar-iris);
+  opacity: .88;
+  mix-blend-mode: color;
+  mask-image: radial-gradient(ellipse 42% 45% at 50% 52%, #000 0 80%, transparent 99%);
+}
+.avatar-eye-closed {
+  inset: 30% 2% 13%;
+  background: url('./parts/eye-closed.png') center / 100% 100% no-repeat;
+  opacity: 0;
+}
+.avatar-head[data-eyes="wink"] .avatar-eye-right,
+.avatar-head[data-eyes="smile"] .avatar-eye {
+  border: 0;
+  height: 24%;
+  top: 44%;
+}
+.avatar-head[data-eyes="wink"] .avatar-eye-right .avatar-eye-open,
+.avatar-head[data-eyes="smile"] .avatar-eye-open { display: none; }
+.avatar-head[data-eyes="wink"] .avatar-eye-right .avatar-eye-closed,
+.avatar-head[data-eyes="smile"] .avatar-eye-closed { opacity: 1; animation: none; scale: 1 -1; }
+
+.avatar-hair-front::before, .avatar-hair-back > .avatar-hair-art {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+.avatar-hair-front::before { background-image: url('./parts/hair-front.png'); opacity: .86; }
+.avatar-hair-back > .avatar-hair-art { background-image: url('./parts/hair-back.png'); opacity: .78; }
+.avatar-head[data-hair="swept"] .avatar-hair-front {
+  inset: 7% 12% 49%;
+  clip-path: none;
+  border-radius: 0;
+  mask: url('./parts/hair-front.png') center / 100% 100% no-repeat;
+  background: radial-gradient(ellipse at 28% 12%, var(--hair-light), var(--avatar-hair-color) 60%, var(--hair-shadow));
+}
+.avatar-head[data-hair="waves"] .avatar-hair-back {
+  inset: 10% 8% 6%;
+  clip-path: none;
+  border-radius: 0;
+  mask: url('./parts/hair-back.png') center / 100% 100% no-repeat;
+}
+.character-figure[data-facing="up"] .avatar-hair-front { mask: none; clip-path: none; border-radius: 45% 45% 34% 34%; }

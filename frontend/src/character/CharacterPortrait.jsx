@@ -1,5 +1,7 @@
 import { appearanceColors, normalizeAppearance } from './appearance.js'
 import './character.css'
+import './avatar-layers.css'
+import './avatar-motion.css'
 
 function AvatarHead({ item }) {
   const eyewear = item.facewear === 'none' && item.accessory === 'glasses' ? 'square' : item.facewear
@@ -17,12 +19,17 @@ function AvatarHead({ item }) {
       data-facewear={eyewear}
       data-accessory={item.accessory}
     >
-      <span className="avatar-hair-back" />
+      <span className="avatar-hair-back"><span className="avatar-hair-art" /></span>
       <span className="avatar-face">
+        <span className="avatar-skin-art" />
         <span className="avatar-ear avatar-ear-left" />
         <span className="avatar-ear avatar-ear-right" />
-        <span className="avatar-eye avatar-eye-left" />
-        <span className="avatar-eye avatar-eye-right" />
+        {['left', 'right'].map((side) => (
+          <span className={`avatar-eye avatar-eye-${side}`} key={side}>
+            <span className="avatar-eye-open" />
+            <span className="avatar-eye-closed" />
+          </span>
+        ))}
         <span className="avatar-brow avatar-brow-left" />
         <span className="avatar-brow avatar-brow-right" />
         <span className="avatar-makeup" />
@@ -50,22 +57,25 @@ export default function CharacterPortrait({ appearance, preview = false }) {
   )
 }
 
-export function CharacterFigure({ appearance, facing = 'down', walking = false }) {
+export function CharacterFigure({ appearance, facing = 'down', walking = false, animated = false, blinkPhase = 0 }) {
   const item = normalizeAppearance(appearance)
   return (
     <span
       className="character-figure"
       data-facing={facing}
       data-walking={walking}
+      data-animated={animated}
       data-top={item.top}
       data-bottom={item.bottom}
       data-shoes={item.shoes}
       data-accessory={item.accessory}
-      style={appearanceColors(item)}
+      style={{ ...appearanceColors(item), '--blink-phase': `${-blinkPhase}s` }}
       aria-hidden="true"
     >
       <span className="avatar-backpack" />
       <span className="avatar-legs" />
+      <span className="avatar-shin avatar-shin-left" />
+      <span className="avatar-shin avatar-shin-right" />
       <span className="avatar-foot avatar-foot-left" />
       <span className="avatar-foot avatar-foot-right" />
       <span className="avatar-arm avatar-arm-left" />

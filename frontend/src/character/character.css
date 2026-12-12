@@ -417,19 +417,6 @@
   z-index: 1; inset: 60% 31% 21%; background: linear-gradient(135deg,#bc8864,#875138); border-radius: 26%;
 }
 
-.character-figure[data-walking="true"] .avatar-foot-left { animation: avatar-step .38s ease-in-out infinite alternate; }
-.character-figure[data-walking="true"] .avatar-foot-right { animation: avatar-step .38s ease-in-out infinite alternate-reverse; }
-.character-figure[data-walking="true"] .avatar-arm-left { animation: avatar-swing .38s ease-in-out infinite alternate-reverse; }
-.character-figure[data-walking="true"] .avatar-arm-right { animation: avatar-swing .38s ease-in-out infinite alternate; }
-.character-figure[data-walking="true"] .avatar-head { animation: avatar-bob .38s ease-in-out infinite; }
-@keyframes avatar-step { from { translate: -4% -12%; rotate: -5deg; } to { translate: 4% 2%; rotate: 4deg; } }
-@keyframes avatar-swing { from { rotate: -8deg; } to { rotate: 8deg; } }
-@keyframes avatar-bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -1.4%; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .character-figure[data-walking="true"] span { animation: none; }
-}
-
 .atelier-stage {
   background:
     radial-gradient(ellipse at 23% 12%, #fffbebd9 0 10%, transparent 45%),

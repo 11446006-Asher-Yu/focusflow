@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { followCamera, nearbyScene, movementKey, spawnAt, walk, walkable } from './movement.js'
+import { followCamera, nearbyScene, movementKey, residentPose, spawnAt, walk, walkable } from './movement.js'
 import { SCENES } from './story.js'
 
 test('every map entrance and resident can be reached on the floor', () => {
@@ -53,4 +53,13 @@ test('the follow camera centers the player where possible and clamps to the map 
   assert.deepEqual(followCamera({ x: 50, y: 50 }), { zoom: 2, left: -50, top: -50 })
   assert.deepEqual(followCamera({ x: 5, y: 95 }), { zoom: 2, left: 0, top: -100 })
   assert.deepEqual(followCamera({ x: 38, y: 61 }, true), { zoom: 1, left: 0, top: 0 })
+})
+
+test('resident motion pauses between footsteps and turns on walkable ground', () => {
+  for (const scene of SCENES) {
+    const frames = Array.from({ length: 95 }, (_, frame) => residentPose(scene, frame / 10))
+    assert(frames.every(walkable))
+    assert(frames.some((pose) => !pose.walking))
+    assert.deepEqual(new Set(frames.filter((pose) => pose.walking).map((pose) => pose.facing)), new Set(['right', 'down', 'left', 'up']))
+  }
 })

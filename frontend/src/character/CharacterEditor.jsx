@@ -83,6 +83,7 @@ export default function CharacterPage() {
   const [field, setField] = useState(CHARACTER_GROUPS[0].fields[0])
   const [zoom, setZoom] = useState(false)
   const [facing, setFacing] = useState('down')
+  const [walking, setWalking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const activeGroup = CHARACTER_GROUPS.find(({ id }) => id === group)
@@ -132,7 +133,7 @@ export default function CharacterPage() {
         <form className="atelier-grid" onSubmit={save}>
           <section className="atelier-preview" aria-label="造型預覽">
             <div className={`atelier-stage${zoom ? ' is-closeup' : ''}`} style={appearanceColors(appearance)}>
-              {zoom ? <CharacterPortrait appearance={appearance} preview /> : <CharacterFigure appearance={appearance} facing={facing} />}
+              {zoom ? <CharacterPortrait appearance={appearance} preview /> : <CharacterFigure appearance={appearance} facing={facing} walking={walking} animated />}
             </div>
             <div className="atelier-preview-footer">
               <strong>{user.name}</strong>
@@ -142,6 +143,7 @@ export default function CharacterPage() {
                     <button key={direction} type="button" className="ghost" aria-pressed={facing === direction}
                       onClick={() => setFacing(direction)}>{label}</button>
                   ))}
+                  <button type="button" className="ghost" aria-pressed={walking} onClick={() => setWalking(!walking)}>走路預覽</button>
                 </div>
               )}
               <button className="ghost" type="button" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>

@@ -91,9 +91,7 @@
   filter: saturate(.87) drop-shadow(0 .8px rgba(55, 44, 26, .35));
 }
 
-.world-resident .world-actor-motion { animation: campus-patrol 12s ease-in-out infinite; }
-.world-resident[data-station="studio"] .world-actor-motion { animation-delay: -3s; }
-.world-resident[data-station="library"] .world-actor-motion { animation-delay: -6s; }
+.world-resident { transition: left .09s linear, top .09s linear; }
 
 .world-player-marker::before, .world-actor-motion::before {
   content: "";
@@ -119,14 +117,6 @@
   font-size: 10px;
   font-weight: 750;
   line-height: 1.35;
-}
-
-@keyframes campus-patrol {
-  0%, 11%, 100% { translate: 0 0; }
-  26%, 36% { translate: 15% 0; }
-  52%, 62% { translate: 15% 7%; }
-  75%, 83% { translate: -9% 7%; }
-  93% { translate: -9% 0; }
 }
 
 .world-controls {
@@ -193,7 +183,7 @@
 .course-campus-link { display: inline-flex; align-items: center; gap: 5px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .world-resident .world-actor-motion { animation: none; }
+  .world-resident { transition: none; }
 }
 
 .world-scene { display: grid; gap: 12px; padding: 16px; }
