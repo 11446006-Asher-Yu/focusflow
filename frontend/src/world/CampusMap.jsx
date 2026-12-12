@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import StoryActor from './StoryActor.jsx'
-import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
 import {
   advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
@@ -22,7 +21,7 @@ function arrivalAt(scene, previous, visitKey) {
   return spawnAt(scene)
 }
 
-const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth }) {
+const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth, nearbyId }) {
   const [elapsed, setElapsed] = useState(0)
 
   useEffect(() => {
@@ -66,6 +65,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth 
         <span className="world-actor-motion">
           <StoryActor motion={place.host} facing={pose.facing} walking={pose.walking} action={pose.action} preloadWalks />
         </span>
+        {nearbyId === place.id && <span className="world-talk-hint"><kbd>E</kbd> 對話</span>}
       </span>
     )
   })
@@ -239,21 +239,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           '--camera-top': `${camera.top}px`,
         } : undefined}>
         <img src={campusMap} alt="" width="1672" height="941" draggable="false" />
-        <nav aria-label="校園地點捷徑" aria-hidden={!overview}>
-          {SCENES.map((place) => (
-            <Link
-              key={place.id}
-              to={sceneLink(place.id)} state={{ campusShortcut: true }} onClick={onTalk}
-              className="world-map-marker" tabIndex={overview ? 0 : -1}
-              style={markerStyle(place.marker)}
-              aria-current={interaction?.id === place.id ? 'location' : undefined}
-            >
-              {place.title}
-            </Link>
-          ))}
-        </nav>
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
-        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} />
+        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks />
@@ -263,7 +250,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       </div>
       <div className="world-controls">
         <div className="world-controls-info">
-          <span className="world-location"><IconMap size={17} /> <strong>{interaction?.title ?? '校園步道'}</strong></span>
           <small>點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>

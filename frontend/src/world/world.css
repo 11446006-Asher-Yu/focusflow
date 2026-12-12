@@ -582,3 +582,52 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   .world-modal-window { max-height: calc(100dvh - 16px); }
   .is-expanded .world-dialogue-box { bottom: calc(var(--world-hud-bottom) + 4px); max-height: 52dvh; }
 }
+
+/* 地圖上不顯示地點標籤與目前地點；「對話」按鈕只留給觸控裝置（電腦用 E 鍵） */
+@media (hover: hover) and (pointer: fine) {
+  .world-talk { display: none; }
+}
+
+/* 走到人物旁：頭上顯示「E 對話」（只在有鍵盤滑鼠的裝置；觸控裝置用「對話」按鈕） */
+.world-talk-hint {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  display: none;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #fcf5dff2;
+  color: #2f4a3a;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  box-shadow: 0 1px 4px #1e352233;
+}
+.world-talk-hint kbd { padding: 0 3px; border: 1px solid #2f4a3a66; border-radius: 3px; background: #fff; font: inherit; }
+@media (hover: hover) and (pointer: fine) {
+  .world-talk-hint { display: inline-flex; }
+}
+
+/* 對話中換課 */
+.world-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--world-line);
+  border-radius: 8px;
+  background: #fffdf7;
+  color: var(--world-ink);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: start;
+}
+.world-choices button:hover:not(:disabled) { background: #edf3e8; }
+.world-choices button:disabled { opacity: 1; color: var(--world-muted); background: #f3f1e6; cursor: default; }
+.world-choices .world-switch-course { border-style: dashed; color: var(--world-leaf); font-weight: 600; }

@@ -42,8 +42,9 @@ function CastMember({ person, motion, speaking, line }) {
   )
 }
 
-function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, onActivity, onClose }) {
+function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, onActivity, onClose, switchCourse }) {
   const title = useRef(null)
+  const [picking, setPicking] = useState(false)
   const lastRequest = useRef(0)
   const overlay = Boolean(onClose)
   useEffect(() => {
@@ -71,6 +72,24 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, o
         <CastMember person={cast.player} motion="player" speaking={line.speaker === 'player'} line={line.text} />
         <CastMember person={cast[scene.host]} motion={scene.host} speaking={line.speaker === scene.host} line={line.text} />
       </ul>
+      {picking ? (
+        <>
+          <div className="world-dialogue" aria-live="polite">
+            <strong>{cast[scene.host].name}</strong>
+            <p>你想上哪一門課？現在是「{switchCourse.currentLabel}」。</p>
+          </div>
+          <div className="world-choices" aria-label="選擇課程">
+            {switchCourse.options.map(({ value, label }) => (
+              <button key={value} type="button" disabled={value === switchCourse.current}
+                onClick={() => switchCourse.onPick(value)}>
+                {label}{value === switchCourse.current ? '（目前）' : <IconChevron size={16} />}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPicking(false)}>先不換<IconChevron size={16} /></button>
+          </div>
+        </>
+      ) : (
+      <>
       <div className="world-dialogue" aria-live="polite">
         <strong>{cast[line.speaker].name}</strong>
         <p>{line.text}</p>
@@ -93,7 +112,14 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, o
             {label}<IconChevron size={16} />
           </Link>
         ))}
+        {switchCourse && (
+          <button type="button" className="world-switch-course" onClick={() => setPicking(true)}>
+            換一門課<IconChevron size={16} />
+          </button>
+        )}
       </div>
+      </>
+      )}
     </section>
   )
 }
@@ -128,7 +154,7 @@ async function loadAllWorlds(courses) {
   }
 }
 
-function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError, allCourses = null, showAll = false }) {
+function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError, allCourses = null, showAll = false, courseChoices = null }) {
   const isAll = courseId === 'all'
   const { user } = useAuth()
   const [params] = useSearchParams()
@@ -211,7 +237,13 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
           )}
         </div>
         <WorldView key={courseId || 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
-          scene={scene} line={line} expanded={expanded} focusOnEntry={params.has('scene')} />
+          scene={scene} line={line} expanded={expanded} focusOnEntry={params.has('scene')}
+          switchCourse={courseChoices && {
+            options: courseChoices,
+            current: selectedCourse,
+            currentLabel: courseChoices.find((choice) => choice.value === selectedCourse)?.label ?? '公共校園',
+            onPick: onSelectCourse,
+          }} />
       </div>
     </Layout>
   )
@@ -246,9 +278,13 @@ export function CampusLandingPage() {
     ?? courses.find((course) => course.status === 'published') ?? courses[0]
   const isAll = showAll && (selected === 'all' || !courses.some((course) => String(course.course_id) === selected))
   const courseId = isAll ? 'all' : String(activeCourse?.course_id ?? '')
+  // 學生修兩門以上的課時，可以跟任何一位人物對話來換課（老師帳號、只修一門課的不顯示）
+  const courseChoices = user.role === 'student' && showAll
+    ? [{ value: 'all', label: '全部課程' }, ...allCourses.map((course) => ({ value: String(course.course_id), label: course.title }))]
+    : null
   return (
     <CourseWorld courseId={courseId} selectedCourse={courseId} courses={courses} listError={listError}
-      allCourses={isAll ? allCourses : null} showAll={showAll}
+      allCourses={isAll ? allCourses : null} showAll={showAll} courseChoices={courseChoices}
       onSelectCourse={(id) => {
         setSelected(id)
         rememberCampus(landingKey, { selected: id })
@@ -257,7 +293,7 @@ export function CampusLandingPage() {
   )
 }
 
-function WorldView({ courseId, visitKey, user, world, scene, line, expanded, focusOnEntry }) {
+function WorldView({ courseId, visitKey, user, world, scene, line, expanded, focusOnEntry, switchCourse }) {
   const location = useLocation()
   const [active, setActive] = useState(null)
   const [opened, setOpened] = useState([])
@@ -325,7 +361,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
           visitKey={visitKey}
           expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
         <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
-          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}
+          <SceneDialogue key={dialogueRequest} switchCourse={switchCourse} scene={scene} line={line} cast={cast} activities={activities}
             focusOnEntry={showDialogue && !active && (focusOnEntry || dialogueRequest > 0)}
             request={dialogueRequest} onActivity={open} onClose={closeDialogue} />
         </div>
