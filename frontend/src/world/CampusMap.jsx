@@ -45,7 +45,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, onTalk, talkButton }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
@@ -71,7 +71,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, onTalk, ta
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [])
+  }, [expanded])
 
   const move = useCallback((directions, seconds) => {
     const next = walk(player.current, directions, seconds)

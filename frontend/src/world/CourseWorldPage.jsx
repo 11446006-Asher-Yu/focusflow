@@ -270,7 +270,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   return (
     <div className={`world-grid${active ? ' has-activity' : ''}`}>
       <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
-        visitKey={visitKey} onTalk={openDialogue} talkButton={talkButton} />
+        visitKey={visitKey} expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
       <div className="world-side">
         {showActivityMenu && (
           <div className="world-activity-menu">
