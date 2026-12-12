@@ -1,4 +1,5 @@
 import { avatarTravelPerSecond, WALK_CADENCE } from '../character/avatarGait.js'
+import { STORY_FPS, STORY_FRAMES } from './storyMotion.js'
 
 // Positions are percentages of the illustrated map. Distances compensate for its wide aspect ratio.
 const ASPECT = 1672 / 941
@@ -6,6 +7,7 @@ const DEFAULT_AVATAR_SPAN = 4
 export const DEFAULT_PACE = 'slow'
 export const WALK_SPEEDS = { gentle: 8, slow: 11, normal: 15 }
 const MAX_PLAYER_STEP_LENGTH = .58
+const MIN_RESIDENT_WALK_SECONDS = (STORY_FRAMES + 2) / STORY_FPS
 
 export const groundScale = (y) => .72 + .004 * y
 
@@ -246,7 +248,7 @@ export function residentPose(scene, seconds, phase = 0, avatarSpan = DEFAULT_AVA
   const speed = avatarSpan * avatarTravelPerSecond(pace)
   const sections = stops.map((from, index) => {
     const to = stops[(index + 1) % stops.length]
-    return { from, to, duration: from.hold + mapDistance(from, to) / speed }
+    return { from, to, duration: from.hold + Math.max(MIN_RESIDENT_WALK_SECONDS, mapDistance(from, to) / speed) }
   })
   const duration = sections.reduce((total, section) => total + section.duration, 0)
   let time = (Math.max(0, seconds) + phase) % duration

@@ -157,3 +157,21 @@ test('resident motion pauses between footsteps and turns on walkable ground', ()
     assert(walking.every((pose) => !pose.action && pose.travel.distance > 0), scene.id)
   }
 })
+
+test('short resident routes have time for a complete 24-frame walk in every direction', () => {
+  for (const scene of SCENES) {
+    const runs = new Map()
+    let direction
+    let length = 0
+    for (let frame = 0; frame < 720; frame += 1) {
+      const pose = residentPose(scene, frame / 24, 0, 12)
+      const next = pose.walking ? pose.facing : undefined
+      length = direction === next ? length + 1 : 1
+      direction = next
+      if (direction) runs.set(direction, Math.max(length, runs.get(direction) ?? 0))
+    }
+    for (const facing of ['up', 'down', 'left', 'right']) {
+      assert(runs.get(facing) >= 24, scene.host + ': ' + facing)
+    }
+  }
+})

@@ -1,22 +1,24 @@
-import { composeActorLayers } from './actorLayers.js'
+import { ACADEMY_PARTS, actorPixelLayers, composeActorLayers } from './actorLayers.js'
+import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
 import { FRAME_HEIGHT, FRAME_WIDTH, framePosition } from './storyMotion.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
+const partMaps = import.meta.glob('./actors/layers/academy-*.png', { eager: true, import: 'default', query: '?url' })
+const wearables = import.meta.glob('./actors/wearables/*.png', { eager: true, import: 'default', query: '?url' })
 const images = new Map()
 const waveSheets = new Map()
-
-function loadImage(url) {
-  const image = new Image()
-  const asset = { image, ready: false }
-  image.src = url
-  asset.loaded = image.decode()
-  asset.loaded.then(() => { asset.ready = true }, () => {})
-  return asset
-}
+const wardrobeSheets = new Map()
 
 function cachedImage(url) {
-  if (!images.has(url)) images.set(url, loadImage(url))
+  if (!images.has(url)) {
+    const image = new Image()
+    const asset = { image, ready: false }
+    image.src = url
+    asset.loaded = image.decode()
+    asset.loaded.then(() => { asset.ready = true }, () => {})
+    images.set(url, asset)
+  }
   return images.get(url)
 }
 
@@ -30,32 +32,98 @@ function imagePixels(image, context) {
   return context.getImageData(0, 0, image.width, image.height).data
 }
 
+function compositeWhenReady(source, dependencies, compose) {
+  const result = { image: document.createElement('canvas'), ready: false }
+  result.loaded = Promise.all([source, ...dependencies].map((asset) => asset.loaded)).then(() => {
+    const { width, height } = source.image
+    if (dependencies.some(({ image }) => image.width !== width || image.height !== height)) {
+      throw new Error('Actor artwork and its registered layer have different dimensions.')
+    }
+    result.image.width = width
+    result.image.height = height
+    compose(result.image, width, height)
+    result.ready = true
+  })
+  result.loaded.catch(() => {})
+  return result
+}
+
 export function layeredJuniorWave(palette = 'original') {
   if (!waveSheets.has(palette)) {
     const source = authoredStorySheet('junior', 'wave')
     const mask = cachedImage(juniorWaveMask)
-    const result = { image: document.createElement('canvas'), ready: false }
-    result.loaded = Promise.all([source.loaded, mask.loaded]).then(() => {
-      const { width, height } = source.image
-      if (width !== mask.image.width || height !== mask.image.height) {
-        throw new Error('Junior wave and its layer map have different dimensions.')
-      }
-      result.image.width = width
-      result.image.height = height
-      const context = result.image.getContext('2d', { willReadFrequently: true })
+    waveSheets.set(palette, compositeWhenReady(source, [mask], (canvas, width, height) => {
+      const context = canvas.getContext('2d', { willReadFrequently: true })
       const artwork = imagePixels(source.image, context)
       const labels = imagePixels(mask.image, context)
       const composed = composeActorLayers(artwork, labels, palette)
       context.putImageData(new ImageData(composed, width, height), 0, 0)
-      result.ready = true
-    })
-    result.loaded.catch(() => {})
-    waveSheets.set(palette, result)
+    }))
   }
   return waveSheets.get(palette)
 }
 
-export function storySheet(motion, clip) {
+function tintLayer(layer, difference) {
+  if (!difference.some(Boolean)) return
+  for (let pixel = 0; pixel < layer.length; pixel += 4) {
+    if (!layer[pixel + 3]) continue
+    const light = (layer[pixel] + layer[pixel + 1] + layer[pixel + 2]) / 3
+    const strength = Math.min(1, light / 70)
+    for (let channel = 0; channel < 3; channel += 1) {
+      layer[pixel + channel] += difference[channel] * strength
+    }
+  }
+}
+
+function academySheet(clip, outfit) {
+  const key = [clip, outfit.hat, outfit.glasses, outfit.coat, outfit.hair].join(':')
+  if (!wardrobeSheets.has(key)) {
+    const source = authoredStorySheet('academy', clip)
+    const mask = cachedImage(partMaps[`./actors/layers/academy-${clip}.png`])
+    const hat = outfit.hat ? cachedImage(wearables[`./actors/wearables/beret-${clip}.png`]) : null
+    const glasses = outfit.glasses && !clip.endsWith('-up')
+      ? cachedImage(wearables[`./actors/wearables/glasses-${clip}.png`])
+      : null
+    const dependencies = [mask, hat, glasses].filter(Boolean)
+    const result = compositeWhenReady(source, dependencies, (canvas, width, height) => {
+      const scratchCanvas = document.createElement('canvas')
+      scratchCanvas.width = width
+      scratchCanvas.height = height
+      const scratch = scratchCanvas.getContext('2d', { willReadFrequently: true })
+      const layers = actorPixelLayers(imagePixels(source.image, scratch), imagePixels(mask.image, scratch), ACADEMY_PARTS)
+      const background = new Uint8ClampedArray(width * height * 4)
+      const context = canvas.getContext('2d')
+
+      for (const [i, layer] of layers.entries()) {
+        const part = ACADEMY_PARTS[i]
+        if (part === 'coat' || part === 'sleeves') tintLayer(layer, COAT_COLORS[outfit.coat].delta)
+        if (part === 'backHair' || part === 'frontHair') tintLayer(layer, HAIR_COLORS[outfit.hair].delta)
+        if (part === 'frontHair' && glasses) continue
+        for (let pixel = 0; pixel < layer.length; pixel += 4) {
+          if (layer[pixel + 3]) background.set(layer.subarray(pixel, pixel + 4), pixel)
+        }
+      }
+
+      context.putImageData(new ImageData(background, width, height), 0, 0)
+      if (glasses) {
+        context.drawImage(glasses.image, 0, 0)
+        const hair = layers[ACADEMY_PARTS.indexOf('frontHair')]
+        scratch.putImageData(new ImageData(hair, width, height), 0, 0)
+        context.drawImage(scratchCanvas, 0, 0)
+      }
+      if (hat) context.drawImage(hat.image, 0, 0)
+    })
+    if (wardrobeSheets.size >= 24) wardrobeSheets.delete(wardrobeSheets.keys().next().value)
+    wardrobeSheets.set(key, result)
+  }
+  return wardrobeSheets.get(key)
+}
+
+export function storySheet(motion, clip, outfit) {
+  if (motion === 'player' && outfit?.style === 'academy') {
+    const named = clip === 'glance' ? 'listen' : clip
+    return academySheet(named, outfit)
+  }
   const original = authoredStorySheet(motion, clip)
   if (motion !== 'junior' || clip !== 'wave') return original
   const layered = layeredJuniorWave()

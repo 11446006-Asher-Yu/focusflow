@@ -12,6 +12,11 @@ export function storyFrame(milliseconds) {
   return Math.floor(milliseconds * STORY_FPS / 1000)
 }
 
+export function previewClip(facing, walking, action) {
+  if (walking) return `walk-${facing}`
+  return action === 'wave' ? 'wave' : `rest-${facing}`
+}
+
 export function framePosition(index) {
   return {
     x: (index % FRAME_COLUMNS) * FRAME_WIDTH,

@@ -13,6 +13,25 @@ test('24 frames are displayed per second on a 60 Hz screen', () => {
   assert.deepEqual([...frames], Array.from({ length: STORY_FRAMES }, (_, index) => index))
 })
 
+function assertAtlasSize(file) {
+  assert.equal(file.toString('ascii', 8, 12), 'WEBP')
+  const chunk = file.toString('ascii', 12, 16)
+  let width
+  let height
+  if (chunk === 'VP8L') {
+    assert.equal(file[20], 0x2f)
+    const packed = file.readUInt32LE(21)
+    width = (packed & 0x3fff) + 1
+    height = ((packed >>> 14) & 0x3fff) + 1
+  } else {
+    assert.equal(chunk, 'VP8X')
+    width = file.readUIntLE(24, 3) + 1
+    height = file.readUIntLE(27, 3) + 1
+  }
+  assert.equal(width, FRAME_COLUMNS * FRAME_WIDTH)
+  assert.equal(height, FRAME_ROWS * FRAME_HEIGHT)
+}
+
 test('each actor motion has an atlas containing 24 individually addressable images', () => {
   assert.equal(FRAME_COLUMNS * FRAME_ROWS, STORY_FRAMES)
   const positions = Array.from({ length: STORY_FRAMES }, (_, index) => framePosition(index))
@@ -20,12 +39,29 @@ test('each actor motion has an atlas containing 24 individually addressable imag
 
   for (const [actor, action] of Object.entries(SIGNATURE)) {
     const variants = DIRECTIONS_DRAWN.flatMap((direction) => [`rest-${direction}`, `walk-${direction}`])
-    const clips = [action, 'listen', ...variants, ...(actor === 'player' ? ['glance'] : [])]
+    const clips = [action, 'listen', ...variants, ...(actor === 'player' ? ['glance', 'wave'] : [])]
     for (const clip of clips) {
       const file = readFileSync(new URL(`./actors/frames/${actor}-${clip}.webp`, import.meta.url))
-      assert.equal(file.toString('ascii', 8, 16), 'WEBPVP8X')
-      assert.equal(file.readUIntLE(24, 3) + 1, FRAME_COLUMNS * FRAME_WIDTH)
-      assert.equal(file.readUIntLE(27, 3) + 1, FRAME_ROWS * FRAME_HEIGHT)
+      assertAtlasSize(file)
     }
+  }
+})
+
+test('the academy outfit has registered parts for every direction, gesture, and frame', () => {
+  const variants = DIRECTIONS_DRAWN.flatMap((direction) => ['rest-' + direction, 'walk-' + direction])
+  function readAsset(file) {
+    return readFileSync(new URL('./actors/' + file, import.meta.url))
+  }
+  function assertLayerSize(file) {
+    const png = readAsset(file)
+    assert.equal(png.toString('ascii', 12, 16), 'IHDR')
+    assert.equal(png.readUInt32BE(16), FRAME_COLUMNS * FRAME_WIDTH)
+    assert.equal(png.readUInt32BE(20), FRAME_ROWS * FRAME_HEIGHT)
+  }
+  for (const clip of ['wave', 'reply', 'listen', ...variants]) {
+    assertAtlasSize(readAsset('frames/academy-' + clip + '.webp'))
+    assertLayerSize('layers/academy-' + clip + '.png')
+    assertLayerSize('wearables/beret-' + clip + '.png')
+    if (!clip.endsWith('-up')) assertLayerSize('wearables/glasses-' + clip + '.png')
   }
 })

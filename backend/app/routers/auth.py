@@ -232,6 +232,16 @@ def update_me(body: ProfileIn, user: CurrentUser):
         return {"user": cur.fetchone()}
 
 
+class AnimationAppearance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    style: Literal["classic", "academy"] = "classic"
+    hat: bool = False
+    glasses: bool = False
+    coat: Literal["indigo", "moss", "plum"] = "indigo"
+    hair: Literal["auburn", "cocoa"] = "auburn"
+
+
 class CharacterAppearance(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -254,6 +264,7 @@ class CharacterAppearance(BaseModel):
     facewear: Literal["none", "round", "square", "sun", "monocle", "mask"] | None = None
     accessory: Literal["none", "pin", "scarf", "bowtie", "tie", "pendant", "earring", "satchel", "backpack", "badge", "glasses"]
     background: Literal["honey", "sage", "sky", "rose", "lilac", "warm"] | None = None
+    animation: AnimationAppearance | None = None
 
 
 class SavedLook(BaseModel):

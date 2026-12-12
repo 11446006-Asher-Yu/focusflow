@@ -64,7 +64,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth 
     return (
       <span key={place.id} className="world-resident" style={markerStyle(pose)} aria-hidden="true">
         <span className="world-actor-motion">
-          <StoryActor motion={place.host} facing={pose.facing} walking={pose.walking} action={pose.action} />
+          <StoryActor motion={place.host} facing={pose.facing} walking={pose.walking} action={pose.action} preloadWalks />
         </span>
       </span>
     )
@@ -266,7 +266,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
         <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
-          <StoryActor motion="player" facing={position.facing} walking={walking} />
+          <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks />
           <span className="world-player-label">你</span>
         </span>
         </div>

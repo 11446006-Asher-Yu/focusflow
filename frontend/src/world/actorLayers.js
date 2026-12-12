@@ -6,8 +6,11 @@ export const OVERALL_PALETTES = {
   moss: { label: '苔綠吊帶褲', chroma: [-13, 5, -11] },
 }
 
-function actorPixelLayers(pixels, labels) {
-  const layers = ACTOR_PARTS.map(() => new Uint8ClampedArray(pixels.length))
+export const ACADEMY_PARTS = ['base', 'backHair', 'coat', 'sleeves', 'skin', 'frontHair', 'shoes']
+
+export function actorPixelLayers(pixels, labels, parts = ACTOR_PARTS) {
+  if (pixels.length !== labels.length) throw new Error('Actor artwork and layer map have different sizes.')
+  const layers = parts.map(() => new Uint8ClampedArray(pixels.length))
   for (let i = 0; i < pixels.length; i += 4) {
     if (!pixels[i + 3]) continue
     const layer = layers[labels[i] - 1]
@@ -18,7 +21,6 @@ function actorPixelLayers(pixels, labels) {
 }
 
 export function composeActorLayers(pixels, labels, palette = 'original') {
-  if (pixels.length !== labels.length) throw new Error('Actor artwork and layer map have different sizes.')
   const layers = actorPixelLayers(pixels, labels)
   const output = new Uint8ClampedArray(pixels.length)
   const tint = OVERALL_PALETTES[palette]?.chroma

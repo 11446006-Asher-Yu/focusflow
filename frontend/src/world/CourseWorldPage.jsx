@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
 import StoryActor from './StoryActor.jsx'
+import { animationAppearance } from './animationAppearance.js'
 import { SIGNATURE } from './storyMotion.js'
 import { IconChevron } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
@@ -35,7 +36,7 @@ function activitiesFor(resources) {
 function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <StoryActor cue={line} motion={motion} action={speaking ? SIGNATURE[motion] : 'listen'} />
+      <StoryActor cue={line} motion={motion} outfit={person.outfit} action={speaking ? SIGNATURE[motion] : 'listen'} />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )
@@ -267,7 +268,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     })
   }
   const cast = {
-    player: { name: user.name, role: '你的人物' },
+    player: { name: user.name, role: '你的人物', outfit: animationAppearance(user.character?.animation) },
     teacher: { name: world.teacher.name, role: '課程教師' },
     junior: { name: '小傅', role: '學弟' },
     librarian: { name: '阿棠', role: '館員' },

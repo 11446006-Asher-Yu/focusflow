@@ -1,0 +1,33 @@
+.animation-fitting-stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 14px;
+  align-items: stretch;
+  text-align: center;
+  background: #e9eddf;
+}
+
+.animation-fitting-stage figure {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  margin: 0;
+  min-width: 0;
+  min-height: 214px;
+  padding: 10px 4px;
+  gap: 6px;
+}
+
+.animation-fitting-stage figure + figure { border-left: 1px solid var(--atelier-line); }
+.animation-fitting-stage .story-actor { width: min(100%, 136px); }
+.animation-fitting-stage[data-size="map"] .story-actor { width: min(100%, 96px); }
+
+.animation-fitting-controls { padding: 12px; }
+.animation-fitting-controls .atelier-categories { padding: 5px 0; }
+.animation-fitting-controls label { padding-top: 8px; }
+.animation-fitting-controls input { width: 100%; }
+.animation-choices { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+.animation-choices label { flex: 1 1 108px; min-width: 0; }
+.atelier-portrait-options { border-top: 1px solid var(--atelier-line); padding-top: 10px; }
+.atelier-portrait-options summary { cursor: pointer; padding-bottom: 8px; }
+.atelier-portrait-options .character-portrait-preview { margin-bottom: 6px; }

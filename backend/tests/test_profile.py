@@ -36,6 +36,16 @@ def test_teacher_and_student_can_save_their_own_character(client, auth):
     assert client.put(path, json={**outfit, "user_id": 2}, headers=student).status_code == 422
     assert client.get("/api/auth/me", headers=student).json()["user"]["character"] == outfit
 
+    animation = {"style": "academy", "hat": True, "glasses": False, "coat": "moss", "hair": "cocoa"}
+    for headers, appearance in [(student, outfit), (teacher, teaching_outfit)]:
+        new_look = {**appearance, "animation": animation}
+        wardrobe = [{"name": "學院造型", "appearance": new_look}, None, None]
+        updated = client.put(path, json={**new_look, "looks": wardrobe}, headers=headers)
+        assert updated.status_code == 200
+        persisted = client.get("/api/auth/me", headers=headers).json()["user"]["character"]
+        assert persisted == {**new_look, "looks": wardrobe}
+
+    assert client.put(path, json={**outfit, "animation": {"style": "unsupported"}}, headers=student).status_code == 422
     admin = auth("admin@example.com", "admin")
     assert client.put(path, json=outfit, headers=admin).status_code == 403
 
