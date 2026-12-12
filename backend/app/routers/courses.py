@@ -118,6 +118,47 @@ def get_course(course_id: int, user: CurrentUser):
         return {"course": get_course_for_view(cur, course_id, user)}
 
 
+@router.get("/{course_id}/world")
+def get_course_world(course_id: int, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        course = get_course_for_view(cur, course_id, user)
+        cur.execute(
+            """SELECT u.character - 'looks' AS teacher_character,
+                      (SELECT jsonb_build_object('video_id', v.video_id, 'title', v.title)
+                         FROM course_videos cv JOIN videos v USING (video_id)
+                        WHERE cv.course_id = %(course_id)s AND v.status = 'completed'
+                        ORDER BY cv.position, v.video_id LIMIT 1) AS video,
+                      (%(quiz)s AND EXISTS (
+                        SELECT 1 FROM quiz_questions
+                         WHERE course_id = %(course_id)s AND status = 'published'
+                      )) AS quiz,
+                      (%(practice)s AND EXISTS (
+                        SELECT 1 FROM practice_sets ps JOIN practice_problems pp USING (set_id)
+                         WHERE ps.course_id = %(course_id)s
+                           AND ps.status = 'published' AND pp.status = 'published'
+                      )) AS practice,
+                      EXISTS (
+                        SELECT 1 FROM course_videos cv
+                          JOIN videos v USING (video_id) JOIN segments s USING (video_id)
+                         WHERE cv.course_id = %(course_id)s AND v.status = 'completed'
+                           AND s.embedding IS NOT NULL
+                      ) AS teach
+                 FROM users u WHERE u.user_id = %(teacher_id)s""",
+            {
+                "course_id": course_id,
+                "teacher_id": course["teacher_id"],
+                "quiz": "quiz" in course["practice_areas"],
+                "practice": "sql" in course["practice_areas"],
+            },
+        )
+        resources = cur.fetchone()
+        return {
+            "title": course["title"],
+            "teacher": {"name": course["teacher_name"], "character": resources.pop("teacher_character")},
+            "resources": resources,
+        }
+
+
 class CoursePatch(BaseModel):
     title: Title | None = None
     description: Description | None = None

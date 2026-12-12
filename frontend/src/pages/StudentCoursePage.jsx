@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { fmtTime, pct } from '../labels.js'
-import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconPlay, IconPlayFill, IconTeach } from '../icons.jsx'
+import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconMap, IconPlay, IconPlayFill, IconTeach } from '../icons.jsx'
 import { CourseCover, SectionTitle } from '../ui.jsx'
 import ClipPlayer from './ClipPlayer.jsx'
 import { AskPanel, VideoPlayer } from './AskPage.jsx'
@@ -84,6 +84,7 @@ export default function StudentCoursePage() {
 
   const startLabel = done === videos.length ? '從頭複習' : done > 0 || videos.some((v) => v.viewed_at) ? '繼續上課' : '開始上課'
   const tools = [
+    { to: `/courses/${courseId}/world`, icon: <IconMap size={30} />, title: '校園地圖', desc: '前往成果展，與課程角色對話' },
     next && { onClick: () => play(next), icon: <IconPlay size={30} />, title: '看影片', desc: done === videos.length ? '複習已看完的影片' : `從「${next.title}」繼續`, clampDesc: true },
     current
       ? { onClick: openAsk, icon: <IconChat size={30} />, title: 'AI 提問', desc: '在播放器旁邊開啟，邊看邊問' }

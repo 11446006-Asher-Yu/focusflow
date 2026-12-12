@@ -3,6 +3,8 @@ import { AuthProvider, ROLE_HOME, useAuth } from './auth.jsx'
 import AdminEntry from './pages/AdminEntry.jsx'
 import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
+import CourseWorldPage from './world/CourseWorldPage.jsx'
+import CharacterPage from './character/CharacterEditor.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import FeedbackPage from './pages/FeedbackPage.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
@@ -75,9 +77,11 @@ export default function App() {
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+          <Route path="/character" element={<RequireAuth><CharacterPage /></RequireAuth>} />
           <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
           <Route path="/courses/:courseId" element={<RequireRole role="student"><StudentCoursePage /></RequireRole>} />
+          <Route path="/courses/:courseId/world" element={<RequireAuth><CourseWorldPage /></RequireAuth>} />
           <Route path="/courses/:courseId/ask" element={<RequireAuth><AskPage /></RequireAuth>} />
           <Route path="/courses/:courseId/teach" element={<RequireAuth><TeachHome /></RequireAuth>} />
           <Route path="/teach/:sessionId" element={<RequireAuth><TeachSession /></RequireAuth>} />

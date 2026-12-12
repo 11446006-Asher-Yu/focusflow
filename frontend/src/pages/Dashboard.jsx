@@ -127,7 +127,7 @@ function UserMenu({ user, from, onLogout }) {
           <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
           <Link role="menuitem" to="/profile">個人資料</Link>
           {!user.must_change_password && ['teacher', 'student'].includes(user.role) &&
-            <Link role="menuitem" to="/profile#character">我的人物</Link>}
+            <Link role="menuitem" to="/character">我的人物</Link>}
           {user.role === 'student' && <Link role="menuitem" to="/line">LINE 綁定</Link>}
           <Link role="menuitem" to="/notifications">通知</Link>
           {user.role !== 'admin' && <Link role="menuitem" to="/feedback" state={{ from }}>回報問題</Link>}

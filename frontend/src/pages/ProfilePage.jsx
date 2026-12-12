@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, ROLE_LABEL, useAuth } from '../auth.jsx'
 import { Layout } from './Dashboard.jsx'
-import { CharacterEditor } from '../character/CharacterEditor.jsx'
 
 // 個人資料頁（手冊 UC-06）：改姓名不需密碼；改 Email 與密碼需輸入目前密碼
 export default function ProfilePage() {
@@ -12,6 +11,9 @@ export default function ProfilePage() {
   useEffect(() => {          // 從提醒連結（#password）進來時捲到變更密碼
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash])
+  if (hash === '#character' && !user.must_change_password && ['teacher', 'student'].includes(user.role)) {
+    return <Navigate to="/character" replace />
+  }
   return (
     <Layout>
       {!user.must_change_password && <p className="small"><Link to={ROLE_HOME[user.role]}>← 回首頁</Link></p>}
@@ -19,7 +21,6 @@ export default function ProfilePage() {
       <p className="muted">身分：{ROLE_LABEL[user.role]}</p>
       <div className="narrow-page">
         {!user.must_change_password && <ProfileForm />}
-        {!user.must_change_password && ['teacher', 'student'].includes(user.role) && <CharacterEditor />}
         <PasswordForm />
       </div>
       {!user.must_change_password && <MyConversations />}

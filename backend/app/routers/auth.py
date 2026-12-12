@@ -232,13 +232,39 @@ def update_me(body: ProfileIn, user: CurrentUser):
         return {"user": cur.fetchone()}
 
 
-class CharacterIn(BaseModel):
+class CharacterAppearance(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    hair: Literal["crop", "swept", "waves", "tied"]
-    skin: Literal["light", "warm", "tan", "deep"]
-    outfit: Literal["clay", "pine", "indigo", "plum"]
-    accessory: Literal["none", "glasses", "pin", "scarf"]
+    hair: Literal["crop", "swept", "waves", "tied", "bob", "fringe", "curl", "pony", "bun", "braid", "spiky", "long"]
+    hair_color: Literal["ink", "coffee", "amber", "sand", "silver", "violet", "rose", "teal", "navy", "cream"] | None = None
+    skin: Literal["porcelain", "light", "warm", "golden", "tan", "copper", "deep", "rich"]
+    face: Literal["oval", "round", "heart", "square", "long"] | None = None
+    eyes: Literal["bright", "soft", "wide", "sleepy", "wink", "smile", "sharp"] | None = None
+    iris: Literal["ink", "brown", "green", "blue", "amber", "violet"] | None = None
+    brows: Literal["plain", "arch", "bold", "straight", "soft"] | None = None
+    mouth: Literal["smile", "neutral", "grin", "pout", "surprise", "cat"] | None = None
+    makeup: Literal["none", "blush", "freckles", "star", "heart", "rose"] | None = None
+    top: Literal["tee", "hoodie", "cardigan", "jacket", "blazer", "shirt", "overalls", "sweater", "vest", "tunic"] | None = None
+    outfit: Literal["clay", "pine", "indigo", "plum", "cream", "berry", "ocean", "ash", "gold", "mint", "petal", "denim"]
+    bottom: Literal["trousers", "jeans", "shorts", "skirt", "pleated", "cargo", "flared"] | None = None
+    bottom_color: Literal["navy", "denim", "khaki", "dark", "cream", "clay", "plum", "moss"] | None = None
+    shoes: Literal["sneakers", "boots", "loafers", "sandals", "high", "mary"] | None = None
+    shoe_color: Literal["cocoa", "cream", "rust", "black", "blue", "olive"] | None = None
+    headwear: Literal["none", "beret", "beanie", "cap", "ribbon", "flower", "crown", "bucket"] | None = None
+    facewear: Literal["none", "round", "square", "sun", "monocle", "mask"] | None = None
+    accessory: Literal["none", "pin", "scarf", "bowtie", "tie", "pendant", "earring", "satchel", "backpack", "badge", "glasses"]
+    background: Literal["honey", "sage", "sky", "rose", "lilac", "warm"] | None = None
+
+
+class SavedLook(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+    appearance: CharacterAppearance
+
+
+class CharacterIn(CharacterAppearance):
+    looks: list[SavedLook | None] | None = Field(default=None, min_length=3, max_length=3)
 
 
 @router.put("/me/character")
@@ -248,9 +274,9 @@ def save_character(body: CharacterIn, user: CurrentUser):
 
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            f"""UPDATE users SET character = %s, updated_at = now()
+            f"""UPDATE users SET character = COALESCE(character, '{{}}'::jsonb) || %s, updated_at = now()
                 WHERE user_id = %s RETURNING {USER_SESSION_COLUMNS}""",
-            (Jsonb(body.model_dump()), user["user_id"]),
+            (Jsonb(body.model_dump(exclude_none=True)), user["user_id"]),
         )
         updated = cur.fetchone()
         if updated is None:

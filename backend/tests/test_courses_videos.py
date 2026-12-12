@@ -45,6 +45,58 @@ def test_course_permissions(client, auth, sql):
     assert client.patch(f"/api/courses/{cid}", json={"title": "改名"}, headers=t2).status_code == 404
 
 
+def test_course_world_shows_only_the_enrolled_courses_teacher_appearance(client, auth, sql):
+    teacher = auth("owner@example.com", "teacher", name="林老師")
+    other_teacher = auth("other@example.com", "teacher")
+    student = auth("learner@example.com")
+    cid = create_course(client, teacher, "統計")
+    path = f"/api/courses/{cid}/world"
+    look = {"hair": "pony", "skin": "golden", "outfit": "ocean", "accessory": "scarf", "top": "hoodie"}
+    wardrobe = [{"name": "另一套", "appearance": look}, None, None]
+
+    saved = client.put("/api/auth/me/character", json={**look, "looks": wardrobe}, headers=teacher)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["user"]["character"]["looks"] == wardrobe
+    assert client.get(path, headers=teacher).json()["teacher"] == {"name": "林老師", "character": look}
+    assert client.get(path, headers=other_teacher).status_code == 404
+    assert client.get(path, headers=student).status_code == 404
+    sql(
+        "INSERT INTO enrollments (course_id, student_id) SELECT %s, user_id FROM users WHERE email = 'learner@example.com'",
+        (cid,),
+    )
+    assert client.get(path, headers=student).status_code == 404
+    client.patch(f"/api/courses/{cid}", json={"status": "published", "practice_areas": ["quiz"]}, headers=teacher)
+    data = client.get(path, headers=student).json()
+    assert data["title"] == "統計"
+    assert data["teacher"] == {"name": "林老師", "character": look}
+    assert data["resources"] == {"video": None, "quiz": False, "practice": False, "teach": False}
+
+    sql(
+        """INSERT INTO quiz_questions (course_id, position, qtype, prompt, correct_bool, status)
+           VALUES (%s, 1, 'truefalse', '樣本與母體相同？', FALSE, 'published')""",
+        (cid,),
+    )
+    video_id = sql(
+        """INSERT INTO videos (uploaded_by, title, source_type, file_path, status)
+           SELECT user_id, '抽樣示範', 'upload', 'test.mp4', 'completed' FROM users WHERE email = 'owner@example.com'
+           RETURNING video_id"""
+    )[0][0]
+    sql("INSERT INTO course_videos (course_id, video_id) VALUES (%s, %s)", (cid, video_id))
+    data = client.get(path, headers=student).json()
+    assert data["resources"]["video"] == {"video_id": video_id, "title": "抽樣示範"}
+    assert data["resources"]["quiz"] is True
+
+    legacy = {key: look[key] for key in ("hair", "skin", "outfit", "accessory")}
+    res = client.put("/api/auth/me/character", json={**legacy, "outfit": "cream"}, headers=teacher)
+    assert res.json()["user"]["character"]["looks"] == wardrobe
+    assert res.json()["user"]["character"]["top"] == "hoodie"
+    private = client.put("/api/auth/me/character", json={**look, "looks": [None]}, headers=teacher)
+    assert private.status_code == 422
+
+    sql("UPDATE enrollments SET status = 'revoked' WHERE course_id = %s", (cid,))
+    assert client.get(path, headers=student).status_code == 404
+
+
 def test_admin_must_choose_teacher(client, auth):
     admin = auth("a@example.com", "admin")
     assert client.post("/api/courses", json={"title": "x"}, headers=admin).status_code == 400
