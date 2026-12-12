@@ -1,7 +1,16 @@
+import { avatarTravelPerSecond } from '../character/avatarGait.js'
+
 // Positions are percentages of the illustrated map. Distances compensate for its wide aspect ratio.
 const ASPECT = 1672 / 941
-export const WALK_SPEEDS = { gentle: 8, slow: 11, normal: 15 }
+const DEFAULT_AVATAR_SPAN = 4
 export const DEFAULT_PACE = 'slow'
+
+export const groundScale = (y) => .72 + .004 * y
+
+export function avatarSpanOnMap(mapWidth, actorWidth, y) {
+  if (!mapWidth || !actorWidth) return DEFAULT_AVATAR_SPAN
+  return 100 * actorWidth * groundScale(y) / mapWidth
+}
 const LIMITS = { left: 5, right: 95, top: 29, bottom: 96 }
 const OBSTACLES = [
   { x: 16, y: 22, rx: 25, ry: 15 },
@@ -36,12 +45,12 @@ export function walkable({ x, y }) {
     && OBSTACLES.every(({ x: cx, y: cy, rx, ry }) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1)
 }
 
-function stride(seconds, pace) {
+function stride(seconds, pace, avatarSpan) {
   // Clamp each frame so a suspended tab cannot advance the player all at once.
-  return WALK_SPEEDS[pace] * Math.min(Math.max(0, seconds), .05)
+  return avatarTravelPerSecond(pace) * avatarSpan * Math.min(Math.max(0, seconds), .05)
 }
 
-export function walk(position, directions, seconds, pace = DEFAULT_PACE) {
+export function walk(position, directions, seconds, pace = DEFAULT_PACE, avatarSpan = DEFAULT_AVATAR_SPAN) {
   if (!directions.length) return position
   const { dx, dy } = directions.reduce((sum, direction) => ({
     dx: sum.dx + DIRECTIONS[direction].dx,
@@ -50,7 +59,7 @@ export function walk(position, directions, seconds, pace = DEFAULT_PACE) {
   if (!dx && !dy) return position
   const length = Math.hypot(dx, dy)
   let { x, y } = position
-  const travel = stride(seconds, pace)
+  const travel = stride(seconds, pace, avatarSpan)
   const nextX = x + travel * dx / length
   const nextY = y + travel * ASPECT * dy / length
   if (walkable({ x: nextX, y })) x = nextX
@@ -134,11 +143,11 @@ export function routeTo(position, destination) {
   return []
 }
 
-export function advanceTo(position, target, seconds, pace = DEFAULT_PACE) {
+export function advanceTo(position, target, seconds, pace = DEFAULT_PACE, avatarSpan = DEFAULT_AVATAR_SPAN) {
   const dx = target.x - position.x
   const dy = (target.y - position.y) / ASPECT
   const distance = Math.hypot(dx, dy)
-  const travel = stride(seconds, pace)
+  const travel = stride(seconds, pace, avatarSpan)
   if (!distance || !travel) return position
   const ratio = travel / distance
   const facing = Math.abs(dx) >= Math.abs(dy)
@@ -193,14 +202,15 @@ const RESIDENT_PATH = [
   { x: 0, y: 0, facing: 'up' },
 ]
 const RESIDENT_PAUSE = 1.45
-const RESIDENT_WALK = .85
+const RESIDENT_LEG_LENGTH = mapDistance(RESIDENT_PATH[0], RESIDENT_PATH[1])
 
-export function residentPose(scene, seconds, phase = 0) {
-  const section = RESIDENT_PAUSE + RESIDENT_WALK
+export function residentPose(scene, seconds, phase = 0, avatarSpan = DEFAULT_AVATAR_SPAN) {
+  const walkSeconds = RESIDENT_LEG_LENGTH / (avatarSpan * avatarTravelPerSecond('gentle'))
+  const section = RESIDENT_PAUSE + walkSeconds
   const duration = section * (RESIDENT_PATH.length - 1)
   const time = (Math.max(0, seconds) + phase) % duration
   const index = Math.floor(time / section)
-  const progress = Math.max(0, (time % section - RESIDENT_PAUSE) / RESIDENT_WALK)
+  const progress = Math.max(0, (time % section - RESIDENT_PAUSE) / walkSeconds)
   const from = RESIDENT_PATH[index]
   const to = RESIDENT_PATH[index + 1]
   const target = {

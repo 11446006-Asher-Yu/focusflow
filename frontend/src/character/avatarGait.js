@@ -1,5 +1,12 @@
-const STEP = .23
-const CYCLE = STEP * 2
+export const STEP_LENGTH = .32
+const CYCLE = STEP_LENGTH * 2
+
+// Target footfalls per second for the three walking speeds.
+export const WALK_CADENCE = { gentle: 1.7, slow: 2.2, normal: 2.8 }
+
+export function avatarTravelPerSecond(pace) {
+  return WALK_CADENCE[pace] * STEP_LENGTH
+}
 
 export const FACING_VECTOR = {
   left: { x: -1, y: 0 },
@@ -12,8 +19,8 @@ function footAt(phase, direction) {
   const planted = phase < .5
   const progress = (phase % .5) * 2
   const along = planted
-    ? STEP * (.5 - progress)
-    : STEP * (progress * progress * (3 - 2 * progress) - .5)
+    ? STEP_LENGTH * (.5 - progress)
+    : STEP_LENGTH * (progress * progress * (3 - 2 * progress) - .5)
   const lift = planted ? 0 : Math.sin(Math.PI * progress) * .055
   return { x: along * direction.x, y: along * direction.y - lift, lift, knee: lift * direction.x * .7 }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FACING_VECTOR, walkingPose, walkingStyle } from './avatarGait.js'
+import { avatarTravelPerSecond, FACING_VECTOR, walkingPose, walkingStyle } from './avatarGait.js'
 import { appearanceColors, normalizeAppearance } from './appearance.js'
 import './character.css'
 import './avatar-layers.css'
@@ -67,7 +67,7 @@ function usePreviewDistance(active) {
     let frame
     const start = performance.now()
     function advance(now) {
-      setDistance((now - start) / 1000 * .7)
+      setDistance((now - start) / 1000 * avatarTravelPerSecond('slow'))
       frame = requestAnimationFrame(advance)
     }
     frame = requestAnimationFrame(advance)

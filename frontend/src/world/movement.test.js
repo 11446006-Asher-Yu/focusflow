@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { STEP_LENGTH, WALK_CADENCE } from '../character/avatarGait.js'
 import {
-  advanceTo, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable,
+  advanceTo, avatarSpanOnMap, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose, routeTo, spawnAt,
+  walk, walkable,
 } from './movement.js'
 import { SCENES } from './story.js'
 
@@ -84,6 +86,20 @@ test('each pace applies to both click-to-walk and keyboard movement', () => {
   assert.deepEqual(advanceTo(start, { x: 48.1, y: 88 }, .05), { x: 48.1, y: 88, facing: 'right' })
 })
 
+test('landscape and portrait movement use the same cadence with planted steps', () => {
+  const start = spawnAt(SCENES[0])
+  for (const [width, height, actorWidth] of [[390, 844, 35], [1280, 720, 56]]) {
+    const camera = fitMapCamera(start, { width, height })
+    const span = avatarSpanOnMap(camera.width, actorWidth, start.y)
+    for (const [pace, expected] of Object.entries(WALK_CADENCE)) {
+      const next = walk(start, ['right'], .04, pace, span)
+      const footfallsPerSecond = (next.x - start.x) / span / STEP_LENGTH / .04
+      assert(Math.abs(footfallsPerSecond - expected) < 1e-10)
+      assert.deepEqual(next, advanceTo(start, { x: start.x + 10, y: start.y }, .04, pace, span))
+    }
+  }
+})
+
 test('screen clicks use the transformed illustration coordinates and ignore letterboxing', () => {
   const illustration = { left: -120, right: 680, top: 80, bottom: 530, width: 800, height: 450 }
   assert.deepEqual(pointOnMap({ x: 280, y: 305 }, illustration), { x: 50, y: 50 })
@@ -124,7 +140,7 @@ test('the overview fits the entire illustration without stretching it', () => {
 
 test('resident motion pauses between footsteps and turns on walkable ground', () => {
   for (const scene of SCENES) {
-    const frames = Array.from({ length: 95 }, (_, frame) => residentPose(scene, frame / 10))
+    const frames = Array.from({ length: 180 }, (_, frame) => residentPose(scene, frame / 10))
     assert(frames.every(walkable))
     assert(frames.some((pose) => !pose.walking))
     assert.deepEqual(new Set(frames.filter((pose) => pose.walking).map((pose) => pose.facing)), new Set(['right', 'down', 'left', 'up']))
