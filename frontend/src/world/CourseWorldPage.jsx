@@ -36,7 +36,7 @@ const SPEAKING_ACTION = { player: 'reply', teacher: 'explain', junior: 'wave', l
 function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <StoryActor key={line} motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} />
+      <StoryActor cue={line} motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )
