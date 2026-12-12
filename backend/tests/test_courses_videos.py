@@ -93,7 +93,8 @@ def test_course_world_shows_only_the_enrolled_courses_teacher_appearance(client,
     private = client.put("/api/auth/me/character", json={**look, "looks": [None]}, headers=teacher)
     assert private.status_code == 422
 
-    sql("UPDATE enrollments SET status = 'revoked' WHERE course_id = %s", (cid,))
+    student_id = client.get("/api/auth/me", headers=student).json()["user"]["user_id"]
+    assert client.delete(f"/api/courses/{cid}/enrollments/{student_id}", headers=teacher).status_code == 200
     assert client.get(path, headers=student).status_code == 404
 
 
