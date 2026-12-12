@@ -107,8 +107,9 @@
 .world-player-marker, .world-resident {
   --actor-width: clamp(26px, 6.1cqw, 56px);
   display: flex;
-  transform: translate(-50%, -98%) scale(var(--ground-scale));
-  transform-origin: center bottom;
+  /* The sole is at 144px in each 150px animation frame. */
+  transform: translate(-50%, -96%) scale(calc(var(--ground-scale) * 1.26));
+  transform-origin: center 96%;
   pointer-events: none;
 }
 
@@ -202,7 +203,7 @@
 
 .world-cast-member.is-speaking { border-color: #759778; background: #eaf1e4; }
 .world-cast-member .character-figure {
-  width: min(100%, clamp(62px, 13dvh, 116px));
+  width: min(100%, clamp(76px, 16dvh, 144px));
   filter: drop-shadow(0 1px 1px #483b302e);
 }
 .world-cast-member strong, .world-cast-member small { display: block; font-size: 14px; }

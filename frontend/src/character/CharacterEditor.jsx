@@ -4,6 +4,7 @@ import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, ROLE_LANDING, useAuth } from '../auth.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CharacterPortrait, { CharacterFigure } from './CharacterPortrait.jsx'
+import ActorLayerPreview from './ActorLayerPreview.jsx'
 import {
   CHARACTER_FIELDS, CHARACTER_GROUPS, DEFAULT_APPEARANCE, LOOK_PRESETS, appearanceColors, normalizeAppearance,
 } from './appearance.js'
@@ -185,6 +186,7 @@ export default function CharacterPage() {
             </div>
           </section>
         </form>
+        <ActorLayerPreview />
       </div>
     </Layout>
   )
