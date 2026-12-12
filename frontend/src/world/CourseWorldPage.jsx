@@ -317,13 +317,14 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     setDialogueRequest((count) => count + 1)
   }, [])
 
-  // 活動視窗開著時，Esc 先關活動（不要連帶離開全螢幕）
+  // Esc：活動視窗開著先關活動；否則對話開著就關對話（都不連帶離開全螢幕）
   useEffect(() => {
-    if (!active) return undefined
+    if (!active && !dialogueOpen) return undefined
     function onEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
-      close()
+      if (active) close()
+      else closeDialogue()
     }
     window.addEventListener('keydown', onEscape, true)
     return () => window.removeEventListener('keydown', onEscape, true)
@@ -331,7 +332,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
 
   function closeDialogue() {
     setDialogueOpen(false)
-    talkButton.current?.focus({ preventScroll: true })
+    // 電腦版沒有「對話」按鈕可聚焦時，讓焦點離開對話框，方向鍵和 E 鍵可以直接繼續用
+    if (talkButton.current?.offsetParent) talkButton.current.focus({ preventScroll: true })
+    else if (dialogue.current?.contains(document.activeElement)) document.activeElement.blur()
   }
 
   function open(id) {
