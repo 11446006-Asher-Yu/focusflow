@@ -1,9 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AuthProvider, ROLE_HOME, useAuth } from './auth.jsx'
+import { AuthProvider, ROLE_HOME, ROLE_LANDING, useAuth } from './auth.jsx'
 import AdminEntry from './pages/AdminEntry.jsx'
 import AskPage from './pages/AskPage.jsx'
 import CoursePage from './pages/CoursePage.jsx'
-import CourseWorldPage from './world/CourseWorldPage.jsx'
+import CourseWorldPage, { CampusLandingPage } from './world/CourseWorldPage.jsx'
 import CharacterPage from './character/CharacterEditor.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import FeedbackPage from './pages/FeedbackPage.jsx'
@@ -54,7 +54,7 @@ function Home() {
   const { state, user } = useAuth()
   if (state === 'initializing') return <Loading />
   if (state === 'unavailable') return <Unavailable />
-  if (state === 'authenticated') return <Navigate to={ROLE_HOME[user.role]} replace />
+  if (state === 'authenticated') return <Navigate to={ROLE_LANDING[user.role]} replace />
   return <Navigate to="/login" replace />
 }
 
@@ -76,6 +76,7 @@ export default function App() {
           <Route path="/teacher/courses/:courseId/:tab" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
+          <Route path="/campus" element={<RequireAuth><CampusLandingPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/character" element={<RequireAuth><CharacterPage /></RequireAuth>} />
           <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
@@ -79,8 +79,10 @@ function TablesView({ setId }) {
 
 // ---------------------------------------------------------------- 學生：題組列表
 
-export default function PracticeHome() {
-  const { courseId } = useParams()
+export default function PracticeHome({ embeddedCourseId, onOpenSet } = {}) {
+  const { courseId: routeCourseId } = useParams()
+  const courseId = embeddedCourseId ?? routeCourseId
+  const Frame = embeddedCourseId ? Fragment : Layout
   const { user } = useAuth()
   const [course, setCourse] = useState(null)
   const [data, setData] = useState(null)
@@ -96,19 +98,19 @@ export default function PracticeHome() {
   }, [courseId])
 
   const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}/practice`
-  if (error) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
-  if (!course || !data) return <Layout><p className="muted">載入中…</p></Layout>
+  if (error) return <Frame><p className="error">{error}</p>{!embeddedCourseId && <p><Link to={back}>返回</Link></p>}</Frame>
+  if (!course || !data) return <Frame><p className="muted">載入中…</p></Frame>
 
   return (
-    <Layout>
-      <p className="small"><Link to={back}>← 課程影片</Link></p>
-      <h2>{course.title}：SQL 實作練習</h2>
+    <Frame>
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← 課程影片</Link></p><h2>{course.title}：SQL 實作練習</h2></>}
       <p className="muted">每個題組有一份練習用的資料表。寫 SQL、按「執行」看結果，答案正確再按「提交」；答錯會告訴你差在哪裡，並附上相關的上課影片片段。</p>
       {data.sets.length === 0 && <p className="muted">老師還沒有上架練習題。</p>}
       <ul className="list">
-        {data.sets.map((s) => (
+        {data.sets.filter((s) => !embeddedCourseId || user.role === 'student' || s.status === 'published').map((s) => (
           <li key={s.set_id}>
-            <Link to={`/practice/${s.set_id}`}><strong>{s.title}</strong></Link>
+            {onOpenSet ? <button className="linkish" onClick={() => onOpenSet(s.set_id)}>{s.title}</button>
+              : <Link to={`/practice/${s.set_id}`}><strong>{s.title}</strong></Link>}
             <span className="muted small-inline">{s.description}</span>
             <span className="spacer" />
             <span className={`badge ${s.solved_count === s.problem_count ? 'completed' : s.solved_count ? 'processing' : 'queued'}`}>
@@ -117,14 +119,16 @@ export default function PracticeHome() {
           </li>
         ))}
       </ul>
-    </Layout>
+    </Frame>
   )
 }
 
 // ---------------------------------------------------------------- 題組頁：學生作答／教師編輯
 
-export function PracticeSetPage() {
-  const { setId } = useParams()
+export function PracticeSetPage({ embeddedSetId, onBack, onPlayClip } = {}) {
+  const { setId: routeSetId } = useParams()
+  const setId = embeddedSetId ?? routeSetId
+  const Frame = embeddedSetId ? Fragment : Layout
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -135,14 +139,19 @@ export function PracticeSetPage() {
   }, [setId])
   useEffect(() => { load() }, [load])
 
-  if (error && !data) return <Layout><p className="error">{error}</p></Layout>
-  if (!data) return <Layout><p className="muted">載入中…</p></Layout>
+  if (error && !data) return <Frame><p className="error">{error}</p>{onBack && <button className="ghost" onClick={onBack}>返回題組</button>}</Frame>
+  if (!data) return <Frame><p className="muted">載入中…</p></Frame>
+  if (embeddedSetId) {
+    const visibleData = data.viewer === 'manager' ? { ...data, problems: data.problems.filter((p) => p.status === 'published') } : data
+    return <PracticeSolver data={visibleData} reload={load} onBack={onBack} onPlayClip={onPlayClip} />
+  }
   return data.viewer === 'manager'
     ? <PracticeEditor data={data} setData={setData} reload={load} />
     : <PracticeSolver data={data} reload={load} />
 }
 
-function PracticeSolver({ data, reload }) {
+function PracticeSolver({ data, reload, onBack, onPlayClip }) {
+  const Frame = onBack ? Fragment : Layout
   const [index, setIndex] = useState(() => Math.max(0, data.problems.findIndex((p) => !p.solved)))
   const problem = data.problems[index]
   const [sql, setSql] = useState(problem?.last_sql ?? '')
@@ -182,8 +191,9 @@ function PracticeSolver({ data, reload }) {
   }
 
   return (
-    <Layout>
-      <p className="small"><Link to={`/courses/${data.course_id}/practice`}>← 練習題組</Link></p>
+    <Frame>
+      {onBack ? <button className="linkish" onClick={onBack}>← 練習題組</button>
+        : <p className="small"><Link to={`/courses/${data.course_id}/practice`}>← 練習題組</Link></p>}
       <h2>{data.title}</h2>
       {data.description && <p className="muted">{data.description}</p>}
       <details className="panel" open>
@@ -232,7 +242,7 @@ function PracticeSolver({ data, reload }) {
                 <p className="small">回去看老師怎麼講：</p>
                 <div className="refs">
                   {grade.sources.map((s, i) => (
-                    <button key={i} className="ref" onClick={() => setPlayer(s)} disabled={!s.video_id} title={s.excerpt}>
+                    <button key={i} className="ref" onClick={() => (onPlayClip ?? setPlayer)(s)} disabled={!s.video_id} title={s.excerpt}>
                       ▶ {s.video_title} {fmtTime(s.start_sec)}
                     </button>
                   ))}
@@ -248,7 +258,7 @@ function PracticeSolver({ data, reload }) {
         )}
       </div>
       {player && <VideoPlayer clip={player} courseId={data.course_id} onClose={() => setPlayer(null)} />}
-    </Layout>
+    </Frame>
   )
 }
 

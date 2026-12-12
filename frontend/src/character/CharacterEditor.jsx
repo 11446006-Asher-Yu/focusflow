@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { ROLE_HOME, useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_LANDING, useAuth } from '../auth.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CharacterPortrait, { CharacterFigure } from './CharacterPortrait.jsx'
 import {
@@ -82,6 +82,7 @@ export default function CharacterPage() {
   const [group, setGroup] = useState(CHARACTER_GROUPS[0].id)
   const [field, setField] = useState(CHARACTER_GROUPS[0].fields[0])
   const [zoom, setZoom] = useState(false)
+  const [facing, setFacing] = useState('down')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const activeGroup = CHARACTER_GROUPS.find(({ id }) => id === group)
@@ -126,15 +127,23 @@ export default function CharacterPage() {
   return (
     <Layout>
       <div className="atelier">
-        <Link className="atelier-back" to={ROLE_HOME[user.role]}>← 回首頁</Link>
+        <Link className="atelier-back" to={ROLE_LANDING[user.role]}>← 回校園地圖</Link>
         <h1>我的人物</h1>
         <form className="atelier-grid" onSubmit={save}>
           <section className="atelier-preview" aria-label="造型預覽">
             <div className={`atelier-stage${zoom ? ' is-closeup' : ''}`} style={appearanceColors(appearance)}>
-              {zoom ? <CharacterPortrait appearance={appearance} preview /> : <CharacterFigure appearance={appearance} />}
+              {zoom ? <CharacterPortrait appearance={appearance} preview /> : <CharacterFigure appearance={appearance} facing={facing} />}
             </div>
             <div className="atelier-preview-footer">
               <strong>{user.name}</strong>
+              {!zoom && (
+                <div className="atelier-preview-turn" role="group" aria-label="預覽角度">
+                  {Object.entries({ down: '正面', left: '左側', right: '右側', up: '背面' }).map(([direction, label]) => (
+                    <button key={direction} type="button" className="ghost" aria-pressed={facing === direction}
+                      onClick={() => setFacing(direction)}>{label}</button>
+                  ))}
+                </div>
+              )}
               <button className="ghost" type="button" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
                 {zoom ? '看全身' : '放大臉部'}
               </button>

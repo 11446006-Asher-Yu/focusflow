@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { ROLE_HOME, ROLE_LABEL, useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_LABEL, ROLE_LANDING, useAuth } from '../auth.jsx'
 import { Layout } from './Dashboard.jsx'
 
 // 個人資料頁（手冊 UC-06）：改姓名不需密碼；改 Email 與密碼需輸入目前密碼
@@ -71,7 +71,8 @@ function ProfileForm() {
 }
 
 function PasswordForm() {
-  const { signIn } = useAuth()
+  const { signIn, user } = useAuth()
+  const navigate = useNavigate()
   const empty = { current: '', next: '', confirm: '' }
   const [form, setForm] = useState(empty)
   const [msg, setMsg] = useState(null)
@@ -91,6 +92,10 @@ function PasswordForm() {
     setBusy(false)
     if (res.ok) {
       signIn(res.data.access_token, res.data.user)     // 換成新憑證；其他裝置的登入已失效
+      if (user.must_change_password) {
+        navigate(ROLE_LANDING[user.role], { replace: true })
+        return
+      }
       setForm(empty)
       setMsg({ ok: true, text: '密碼已更新。其他裝置上的登入已失效，需要用新密碼重新登入。' })
     } else setMsg({ ok: false, text: errorMessage(res) })

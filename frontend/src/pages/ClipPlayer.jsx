@@ -8,7 +8,7 @@ const YT_ORIGINS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com
 // 影片播放：已上傳 YouTube 用嵌入播放器（由 YouTube 承擔串流），否則播放主機上的檔案。
 // 兩種都從 start 秒開始。學生觀看時記錄開啟與看完（POST /api/videos/:id/views）。
 // onRecorded(completed)：紀錄寫入成功後通知外層（課程頁用來即時更新清單狀態）
-export default function ClipPlayer({ videoId, start = 0, className = '', courseId = null, onRecorded = null }) {
+export default function ClipPlayer({ videoId, start = 0, className = '', courseId = null, onRecorded = null, onPosition = null }) {
   const { user } = useAuth()
   const ref = useRef(null)
   const iframe = useRef(null)
@@ -49,6 +49,7 @@ export default function ClipPlayer({ videoId, start = 0, className = '', courseI
       const info = data?.info
       if (!info || typeof info !== 'object') return
       if (info.duration > 0) duration.current = info.duration       // 長度只在部分訊息裡出現，先記下來
+      if (Number.isFinite(info.currentTime)) onPosition?.(info.currentTime)
       if (info.playerState === 1) record(false)                      // 開始播放
       if (info.playerState === 0) record(true)                       // 播完
       if (duration.current > 0 && info.currentTime >= duration.current * DONE_RATIO) record(true)
@@ -73,6 +74,7 @@ export default function ClipPlayer({ videoId, start = 0, className = '', courseI
 
   function onTime(e) {
     const v = e.currentTarget
+    onPosition?.(v.currentTime)
     if (v.duration > 0 && v.currentTime >= v.duration * DONE_RATIO) record(true)
   }
 

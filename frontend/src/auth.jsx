@@ -10,6 +10,7 @@ import { api, tokenStore } from './api.js'
 const AuthContext = createContext(null)
 
 export const ROLE_HOME = { student: '/student', teacher: '/teacher', admin: '/admin' }
+export const ROLE_LANDING = { student: '/campus', teacher: '/campus', admin: '/admin' }
 export const ROLE_LABEL = { student: '學生', teacher: '教師', admin: '管理員' }
 
 export function AuthProvider({ children }) {

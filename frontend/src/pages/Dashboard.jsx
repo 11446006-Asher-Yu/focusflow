@@ -125,6 +125,7 @@ function UserMenu({ user, from, onLogout }) {
       {open && (
         <div className={`menu${closing ? ' closing' : ''}`} role="menu">
           <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
+          {!user.must_change_password && ['student', 'teacher'].includes(user.role) && <Link role="menuitem" to="/campus">校園地圖</Link>}
           <Link role="menuitem" to="/profile">個人資料</Link>
           {!user.must_change_password && ['teacher', 'student'].includes(user.role) &&
             <Link role="menuitem" to="/character">我的人物</Link>}

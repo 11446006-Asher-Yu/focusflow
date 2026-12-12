@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { ROLE_HOME, useAuth } from '../auth.jsx'
+import { ROLE_LANDING, useAuth } from '../auth.jsx'
 
 // roles：可選的身分。只有一個時不顯示切換（管理員入口）
 export default function LoginForm({ roles, submitLabel = '登入' }) {
@@ -22,7 +22,7 @@ export default function LoginForm({ roles, submitLabel = '登入' }) {
     setBusy(false)
     if (res.ok) {
       signIn(res.data.access_token, res.data.user)
-      navigate(safeFrom(location.state?.from) ?? ROLE_HOME[res.data.user.role], { replace: true })
+      navigate(safeFrom(location.state?.from) ?? ROLE_LANDING[res.data.user.role], { replace: true })
     } else {
       setError(errorMessage(res))
       setPassword('')

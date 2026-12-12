@@ -242,3 +242,275 @@
   .atelier-stage .character-figure { width: 153px; }
   .atelier-stage .character-portrait { width: 158px; }
 }
+
+/* Soft clay and painted fabric finish shared by the wardrobe and the walking sprite. */
+.character-portrait, .character-figure {
+  --hair-shadow: color-mix(in srgb, var(--avatar-hair-color), #2b1930 42%);
+  --hair-light: color-mix(in srgb, var(--avatar-hair-color), #ffe0b4 35%);
+  --skin-light: color-mix(in srgb, var(--avatar-skin), #fff2db 23%);
+  --skin-shadow: color-mix(in srgb, var(--avatar-skin), #8b4347 24%);
+  --outfit-light: color-mix(in srgb, var(--avatar-outfit), #fff0d4 36%);
+  --outfit-shadow: color-mix(in srgb, var(--avatar-outfit), #453245 32%);
+  --shoe-light: color-mix(in srgb, var(--avatar-shoe-color), #eed5cb 26%);
+}
+
+.character-portrait {
+  background: radial-gradient(circle at 35% 23%, #fff6dc, var(--avatar-background) 80%);
+  box-shadow: inset 0 0 0 1px #85745838;
+}
+
+.character-portrait .avatar-head { inset: 0 2% 8%; }
+.character-figure .avatar-head { inset: -3% 4% 31%; transform-origin: 50% 78%; }
+.avatar-shoulders { background: linear-gradient(120deg, var(--outfit-light), var(--avatar-outfit) 59%, var(--outfit-shadow)); }
+.avatar-face {
+  inset: 27% 19% 16%;
+  border-radius: 39% 39% 48% 48% / 42% 42% 47% 47%;
+  background:
+    radial-gradient(ellipse at 19% 72%, #df797552 0 5%, transparent 18%),
+    radial-gradient(ellipse at 82% 72%, #df797552 0 5%, transparent 18%),
+    radial-gradient(ellipse at 39% 23%, var(--skin-light) 0, var(--avatar-skin) 58%, var(--skin-shadow) 97%);
+  box-shadow: inset 0 -2px 2px #63324a29, 0 1px 1px #4b283641;
+}
+
+.avatar-head[data-face="round"] .avatar-face { inset-inline: 15%; }
+.avatar-head[data-face="heart"] .avatar-face { inset-inline: 17%; clip-path: none; border-radius: 36% 36% 48% 48% / 42% 42% 58% 58%; }
+.avatar-head[data-face="square"] .avatar-face { inset-inline: 18%; border-radius: 35% 35% 29% 29%; }
+.avatar-head[data-face="long"] .avatar-face { inset-inline: 24%; bottom: 11%; }
+
+.avatar-ear {
+  top: 55%;
+  width: 21%;
+  height: 25%;
+  background: radial-gradient(circle at 42% 44%, var(--skin-shadow) 0 28%, var(--avatar-skin) 64%);
+  box-shadow: 0 1px 1px #57303930;
+}
+
+.avatar-hair-back, .avatar-hair-back::before, .avatar-hair-back::after {
+  background: radial-gradient(ellipse at 38% 15%, var(--hair-light) 0%, var(--avatar-hair-color) 54%, var(--hair-shadow) 99%);
+}
+
+.avatar-hair-back { inset: 10% 13% 24%; box-shadow: 0 1px 1px #281b2b29; }
+.avatar-hair-front {
+  background:
+    radial-gradient(ellipse at 39% 9%, #ffecce69 0%, #ffecce28 21%, transparent 47%),
+    repeating-linear-gradient(117deg, #fff2d500 0 11%, #ffe2bb10 11% 13%, #fff2d500 13% 21%),
+    linear-gradient(158deg, var(--hair-light), var(--avatar-hair-color) 51%, var(--hair-shadow));
+  box-shadow: inset 0 1px 1px #f2ddc84f;
+}
+
+.avatar-hair-front::after {
+  content: "";
+  position: absolute;
+  inset: 7% 19% 53% 13%;
+  border-radius: 45% 58% 49% 44%;
+  border-top: 1px solid #ffeac45c;
+  transform: rotate(-11deg);
+}
+
+.avatar-eye {
+  width: 23%;
+  height: 31%;
+  top: 42%;
+  border-radius: 49% 51% 48% 50% / 47% 53% 44% 55%;
+  background:
+    radial-gradient(circle at 38% 25%, #fffcec 0 12%, transparent 15%),
+    radial-gradient(circle at 71% 70%, #ffebd8 0 6%, transparent 10%),
+    radial-gradient(ellipse at 48% 47%, #3a263a 0 32%, transparent 36%),
+    radial-gradient(ellipse at 48% 48%, #f9f1df 0 60%, transparent 63%);
+}
+
+.avatar-eye::after {
+  content: "";
+  position: absolute;
+  inset: 6% 15% 5%;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--avatar-iris), #3a293c 50%), var(--avatar-iris) 62%, color-mix(in srgb, var(--avatar-iris), #eec397 70%));
+}
+
+.avatar-eye {
+  background:
+    radial-gradient(circle at 38% 24%, #fffcec 0 12%, transparent 15%),
+    radial-gradient(circle at 68% 69%, #ffebd8 0 6%, transparent 10%),
+    radial-gradient(ellipse 25% 30% at 48% 45%, #352735 0 78%, transparent 100%),
+    radial-gradient(ellipse 39% 48% at 50% 49%, var(--avatar-iris) 0 78%, #403143 91%, transparent 100%),
+    #fff7e7;
+  box-shadow: inset 0 1px #4f3947a0, 0 1px #93604c45;
+}
+
+.avatar-eye::after { inset: 42% 20% 5%; z-index: auto; opacity: .6; background: radial-gradient(ellipse at 53% 100%, #ffc88a8f 0 25%, transparent 64%); }
+.avatar-eye-left, .avatar-brow-left { left: 19%; }
+.avatar-eye-right, .avatar-brow-right { right: 19%; }
+.avatar-brow { width: 20%; opacity: .83; }
+.avatar-head[data-eyes="wide"] .avatar-eye { width: 25%; height: 34%; }
+.avatar-head[data-eyes="soft"] .avatar-eye { height: 25%; }
+.avatar-head[data-eyes="sleepy"] .avatar-eye { height: 15%; }
+.avatar-head[data-eyes="wink"] .avatar-eye-right,
+.avatar-head[data-eyes="smile"] .avatar-eye { box-shadow: none; }
+.avatar-head[data-eyes="wink"] .avatar-eye-right::after,
+.avatar-head[data-eyes="smile"] .avatar-eye::after { display: none; }
+.avatar-nose { top: 68%; left: 47%; height: 6%; background: var(--skin-shadow); }
+.avatar-mouth { top: 79%; width: 15%; left: 42.5%; height: 8%; border-radius: 15% 15% 55% 55%; background: linear-gradient(#814754, #bd7166); }
+.avatar-head[data-mouth="pout"] .avatar-mouth,
+.avatar-head[data-mouth="surprise"] .avatar-mouth { border-radius: 50%; }
+
+.character-figure .avatar-top {
+  inset: 52% 24% 20%;
+  border-radius: 42% 42% 20% 20% / 31% 31% 20% 20%;
+  background: radial-gradient(ellipse at 32% 18%, var(--outfit-light), var(--avatar-outfit) 62%, var(--outfit-shadow));
+  box-shadow: inset 0 -2px #30223b37, inset 0 1px #fff6d65c, 0 1px 2px #33233b55;
+}
+
+.character-figure .avatar-arm {
+  top: 55%;
+  width: 17%;
+  height: 25%;
+  background: linear-gradient(150deg,var(--outfit-light) 0,var(--avatar-outfit) 41%,var(--outfit-shadow) 65%, var(--skin-light) 66%, var(--avatar-skin) 90%, var(--skin-shadow));
+  box-shadow: inset 0 1px #fff6d36b, inset -1px -1px #34203022;
+}
+
+.character-figure .avatar-legs { inset: 74% 25% 9%; background: linear-gradient(135deg,color-mix(in srgb,var(--avatar-bottom-color),#f8dfbd 24%),var(--avatar-bottom-color) 45%,color-mix(in srgb,var(--avatar-bottom-color),#291d30 25%)); }
+.character-figure .avatar-foot {
+  top: 87%;
+  width: 23%;
+  height: 10%;
+  background: radial-gradient(ellipse at 38% 14%,var(--shoe-light),var(--avatar-shoe-color) 67%);
+  border-radius: 37% 41% 19% 22%;
+  box-shadow: inset 0 -2px #31223955, inset 0 1px #fff6da69;
+}
+
+.character-figure[data-top="vest"] .avatar-arm, .character-figure[data-top="overalls"] .avatar-arm { background: linear-gradient(#f0dac7 0 52%,var(--skin-light) 55%,var(--avatar-skin)); }
+.character-figure[data-top="overalls"] .avatar-top { background: linear-gradient(135deg,#f5deca,#dfbaa4); }
+.character-figure[data-top="tunic"] .avatar-top { bottom: 15%; }
+.character-figure[data-top="tee"] .avatar-arm { background: linear-gradient(145deg,var(--outfit-light),var(--avatar-outfit) 54%,var(--skin-light) 55%,var(--avatar-skin)); }
+.character-figure[data-bottom="shorts"] .avatar-legs { background: linear-gradient(var(--avatar-bottom-color) 0 48%,var(--skin-light) 49%,var(--avatar-skin)); }
+.character-figure[data-bottom="skirt"] .avatar-legs, .character-figure[data-bottom="pleated"] .avatar-legs {
+  background: linear-gradient(var(--avatar-bottom-color) 0 63%, transparent 63%),
+    linear-gradient(90deg, transparent 15%, var(--avatar-skin) 15% 41%, transparent 41% 59%, var(--avatar-skin) 59% 85%, transparent 85%);
+}
+.character-figure[data-shoes="sneakers"] .avatar-foot { box-shadow: inset 0 -2px #f3e8c9, inset 0 1px #fff6da69; }
+.character-figure[data-shoes="boots"] .avatar-foot, .character-figure[data-shoes="high"] .avatar-foot { top: 83%; height: 14%; }
+.character-figure[data-shoes="high"] .avatar-foot { background: repeating-linear-gradient(180deg,var(--avatar-shoe-color) 0 32%,#f3e8c9 32% 40%); }
+.character-figure[data-shoes="loafers"] .avatar-foot { background: linear-gradient(var(--avatar-shoe-color) 0 36%,#a07862 36% 52%,var(--avatar-shoe-color) 52%); }
+.character-figure[data-shoes="sandals"] .avatar-foot { background: repeating-linear-gradient(180deg,var(--avatar-skin) 0 20%,var(--avatar-shoe-color) 20% 48%); }
+.character-figure[data-shoes="mary"] .avatar-foot { background: linear-gradient(var(--avatar-shoe-color) 0 20%,var(--avatar-skin) 20% 45%,var(--avatar-shoe-color) 45%); }
+.character-figure .avatar-chest-accessory { translate: 0 10%; filter: drop-shadow(0 1px #48344443); }
+
+.character-figure[data-facing="left"] { --avatar-turn: -1; }
+.character-figure[data-facing="right"] { --avatar-turn: 1; }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-face { transform: translateX(calc(16% * var(--avatar-turn))) scaleX(.82); }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-hair-front { transform: translateX(calc(8% * var(--avatar-turn))) scaleX(.91); }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-nose,
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-mouth { transform: translateX(calc(108% * var(--avatar-turn))); }
+.character-figure[data-facing="left"] :is(.avatar-eye-right, .avatar-brow-right, .avatar-ear-left),
+.character-figure[data-facing="right"] :is(.avatar-eye-left, .avatar-brow-left, .avatar-ear-right) { visibility: hidden; }
+.character-figure[data-facing="left"] .avatar-arm-left, .character-figure[data-facing="right"] .avatar-arm-right { opacity: .7; }
+.character-figure[data-facing="up"] .avatar-face { inset: 28% 25% 8%; background: var(--skin-shadow); }
+.character-figure[data-facing="up"] .avatar-face > :not(.avatar-ear) { visibility: hidden; }
+.character-figure[data-facing="up"] .avatar-hair-front {
+  inset: 9% 11% 13%;
+  border-radius: 45% 45% 34% 34%;
+  clip-path: none;
+}
+.character-figure[data-facing="up"] :is(.avatar-top-detail, .avatar-chest-accessory) { visibility: hidden; }
+.character-figure[data-facing="up"][data-accessory="backpack"] .avatar-backpack {
+  z-index: 1; inset: 60% 31% 21%; background: linear-gradient(135deg,#bc8864,#875138); border-radius: 26%;
+}
+
+.character-figure[data-walking="true"] .avatar-foot-left { animation: avatar-step .38s ease-in-out infinite alternate; }
+.character-figure[data-walking="true"] .avatar-foot-right { animation: avatar-step .38s ease-in-out infinite alternate-reverse; }
+.character-figure[data-walking="true"] .avatar-arm-left { animation: avatar-swing .38s ease-in-out infinite alternate-reverse; }
+.character-figure[data-walking="true"] .avatar-arm-right { animation: avatar-swing .38s ease-in-out infinite alternate; }
+.character-figure[data-walking="true"] .avatar-head { animation: avatar-bob .38s ease-in-out infinite; }
+@keyframes avatar-step { from { translate: -4% -12%; rotate: -5deg; } to { translate: 4% 2%; rotate: 4deg; } }
+@keyframes avatar-swing { from { rotate: -8deg; } to { rotate: 8deg; } }
+@keyframes avatar-bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -1.4%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .character-figure[data-walking="true"] span { animation: none; }
+}
+
+.atelier-stage {
+  background:
+    radial-gradient(ellipse at 23% 12%, #fffbebd9 0 10%, transparent 45%),
+    repeating-linear-gradient(102deg, transparent 0 15px, #fff9e71c 15px 16px),
+    radial-gradient(ellipse at 51% 38%, color-mix(in srgb, var(--avatar-background), white 44%) 0 33%, var(--avatar-background) 86%);
+}
+
+.atelier-stage::before {
+  content: "";
+  position: absolute;
+  inset: 12% 10% 7%;
+  border-radius: 52% 52% 9% 9% / 45% 45% 8% 8%;
+  border: 1px solid #fff6dabe;
+  box-shadow: inset 0 0 36px #ffecc427, 0 0 0 6px #fdf4da29;
+  z-index: -1;
+}
+.atelier-stage .character-figure { filter: drop-shadow(1px 4px 6px #5f403034); }
+.atelier-preview-turn { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.atelier-preview-turn button { min-width: 30px; padding: 3px 6px; }
+
+.avatar-head[data-headwear="beret"] .avatar-hat {
+  background: radial-gradient(ellipse at 38% 22%, #d8878b 0, #b95968 51%, #91475c 98%);
+  box-shadow: inset 0 1px #ffd4ca80, inset 0 -2px #6a344470;
+}
+.avatar-head[data-headwear="ribbon"] .avatar-hat {
+  background: linear-gradient(138deg, #f5acc1, #cb6689 48%, #9e4267 90%);
+}
+.avatar-head[data-headwear="flower"] .avatar-hat {
+  background:
+    radial-gradient(circle at 50% 50%, #f7d48c 0 16%, transparent 19%),
+    radial-gradient(ellipse at 25% 27%, #ee9bb6 0 19%, transparent 22%),
+    radial-gradient(ellipse at 74% 27%, #f5a9c1 0 20%, transparent 23%),
+    radial-gradient(ellipse at 25% 74%, #c66591 0 19%, transparent 22%),
+    radial-gradient(ellipse at 74% 74%, #da78a2 0 19%, transparent 22%);
+}
+
+/* Painted textiles and appliqués are separate layers, so changing an item or its dye keeps the rest of the outfit. */
+.avatar-top::after, .avatar-shoulders::after, .avatar-arm::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: url('./doll-linen.jpg') center / 45px 45px repeat;
+  mix-blend-mode: soft-light;
+  opacity: .75;
+}
+
+.avatar-arm::after { clip-path: inset(0 0 40%); }
+.character-figure[data-top="hoodie"] .avatar-top {
+  inset-inline: 20%;
+  border-radius: 34% 34% 26% 26%;
+  outline: 1px solid var(--outfit-shadow);
+}
+.character-figure[data-top="cardigan"] .avatar-top {
+  inset-inline: 22%;
+  border-bottom: 2px double color-mix(in srgb, var(--avatar-outfit), #3f303d 34%);
+  border-radius: 29% 29% 14% 14%;
+}
+.character-figure[data-top="cardigan"] .avatar-top-detail {
+  background: #f5e9d9;
+  box-shadow: inset 0 0 0 1px #a9816155;
+}
+.character-figure[data-top="blazer"] .avatar-top { inset-inline: 19%; border-radius: 23% 23% 13% 13%; }
+.character-figure[data-top="tunic"] .avatar-top { inset-inline: 20%; bottom: 13%; }
+.character-figure[data-bottom="pleated"] .avatar-legs::after { background: repeating-linear-gradient(90deg,#201b292c 0 10%,#f1d3b334 10% 17%,transparent 17% 25%); }
+
+.avatar-head[data-hair="pony"] .avatar-hair-back::before { inset: 0 -17% -39% 70%; transform: rotate(-19deg); }
+.avatar-head[data-hair="bun"] .avatar-hair-back::before { inset: -12% 65% 54% -8%; }
+.avatar-head[data-hair="bun"] .avatar-hair-back::after { inset: -12% -8% 54% 65%; }
+.avatar-head[data-hair="bob"] .avatar-hair-back { inset: 10% 10% 17%; border-radius: 42% 42% 13% 13%; }
+
+.character-figure:is([data-accessory="pin"],[data-accessory="scarf"],[data-accessory="satchel"]) .avatar-chest-accessory,
+.avatar-head[data-headwear="ribbon"] .avatar-hat {
+  background: url('./campus-accessories.png') 0 0 / 200% 200% no-repeat;
+  border-radius: 0;
+  clip-path: none;
+  translate: none;
+}
+
+.character-figure[data-accessory="pin"] .avatar-chest-accessory { inset: 63% 24% 20% 54%; background-position: left top; }
+.character-figure[data-accessory="scarf"] .avatar-chest-accessory { inset: 50% 18% 15%; background-position: right top; }
+.character-figure[data-accessory="satchel"] .avatar-chest-accessory { inset: 51% 20% 12% 26%; background-position: left bottom; }
+.avatar-head[data-headwear="ribbon"] .avatar-hat { inset: 5% 3% 57% 54%; background-position: right bottom; }

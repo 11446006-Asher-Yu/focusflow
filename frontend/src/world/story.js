@@ -1,6 +1,7 @@
 export const SCENES = [
   {
-    id: 'plaza', title: '成果展廣場', x: '50%', y: '74%', host: 'junior',
+    id: 'plaza', title: '成果展廣場', host: 'junior',
+    marker: { x: 54, y: 77 }, npc: { x: 50, y: 79 }, spawn: { x: 48, y: 88 },
     steps: {
       arrival: {
         speaker: 'junior',
@@ -20,7 +21,8 @@ export const SCENES = [
     },
   },
   {
-    id: 'studio', title: '教學館', x: '23%', y: '37%', host: 'teacher',
+    id: 'studio', title: '教學館', host: 'teacher',
+    marker: { x: 21, y: 36 }, npc: { x: 24, y: 41 }, spawn: { x: 22, y: 47 },
     steps: {
       arrival: {
         speaker: 'teacher',
@@ -50,18 +52,19 @@ export const SCENES = [
     },
   },
   {
-    id: 'library', title: '圖書館', x: '79%', y: '44%', host: 'junior',
+    id: 'library', title: '圖書館', host: 'librarian',
+    marker: { x: 81, y: 44 }, npc: { x: 77, y: 49 }, spawn: { x: 75, y: 55 },
     steps: {
       arrival: {
-        speaker: 'junior',
-        text: '我想替展桌放一個來自課程的例子。可以一起看片段，也可以先把還不懂的地方整理成一個問題。',
+        speaker: 'librarian',
+        text: '我是阿棠，負責整理展覽資料。我留了課程的影片線索，也可以先陪你把疑問整理清楚。',
         choices: [
           { label: '我想找一段影片', step: 'source' },
           { label: '我有一個問題', step: 'question' },
         ],
       },
       source: {
-        speaker: 'junior',
+        speaker: 'librarian',
         text: '看片段時，留意老師先描述了什麼問題，再看他怎麼解決。這兩件事就可以當成你的解說開頭。',
         activities: ['video'],
         choices: [{ label: '回成果展廣場練習', scene: 'plaza' }],

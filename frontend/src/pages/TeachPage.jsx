@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
@@ -10,8 +10,10 @@ import { Layout } from './Dashboard.jsx'
 const JUNIOR = '小傅'
 
 // 教 AI 學弟（v0.13）：選主題 → 講給學弟聽 → 學弟追問 → 依老師影片內容給回饋
-export default function TeachHome() {
-  const { courseId } = useParams()
+export default function TeachHome({ embeddedCourseId, onOpenSession } = {}) {
+  const { courseId: routeCourseId } = useParams()
+  const courseId = embeddedCourseId ?? routeCourseId
+  const Frame = embeddedCourseId ? Fragment : Layout
   const { user } = useAuth()
   const navigate = useNavigate()
   const [course, setCourse] = useState(null)
@@ -43,22 +45,26 @@ export default function TeachHome() {
     setError('')
     const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { topic: t } })
     setBusy(false)
-    if (res.ok) navigate(`/teach/${res.data.session_id}`)
+    if (res.ok) openSession(res.data.session_id)
     else setError(errorMessage(res))
   }
 
+  function openSession(id) {
+    if (onOpenSession) onOpenSession(id)
+    else navigate(`/teach/${id}`)
+  }
+
   const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}/teach`
-  if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
-  if (!course || !data) return <Layout><p className="muted">載入中…</p></Layout>
+  if (error && !data) return <Frame><p className="error">{error}</p>{!embeddedCourseId && <p><Link to={back}>返回</Link></p>}</Frame>
+  if (!course || !data) return <Frame><p className="muted">載入中…</p></Frame>
 
   return (
-    <Layout>
-      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
-      <h2>{course.title}：教 AI 學弟</h2>
+    <Frame>
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p><h2>{course.title}：教 AI 學弟</h2></>}
       {assignments.length > 0 && (
         <section className="panel assign-card">
           <SectionTitle as="h3" title="老師出的題目" sub="完成後會自動交給老師（含姓名、完整對話、分數與回饋），可以重做，老師看最高分" />
-          <AssignmentList courseId={courseId} items={assignments} />
+          <AssignmentList courseId={courseId} items={assignments} onOpenSession={onOpenSession} />
         </section>
       )}
       <section className="panel">
@@ -91,7 +97,8 @@ export default function TeachHome() {
       <ul className="list">
         {data.sessions.map((s) => (
           <li key={s.session_id}>
-            <Link to={`/teach/${s.session_id}`}><strong>{s.topic}</strong></Link>
+            {onOpenSession ? <button className="linkish" onClick={() => openSession(s.session_id)}>{s.topic}</button>
+              : <Link to={`/teach/${s.session_id}`}><strong>{s.topic}</strong></Link>}
             {s.status === 'finished'
               ? <span className={`badge ${scoreClass(s.score_total)}`}>{s.score_total} 分</span>
               : <span className="badge processing">進行中</span>}
@@ -102,24 +109,29 @@ export default function TeachHome() {
           </li>
         ))}
       </ul>
-    </Layout>
+    </Frame>
   )
 }
 
 // 學生看到的「老師出的題目」清單：開始前提醒會自動交給老師；進行中的可以繼續，完成的可以重做
-export function AssignmentList({ courseId, items }) {
+export function AssignmentList({ courseId, items, onOpenSession }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
 
+  function openSession(id) {
+    if (onOpenSession) onOpenSession(id)
+    else navigate(`/teach/${id}`)
+  }
+
   async function begin(a) {
-    if (a.active_session_id) { navigate(`/teach/${a.active_session_id}`); return }
+    if (a.active_session_id) { openSession(a.active_session_id); return }
     if (!window.confirm(`開始「${a.topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`)) return
     setBusy(a.assignment_id)
     setError('')
     const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { assignment_id: a.assignment_id } })
     setBusy(null)
-    if (res.ok) navigate(`/teach/${res.data.session_id}`)
+    if (res.ok) openSession(res.data.session_id)
     else setError(errorMessage(res))
   }
 
@@ -159,8 +171,10 @@ function scoreClass(n) {
 }
 
 // 單一練習：學生進行中／看回饋；教師檢視學生交來的練習（唯讀）
-export function TeachSession() {
-  const { sessionId } = useParams()
+export function TeachSession({ embeddedSessionId, onBack, onPlayClip } = {}) {
+  const { sessionId: routeSessionId } = useParams()
+  const sessionId = embeddedSessionId ?? routeSessionId
+  const Frame = embeddedSessionId ? Fragment : Layout
   const navigate = useNavigate()
   const [s, setS] = useState(null)
   const [text, setText] = useState('')
@@ -212,11 +226,12 @@ export function TeachSession() {
   async function remove() {
     if (!window.confirm(`永久刪除「${s.topic}」這次練習？對話、分數與回饋都會刪除${s.shared_at ? '，老師也看不到' : ''}，無法復原。`)) return
     const res = await api(`/api/teach/${sessionId}`, { method: 'DELETE' })
-    if (res.ok) navigate(`/courses/${s.course_id}/teach`)
-    else setError(errorMessage(res))
+    if (!res.ok) setError(errorMessage(res))
+    else if (onBack) onBack()
+    else navigate(`/courses/${s.course_id}/teach`)
   }
 
-  if (!s) return <Layout>{error ? <p className="error">{error}</p> : <p className="muted">載入中…</p>}</Layout>
+  if (!s) return <Frame>{error ? <p className="error">{error}</p> : <p className="muted">載入中…</p>}{error && onBack && <button className="ghost" onClick={onBack}>回到我的練習</button>}</Frame>
 
   const owner = s.viewer === 'owner'
   const active = s.status === 'active'
@@ -224,8 +239,9 @@ export function TeachSession() {
   const lastRound = s.rounds_used + 1 >= s.max_rounds
 
   return (
-    <Layout>
-      <p className="small"><Link to={back}>← {owner ? '我的練習' : '回到課程管理'}</Link></p>
+    <Frame>
+      {onBack ? <button className="linkish" onClick={onBack}>← 我的練習</button>
+        : <p className="small"><Link to={back}>← {owner ? '我的練習' : '回到課程管理'}</Link></p>}
       <div className="heading-row">
         <h2>教 AI 學弟：{s.topic}</h2>
         <span className="spacer" />
@@ -240,7 +256,7 @@ export function TeachSession() {
       {owner && s.assignment_id && active && <p className="muted small">這是老師出的題目：結束並看完回饋時會自動交給老師。</p>}
       {owner && s.shared_at && <p className="muted small">已在 {fmtDateTime(s.shared_at)} 交給老師{s.assignment_id ? '（老師出的題目，不能收回；想重做可以回到題目再練一次）' : ''}。</p>}
 
-      {!active && s.feedback && <Feedback s={s} onPlay={setPlayer} />}
+      {!active && s.feedback && <Feedback s={s} onPlay={onPlayClip ?? setPlayer} />}
 
       <h3>對話</h3>
       <div className="qa-main">
@@ -274,7 +290,7 @@ export function TeachSession() {
       )}
       {error && <p className="error">{error}</p>}
       {player && <VideoPlayer clip={player} courseId={s.course_id} onClose={() => setPlayer(null)} />}
-    </Layout>
+    </Frame>
   )
 }
 

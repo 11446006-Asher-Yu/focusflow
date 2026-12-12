@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { ROLE_HOME, useAuth } from '../auth.jsx'
+import { ROLE_LANDING, useAuth } from '../auth.jsx'
 
 export default function Register() {
   const { state, user, signIn } = useAuth()
@@ -10,7 +10,7 @@ export default function Register() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  if (state === 'authenticated') return <Navigate to={ROLE_HOME[user.role]} replace />
+  if (state === 'authenticated') return <Navigate to={ROLE_LANDING[user.role]} replace />
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
@@ -26,7 +26,7 @@ export default function Register() {
     setBusy(false)
     if (res.ok) {
       signIn(res.data.access_token, res.data.user)
-      navigate('/student', { replace: true })
+      navigate(ROLE_LANDING.student, { replace: true })
     } else {
       setError(errorMessage(res))
     }

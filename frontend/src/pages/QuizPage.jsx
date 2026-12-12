@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
@@ -276,8 +276,10 @@ function QuestionEditor({ courseId, videos, initial, onSaved, onCancel }) {
 
 // ---------------------------------------------------------------- 學生：作答
 
-export default function QuizHome() {
-  const { courseId } = useParams()
+export default function QuizHome({ embeddedCourseId, onPlayClip } = {}) {
+  const { courseId: routeCourseId } = useParams()
+  const courseId = embeddedCourseId ?? routeCourseId
+  const Frame = embeddedCourseId ? Fragment : Layout
   const { user } = useAuth()
   const [course, setCourse] = useState(null)
   const [items, setItems] = useState(null)
@@ -294,14 +296,13 @@ export default function QuizHome() {
   }, [courseId, user.role])
 
   const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}/quiz`
-  if (error) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
-  if (!course || !items) return <Layout><p className="muted">載入中…</p></Layout>
+  if (error) return <Frame><p className="error">{error}</p>{!embeddedCourseId && <p><Link to={back}>返回</Link></p>}</Frame>
+  if (!course || !items) return <Frame><p className="muted">載入中…</p></Frame>
   const solved = items.filter((q) => q.my_solved).length
 
   return (
-    <Layout>
-      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
-      <h2>{course.title}：觀念測驗</h2>
+    <Frame>
+      {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p><h2>{course.title}：觀念測驗</h2></>}
       <section className="panel">
         <p className="muted small">
           {user.role === 'student'
@@ -309,10 +310,10 @@ export default function QuizHome() {
             : '老師預覽：作答會批改但不記錄。'}
         </p>
         {items.length === 0 && <p className="muted">老師還沒有上架題目。</p>}
-        {items.map((q, i) => <QuizItem key={q.question_id} q={q} n={i + 1} onPlay={setPlayer} />)}
+        {items.map((q, i) => <QuizItem key={q.question_id} q={q} n={i + 1} onPlay={onPlayClip ?? setPlayer} />)}
       </section>
       {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
-    </Layout>
+    </Frame>
   )
 }
 

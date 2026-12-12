@@ -50,11 +50,13 @@ export default function CharacterPortrait({ appearance, preview = false }) {
   )
 }
 
-export function CharacterFigure({ appearance }) {
+export function CharacterFigure({ appearance, facing = 'down', walking = false }) {
   const item = normalizeAppearance(appearance)
   return (
     <span
       className="character-figure"
+      data-facing={facing}
+      data-walking={walking}
       data-top={item.top}
       data-bottom={item.bottom}
       data-shoes={item.shoes}

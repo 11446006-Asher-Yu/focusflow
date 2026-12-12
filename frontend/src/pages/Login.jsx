@@ -1,11 +1,11 @@
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { ROLE_HOME, useAuth } from '../auth.jsx'
+import { ROLE_LANDING, useAuth } from '../auth.jsx'
 import LoginForm, { safeFrom } from './LoginForm.jsx'
 
 export default function Login() {
   const { state, user } = useAuth()
   const { from, notice } = useLocation().state ?? {}
-  if (state === 'authenticated') return <Navigate to={safeFrom(from) ?? ROLE_HOME[user.role]} replace />
+  if (state === 'authenticated') return <Navigate to={safeFrom(from) ?? ROLE_LANDING[user.role]} replace />
 
   return (
     <main className="center">

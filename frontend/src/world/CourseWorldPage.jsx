@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
-import CharacterPortrait, { CharacterFigure } from '../character/CharacterPortrait.jsx'
-import { IconChevron, IconMap } from '../icons.jsx'
+import { CharacterFigure } from '../character/CharacterPortrait.jsx'
+import { IconChevron } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
-import campusMap from './campus-map.jpg'
-import { getScene, getStep, SCENES } from './story.js'
+import CampusMap from './CampusMap.jsx'
+import WorldActivities from './WorldActivities.jsx'
+import { recallCampus, rememberCampus } from './campusMemory.js'
+import { getScene, getStep } from './story.js'
 import './world.css'
 
 const TEACHER_LOOK = { hair: 'swept', skin: 'tan', outfit: 'indigo', accessory: 'glasses' }
-const JUNIOR_LOOK = { hair: 'tied', skin: 'warm', outfit: 'clay', accessory: 'scarf' }
+const JUNIOR_LOOK = { hair: 'tied', skin: 'warm', outfit: 'clay', accessory: 'scarf', top: 'overalls', shoes: 'sneakers' }
+const LIBRARIAN_LOOK = {
+  hair: 'long', hair_color: 'amber', skin: 'light', eyes: 'soft', iris: 'green', makeup: 'freckles',
+  outfit: 'mint', top: 'cardigan', bottom: 'pleated', bottom_color: 'plum', shoes: 'mary',
+  headwear: 'ribbon', facewear: 'round', accessory: 'satchel',
+}
 
 function sceneLink(scene, step) {
   const params = new URLSearchParams({ scene })
@@ -18,54 +25,17 @@ function sceneLink(scene, step) {
   return `?${params}`
 }
 
-function activitiesFor(courseId, resources) {
-  const coursePath = `/courses/${courseId}`
+function activitiesFor(resources) {
   return {
     video: resources.video && {
-      label: '播放課程影片',
+      label: '播放課程影片', id: 'video',
       description: resources.video.title,
-      to: `/videos/${resources.video.video_id}?course=${courseId}`,
     },
-    ask: resources.teach && { label: '開啟課程 AI 問答', to: `${coursePath}/ask` },
-    teach: resources.teach && { label: '向小傅解說', to: `${coursePath}/teach` },
-    quiz: resources.quiz && { label: '做觀念測驗', to: `${coursePath}/quiz` },
-    practice: resources.practice && { label: '做 SQL 練習', to: `${coursePath}/practice` },
+    ask: resources.teach && { label: '在地圖中提問', id: 'ask' },
+    teach: resources.teach && { label: '向小傅解說', id: 'teach' },
+    quiz: resources.quiz && { label: '做觀念測驗', id: 'quiz' },
+    practice: resources.practice && { label: '做 SQL 練習', id: 'practice' },
   }
-}
-
-function CampusMap({ scene, cast }) {
-  return (
-    <section className="world-map-card" aria-label="校園地圖">
-      <div className="world-map">
-        <img src={campusMap} alt="" width="1672" height="941" />
-        <nav aria-label="選擇校園地點">
-          {SCENES.map((place) => (
-            <Link
-              key={place.id}
-              to={sceneLink(place.id)}
-              className="world-map-marker"
-              style={{ '--map-x': place.x, '--map-y': place.y }}
-              aria-current={place.id === scene.id ? 'location' : undefined}
-            >
-              <CharacterPortrait appearance={cast[place.host].appearance} />
-              <span>{place.title}</span>
-            </Link>
-          ))}
-        </nav>
-        <span
-          className="world-player-marker"
-          style={{ '--map-x': scene.x, '--map-y': scene.y }}
-          aria-hidden="true"
-        >
-          <CharacterFigure appearance={cast.player.appearance} />
-        </span>
-      </div>
-      <div className="world-map-footer">
-        <span><IconMap size={17} /> 目前位置 <strong>{scene.title}</strong></span>
-        <Link to="/character">編輯我的人物</Link>
-      </div>
-    </section>
-  )
 }
 
 function CastMember({ person, speaking }) {
@@ -77,7 +47,7 @@ function CastMember({ person, speaking }) {
   )
 }
 
-function SceneDialogue({ scene, line, cast, activities, focusOnEntry }) {
+function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity }) {
   const title = useRef(null)
   useEffect(() => {
     if (!focusOnEntry) return
@@ -102,11 +72,11 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry }) {
       {line.activities && (
         <div className="world-activities">
           {links.length > 0
-            ? links.map(({ to, label, description }) => (
-              <Link key={to} className="world-action" to={to}>
+            ? links.map(({ id, label, description }) => (
+              <button key={id} type="button" className="world-action" data-trigger={id} onClick={() => onActivity(id)}>
                 <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
                 <IconChevron size={18} />
-              </Link>
+              </button>
             ))
             : <p className="world-empty">這門課目前沒有可用的這項活動。你可以繼續探索其他場景。</p>}
         </div>
@@ -122,69 +92,201 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry }) {
   )
 }
 
-function CourseWorld({ courseId }) {
-  const { user } = useAuth()
-  const [params] = useSearchParams()
-  const [world, setWorld] = useState(null)
-  const [error, setError] = useState('')
-  const [loadAttempt, setLoadAttempt] = useState(0)
+const OPEN_CAMPUS = {
+  title: '公共校園',
+  teacher: { name: '展場導師', character: null },
+  resources: {},
+}
+
+function useCampusFullscreen() {
+  const screen = useRef(null)
+  const [expanded, setExpanded] = useState(false)
 
   useEffect(() => {
+    function sync() { setExpanded(screen.current?.contains(document.fullscreenElement) ?? false) }
+    function onEscape(event) {
+      if (event.key === 'Escape' && !document.fullscreenElement) setExpanded(false)
+    }
+    document.addEventListener('fullscreenchange', sync)
+    window.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      window.removeEventListener('keydown', onEscape)
+    }
+  }, [])
+
+  async function toggle() {
+    if (document.fullscreenElement === screen.current) {
+      await document.exitFullscreen()
+      return
+    }
+    if (expanded) {
+      setExpanded(false)
+      return
+    }
+    try {
+      if (screen.current.requestFullscreen) {
+        await screen.current.requestFullscreen()
+        return
+      }
+    } catch {
+      // A window-filling view is also available on browsers without native fullscreen.
+    }
+    setExpanded(true)
+  }
+
+  return { screen, expanded, toggle }
+}
+
+function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError }) {
+  const { user } = useAuth()
+  const [params] = useSearchParams()
+  const [response, setResponse] = useState(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const { screen, expanded, toggle } = useCampusFullscreen()
+
+  useEffect(() => {
+    if (!courseId) return
     let active = true
-    api(`/api/courses/${courseId}/world`).then((response) => {
-      if (!active) return
-      if (response.ok) setWorld(response.data)
-      else setError(errorMessage(response))
+    api(`/api/courses/${courseId}/world`).then((result) => {
+      if (active) setResponse({ courseId, attempt: loadAttempt, result })
     })
     return () => { active = false }
   }, [courseId, loadAttempt])
 
-  const preview = user.role !== 'student'
+  const result = response?.courseId === courseId && response.attempt === loadAttempt ? response.result : null
+  const world = courseId ? result?.data : OPEN_CAMPUS
+  const preview = user.role === 'teacher' && courseId
   const back = {
-    student: `/courses/${courseId}`,
-    teacher: `/teacher/courses/${courseId}`,
-  }[user.role] ?? ROLE_HOME[user.role]
-  const scene = getScene(params.get('scene'))
-  const line = getStep(scene, params.get('step'))
+    student: courseId && `/courses/${courseId}`,
+    teacher: courseId && `/teacher/courses/${courseId}`,
+  }[user.role]
+  const visitKey = `focusflow:campus:${user.user_id}:${courseId || 'lobby'}`
+  const saved = recallCampus(visitKey)
+  const scene = getScene(params.get('scene') ?? saved.scene)
+  const step = params.has('scene') ? params.get('step') : saved.step
+  const line = getStep(scene, step)
+
+  useEffect(() => { rememberCampus(visitKey, { scene: scene.id, step: step ?? null }) }, [visitKey, scene.id, step])
 
   return (
     <Layout>
-      <div className="course-world">
-        <p className="world-back"><Link to={back}>← {world?.title ?? '返回課程'}</Link></p>
+      <div className={`course-world${expanded ? ' is-expanded' : ''}`} ref={screen}>
+        <nav className="world-back" aria-label="校園導覽">
+          <Link to={ROLE_HOME[user.role]}>← 我的課程</Link>
+          {back && world?.title && <Link to={back}>{world.title}</Link>}
+        </nav>
         <header className="world-heading">
           <div>
             <h1>校園成果展</h1>
-            <p>選擇地圖上的地點，和角色一起準備展出的內容。</p>
+            {preview && <span className="world-preview-label">教師預覽</span>}
           </div>
-          {preview && <span className="world-preview-label">教師預覽</span>}
+          <div className="world-heading-actions">
+            {courses?.length > 0 && (
+              <label>目前課程
+                <select value={selectedCourse} onChange={(event) => onSelectCourse(event.target.value)}>
+                  {courses.map(({ course_id, title }) => <option key={course_id} value={course_id}>{title}</option>)}
+                </select>
+              </label>
+            )}
+            <button type="button" className="ghost world-fullscreen" aria-pressed={expanded} onClick={toggle}>
+              {expanded ? '離開全螢幕' : '全螢幕'}
+            </button>
+          </div>
         </header>
-        {error ? (
+        {listError && <p className="world-status" role="status">暫時無法載入課程，仍可在公共校園散步。</p>}
+        {result && !result.ok ? (
           <div className="world-status">
-            <p className="error" role="alert">{error}</p>
-            <button className="ghost" onClick={() => {
-              setError('')
-              setLoadAttempt((count) => count + 1)
-            }}>重新載入</button>
+            <p className="error" role="alert">{errorMessage(result)}</p>
+            <button className="ghost" onClick={() => setLoadAttempt((count) => count + 1)}>重新載入</button>
           </div>
-        ) : world ? (
-          <WorldView courseId={courseId} user={user} world={world} scene={scene} line={line} focusOnEntry={params.has('scene')} />
-        ) : <p className="world-status" role="status">正在載入地圖…</p>}
+        ) : (
+          <WorldView key={courseId ?? 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
+            scene={scene} line={line} focusOnEntry={params.has('scene')} />
+        )}
       </div>
     </Layout>
   )
 }
 
-function WorldView({ courseId, user, world, scene, line, focusOnEntry }) {
-  const isStudent = user.role === 'student'
+export function CampusLandingPage() {
+  const { user } = useAuth()
+  const [courses, setCourses] = useState([])
+  const [listError, setListError] = useState(false)
+  const landingKey = `focusflow:campus:${user.user_id}:landing`
+  const [selected, setSelected] = useState(() => recallCampus(landingKey).selected ?? '')
+  const [params, setParams] = useSearchParams()
+
+  useEffect(() => {
+    if (user.role === 'admin') return
+    let active = true
+    api('/api/courses').then((result) => {
+      if (!active) return
+      if (result.ok) setCourses(result.data.courses)
+      else setListError(true)
+    })
+    return () => { active = false }
+  }, [user.role])
+
+  if (user.role === 'admin') return <Navigate to={ROLE_HOME.admin} replace />
+
+  const activeCourse = courses.find((course) => String(course.course_id) === selected)
+    ?? courses.find((course) => course.status === 'published') ?? courses[0]
+  const courseId = String(activeCourse?.course_id ?? '')
+  return (
+    <CourseWorld courseId={courseId} selectedCourse={courseId} courses={courses} listError={listError}
+      onSelectCourse={(id) => {
+        setSelected(id)
+        rememberCampus(landingKey, { selected: id })
+        if (params.size) setParams({}, { replace: true })
+      }} />
+  )
+}
+
+function WorldView({ courseId, visitKey, user, world, scene, line, focusOnEntry }) {
+  const location = useLocation()
+  const [active, setActive] = useState(null)
+  const [opened, setOpened] = useState([])
+  const dialogue = useRef(null)
+  const toolbar = useRef(null)
+  const activities = activitiesFor(world.resources)
+
+  function open(id) {
+    setOpened((current) => current.includes(id) ? current : [...current, id])
+    setActive(id)
+  }
+
+  function close() {
+    setActive(null)
+    requestAnimationFrame(() => {
+      const trigger = dialogue.current?.querySelector(`[data-trigger="${active}"]`)
+        ?? toolbar.current?.querySelector(`[data-trigger="${active}"]`)
+      trigger?.focus({ preventScroll: true })
+    })
+  }
   const cast = {
-    player: { name: isStudent ? user.name : '學生預覽', role: isStudent ? '你的人物' : '玩家', appearance: isStudent ? user.character ?? undefined : undefined },
+    player: { name: user.name, role: '你的人物', appearance: user.character ?? undefined },
     teacher: { name: world.teacher.name, role: '課程教師', appearance: world.teacher.character ?? TEACHER_LOOK },
     junior: { name: '小傅', role: '學弟', appearance: JUNIOR_LOOK },
+    librarian: { name: '阿棠', role: '館員', appearance: LIBRARIAN_LOOK },
   }
   return (
-    <div className="world-grid">
-      <CampusMap scene={scene} cast={cast} />
-      <SceneDialogue scene={scene} line={line} cast={cast} activities={activitiesFor(courseId, world.resources)} focusOnEntry={focusOnEntry} />
+    <div className={`world-grid${active ? ' has-activity' : ''}`}>
+      <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink} visitKey={visitKey} />
+      <div className="world-side">
+        {Object.values(activities).some(Boolean) && (
+          <nav className="world-activity-nav" ref={toolbar} aria-label="地圖中的學習活動">
+            {Object.values(activities).filter(Boolean).map(({ id, label }) => (
+              <button key={id} type="button" className="ghost" data-trigger={id} aria-pressed={active === id} onClick={() => open(id)}>{label}</button>
+            ))}
+          </nav>
+        )}
+        <div hidden={Boolean(active)} ref={dialogue}>
+          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities} focusOnEntry={focusOnEntry && !active} onActivity={open} />
+        </div>
+        {courseId && <WorldActivities active={active} opened={opened} courseId={courseId} firstVideo={world.resources.video}
+          visitKey={visitKey} onClose={close} />}
+      </div>
     </div>
   )
 }
