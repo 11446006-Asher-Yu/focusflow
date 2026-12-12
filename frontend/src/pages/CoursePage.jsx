@@ -551,11 +551,7 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
           <div className="player-box">
             <ClipPlayer key={`${v.video_id}-${player.n}`} videoId={v.video_id} start={player.start} courseId={courseId} />
           </div>
-          <div className="row-actions">
-            <span className="muted small-inline">預覽不會計入學生觀看統計{v.segment_count > 0 && '；打開逐字稿點任一段可跳到該時間點'}</span>
-            <span className="spacer" />
-            <button className="ghost" onClick={onClosePlayer}>收起播放器</button>
-          </div>
+          <p className="muted small">預覽不會計入學生觀看統計；按標題左邊的 ■ 收起{v.segment_count > 0 && '，打開逐字稿點任一段可跳到該時間點'}。</p>
         </div>
       )}
       {v.status === 'processing' && <p className="muted small">正在辨識語音與建立索引，長影片需要數分鐘。</p>}

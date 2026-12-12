@@ -137,7 +137,6 @@ export default function StudentCoursePage() {
                     <button className={asking ? 'ghost on' : 'ghost'} onClick={() => setAsking(!asking)} aria-pressed={asking}>
                       <IconChat size={16} />{asking ? '關閉 AI 提問' : '邊看邊問 AI'}
                     </button>
-                    <button className="ghost" onClick={() => { setPlaying(null); setAsking(false) }}>收起播放器</button>
                   </div>
                 </div>
               </div>
