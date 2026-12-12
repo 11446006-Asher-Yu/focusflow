@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
 import StoryActor from './StoryActor.jsx'
+import { SIGNATURE } from './storyMotion.js'
 import { IconChevron } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CampusMap from './CampusMap.jsx'
@@ -31,12 +32,10 @@ function activitiesFor(resources) {
   }
 }
 
-const SPEAKING_ACTION = { player: 'reply', teacher: 'explain', junior: 'wave', librarian: 'read' }
-
 function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <StoryActor cue={line} motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} />
+      <StoryActor cue={line} motion={motion} action={speaking ? SIGNATURE[motion] : 'listen'} />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )

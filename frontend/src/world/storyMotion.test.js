@@ -1,26 +1,31 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { STORY_FPS, storyFrame, storyPose, storyTrack } from './storyMotion.js'
+import {
+  DIRECTIONS_DRAWN, FRAME_COLUMNS, FRAME_HEIGHT, FRAME_ROWS, FRAME_WIDTH, SIGNATURE,
+  STORY_FPS, STORY_FRAMES, framePosition, storyFrame,
+} from './storyMotion.js'
 
-test('a one-second playback window contains 24 character drawings on a 60 Hz display', () => {
+test('24 frames are displayed per second on a 60 Hz screen', () => {
   const frames = new Set(Array.from({ length: 60 }, (_, index) => storyFrame(index * 1000 / 60)))
   assert.equal(STORY_FPS, 24)
-  assert.deepEqual([...frames], Array.from({ length: 24 }, (_, index) => index))
+  assert.equal(STORY_FRAMES, 24)
+  assert.deepEqual([...frames], Array.from({ length: STORY_FRAMES }, (_, index) => index))
 })
 
-test('each actor uses its own timing and returns to the standing drawing', () => {
-  const lengths = { reply: 48, wave: 54, explain: 72, read: 108 }
-  for (const [action, duration] of Object.entries(lengths)) {
-    const track = storyTrack(action)
-    assert.equal(track.at(-1)[0], duration)
-    assert.equal(storyPose(track, 0)[0], 0)
-    const [current, next, blend] = storyPose(track, 3)
-    assert.equal(current, 0)
-    assert.equal(next, 9)
-    assert(blend > 0 && blend < 1)
-    const [, finalPose, finished] = storyPose(track, duration)
-    assert.equal(finalPose, 0)
-    assert.equal(finished, 1)
-    assert.deepEqual(storyPose(track, duration + 1), [0, 0, 0])
+test('each actor motion has an atlas containing 24 individually addressable images', () => {
+  assert.equal(FRAME_COLUMNS * FRAME_ROWS, STORY_FRAMES)
+  const positions = Array.from({ length: STORY_FRAMES }, (_, index) => framePosition(index))
+  assert.equal(new Set(positions.map(({ x, y }) => `${x},${y}`)).size, STORY_FRAMES)
+
+  for (const [actor, action] of Object.entries(SIGNATURE)) {
+    const variants = DIRECTIONS_DRAWN.flatMap((direction) => [`rest-${direction}`, `walk-${direction}`])
+    const clips = [action, 'listen', ...variants, ...(actor === 'player' ? ['glance'] : [])]
+    for (const clip of clips) {
+      const file = readFileSync(new URL(`./actors/frames/${actor}-${clip}.webp`, import.meta.url))
+      assert.equal(file.toString('ascii', 8, 16), 'WEBPVP8X')
+      assert.equal(file.readUIntLE(24, 3) + 1, FRAME_COLUMNS * FRAME_WIDTH)
+      assert.equal(file.readUIntLE(27, 3) + 1, FRAME_ROWS * FRAME_HEIGHT)
+    }
   }
 })
