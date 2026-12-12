@@ -568,3 +568,29 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 .transcript .seg-btn:hover:not(:disabled) { background: var(--primary-soft); }
 .transcript .seg-btn:hover:not(:disabled) .ts { color: var(--primary-text); text-decoration: underline; }
 .transcript .seg-btn:disabled { cursor: default; }
+
+/* 課程頁：播放器旁的 AI 提問（邊看邊問）。桌機左右並排、面板高度跟著播放器；窄螢幕改放播放器下方 */
+.watch-split.with-ask { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: stretch; }
+.ask-dock { position: relative; min-height: 320px; animation: ff-rise var(--dur) var(--ease-out) both; }
+.ask-dock-inner { position: absolute; inset: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: #fafbfc; overflow: hidden; }
+.ask-dock-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: #fff; color: var(--primary-text); }
+.ask-dock-head strong { color: var(--heading); }
+.ask-dock-head a { color: var(--muted); }
+.ask-compact { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ask-compact-head { display: flex; gap: 8px; padding: 10px 12px 0; }
+.ask-compact-head select { flex: 1; min-width: 0; }
+.ask-compact > .error { margin: 8px 12px 0; }
+.ask-compact-thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.ask-compact-thread > .muted { margin: 0; font-size: 14px; }
+.ask-compact .bubble { font-size: 14px; line-height: 1.65; padding: 8px 12px; }
+.ask-compact .bubble.me { max-width: 90%; }
+.ask-compact .askbox { position: static; padding: 8px 12px 4px; background: #fff; border-top: 1px solid var(--border); }
+.ask-compact .ask-left { padding: 0 12px 8px; background: #fff; }
+.now-actions button.ghost.on { background: var(--primary-soft); }
+@media (max-width: 900px) {
+  .watch-split.with-ask { grid-template-columns: 1fr; }
+  .ask-dock { height: 70vh; max-height: 560px; }
+}
+.watch-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.watch-split.with-ask .ask-dock { min-height: 440px; }
+@media (max-width: 900px) { .watch-split.with-ask .ask-dock { min-height: 0; } }

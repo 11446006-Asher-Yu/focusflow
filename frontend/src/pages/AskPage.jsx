@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
@@ -12,11 +12,49 @@ export default function AskPage() {
   const { user } = useAuth()
   const [course, setCourse] = useState(null)
   const [status, setStatus] = useState(null)
+  const [error, setError] = useState('')
+  const [player, setPlayer] = useState(null)          // { video_id, video_title, start_sec }
+
+  useEffect(() => {
+    api(`/api/courses/${courseId}`).then((c) => {
+      if (c.ok) setCourse(c.data.course)
+      else setError(errorMessage(c))
+    })
+  }, [courseId])
+
+  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
+  if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
+  if (!course) return <Layout><p className="muted">載入中…</p></Layout>
+
+  return (
+    <Layout>
+      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
+      <div className="heading-row">
+        <h2>{course.title}：課程問答</h2>
+        <span className="spacer" />
+        {status?.remaining != null && <span className="muted small-inline">今天還可以問 {status.remaining}／{status.daily_limit} 題（直接由常見問題回覆的不計）</span>}
+        {user.role === 'student' && <Link className="button-link" to={`/line?course=${courseId}`}>在 LINE 提問</Link>}
+      </div>
+      <AskPanel courseId={courseId} onPlay={setPlayer} onStatus={setStatus} />
+      {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
+    </Layout>
+  )
+}
+
+// 問答面板：對話列表、一問一答、提問框。問答頁與課程頁（播放器旁）共用。
+// compact：放在播放器旁的窄版——對話列表改成下拉選單，對話區自己捲動
+// onPlay(source)：點回答裡的影片片段；onStatus(status)：剩餘提問次數更新時通知外層
+export function AskPanel({ courseId, onPlay, onStatus = null, compact = false }) {
+  const [status, setStatusState] = useState(null)
   const [conversations, setConversations] = useState([])
   const [active, setActive] = useState(null)          // 目前對話 id；null = 新對話
   const [questions, setQuestions] = useState([])
   const [error, setError] = useState('')
-  const [player, setPlayer] = useState(null)          // { video_id, video_title, start_sec }
+  const endRef = useRef(null)
+
+  const onStatusRef = useRef(onStatus)
+  onStatusRef.current = onStatus
+  const setStatus = useCallback((st) => { setStatusState(st); onStatusRef.current?.(st) }, [])
 
   const loadList = useCallback(async () => {
     const res = await api(`/api/courses/${courseId}/conversations`)
@@ -24,14 +62,17 @@ export default function AskPage() {
   }, [courseId])
 
   useEffect(() => {
-    (async () => {
-      const [c, s] = await Promise.all([api(`/api/courses/${courseId}`), api(`/api/courses/${courseId}/qa`)])
-      if (!c.ok) { setError(errorMessage(c)); return }
-      setCourse(c.data.course)
+    api(`/api/courses/${courseId}/qa`).then((s) => {
       if (s.ok) setStatus(s.data)
-      loadList()
-    })()
-  }, [courseId, loadList])
+      else setError(errorMessage(s))
+    })
+    loadList()
+  }, [courseId, loadList, setStatus])
+
+  // 窄版：有新回答時捲到對話底部
+  useEffect(() => {
+    if (compact) endRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [questions, compact])
 
   async function open(conversationId) {
     setError('')
@@ -63,21 +104,49 @@ export default function AskPage() {
     loadList()
   }
 
-  const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
-  if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
-  if (!course || !status) return <Layout><p className="muted">載入中…</p></Layout>
+  if (!status) return error ? <p className="error">{error}</p> : <p className="muted">載入中…</p>
+
+  const thread = (
+    <>
+      {questions.length === 0 && (
+        <p className="muted">{compact
+          ? '邊看邊問：針對課程影片內容提問，回答附上時間點，點了旁邊的播放器就跳過去。'
+          : '針對這門課的影片內容提問，回答會附上影片片段與時間點，點擊就能跳到那一段。'}</p>
+      )}
+      {questions.map((q) => (
+        <QuestionItem key={q.question_id} q={q} onPlay={onPlay} onRetried={onAnswered} />
+      ))}
+      {error && <p className="error">{error}</p>}
+    </>
+  )
+  const box = (
+    <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered}
+            disabled={!status.ready || status.remaining === 0} />
+  )
+
+  if (compact) {
+    return (
+      <div className="ask-compact">
+        <div className="ask-compact-head">
+          <select aria-label="選擇對話" value={active ?? ''} onChange={(e) => open(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">＋ 新對話</option>
+            {conversations.map((c) => (
+              <option key={c.conversation_id} value={c.conversation_id}>{c.title}（{c.question_count}）</option>
+            ))}
+          </select>
+          {active !== null && <button className="ghost small-btn" onClick={removeConversation}>刪除</button>}
+        </div>
+        {!status.ready && <p className="error small">這門課的影片還沒有處理完成，暫時無法提問。</p>}
+        <div className="ask-compact-thread">{thread}<div ref={endRef} /></div>
+        {box}
+        {status.remaining !== null && <span className="muted small-inline ask-left">今天還可以問 {status.remaining}／{status.daily_limit} 題</span>}
+      </div>
+    )
+  }
 
   return (
-    <Layout>
-      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
-      <div className="heading-row">
-        <h2>{course.title}：課程問答</h2>
-        <span className="spacer" />
-        {status.remaining !== null && <span className="muted small-inline">今天還可以問 {status.remaining}／{status.daily_limit} 題（直接由常見問題回覆的不計）</span>}
-        {user.role === 'student' && <Link className="button-link" to={`/line?course=${courseId}`}>在 LINE 提問</Link>}
-      </div>
+    <>
       {!status.ready && <p className="error">這門課的影片還沒有處理完成，暫時無法提問。</p>}
-
       <div className="qa">
         <aside className="qa-side">
           <button className={active === null ? 'conv on' : 'conv'} onClick={() => open(null)}>＋ 新對話</button>
@@ -88,7 +157,6 @@ export default function AskPage() {
             </button>
           ))}
         </aside>
-
         <section className="qa-main">
           {active !== null && (
             <div className="heading-row">
@@ -96,20 +164,11 @@ export default function AskPage() {
               <button className="ghost" onClick={removeConversation}>刪除這個對話</button>
             </div>
           )}
-          {questions.length === 0 && (
-            <p className="muted">針對這門課的影片內容提問，回答會附上影片片段與時間點，點擊就能跳到那一段。</p>
-          )}
-          {questions.map((q) => (
-            <QuestionItem key={q.question_id} q={q} onPlay={setPlayer} onRetried={onAnswered} />
-          ))}
-          {error && <p className="error">{error}</p>}
-          <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered}
-                  disabled={!status.ready || status.remaining === 0} />
+          {thread}
+          {box}
         </section>
       </div>
-
-      {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
-    </Layout>
+    </>
   )
 }
 

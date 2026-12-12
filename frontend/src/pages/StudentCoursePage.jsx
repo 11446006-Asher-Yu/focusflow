@@ -5,9 +5,10 @@ import { fmtTime, pct } from '../labels.js'
 import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconPlay, IconPlayFill, IconTeach } from '../icons.jsx'
 import { CourseCover, SectionTitle } from '../ui.jsx'
 import ClipPlayer from './ClipPlayer.jsx'
+import { AskPanel, VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
 
-// 學生課程頁：課程資訊、原地播放影片、學習功能入口、影片清單與自己的觀看狀態
+// 學生課程頁：課程資訊、原地播放影片（可在旁邊開 AI 提問，邊看邊問）、學習功能入口、影片清單與自己的觀看狀態
 export default function StudentCoursePage() {
   const { courseId } = useParams()
   const [course, setCourse] = useState(null)
@@ -15,11 +16,14 @@ export default function StudentCoursePage() {
   const [hasPractice, setHasPractice] = useState(false)
   const [error, setError] = useState('')
   const [more, setMore] = useState(false)
-  const [playing, setPlaying] = useState(null)      // 正在播放的 video_id；null＝顯示封面
+  const [playing, setPlaying] = useState(null)      // 正在播放 { id, start, n }；null＝顯示封面
+  const [asking, setAsking] = useState(false)       // 播放器旁是否開著 AI 提問
+  const [clip, setClip] = useState(null)            // 回答引用到不在這門課清單裡的影片時，改用彈窗播放
   const heroRef = useRef(null)
 
   useEffect(() => {
     setPlaying(null)
+    setAsking(false)
     Promise.all([api(`/api/courses/${courseId}`), api(`/api/courses/${courseId}/videos`)]).then(([c, v]) => {
       if (!c.ok) { setError(errorMessage(c)); return }
       setCourse(c.data.course)
@@ -38,15 +42,31 @@ export default function StudentCoursePage() {
   const cover = videos.find((v) => v.youtube_video_id)?.youtube_video_id
   const p = pct(done, videos.length)
   const longDesc = (course.description || '').length > 120
-  const current = videos.find((v) => v.video_id === playing)
+  const current = videos.find((v) => v.video_id === playing?.id)
   const currentIndex = current ? videos.indexOf(current) : -1
   const following = currentIndex >= 0 ? videos[currentIndex + 1] : null
 
-  // 播放某支影片：封面換成播放器，畫面捲回播放器（頂端列固定，留出空間）
-  function play(v) {
+  // 播放某支影片（可指定從第幾秒開始）：封面換成播放器；播放器不在畫面上時捲回去（頂端列固定，留出空間）
+  function play(v, start = 0) {
     if (!v) return
-    setPlaying(v.video_id)
-    requestAnimationFrame(() => heroRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    setPlaying((p) => ({ id: v.video_id, start, n: (p?.n || 0) + 1 }))
+    requestAnimationFrame(() => {
+      const top = heroRef.current?.getBoundingClientRect().top ?? 0
+      if (top < 0 || top > window.innerHeight * 0.5) heroRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  // AI 回答裡的影片片段：這門課的影片就讓旁邊的播放器跳到該時間點
+  function playSource(src) {
+    const v = videos.find((x) => x.video_id === src.video_id)
+    if (v) play(v, Number(src.start_sec) || 0)
+    else setClip(src)
+  }
+
+  function openAsk() {
+    setAsking(true)
+    if (!current) play(next)
+    else requestAnimationFrame(() => heroRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
   // 播放器記錄成功後，即時更新清單上的「看過／已看完」與進度
@@ -60,7 +80,9 @@ export default function StudentCoursePage() {
   const startLabel = done === videos.length ? '從頭複習' : done > 0 || videos.some((v) => v.viewed_at) ? '繼續上課' : '開始上課'
   const tools = [
     next && { onClick: () => play(next), icon: <IconPlay size={30} />, title: '看影片', desc: done === videos.length ? '複習已看完的影片' : `從「${next.title}」繼續` },
-    { to: `/courses/${courseId}/ask`, icon: <IconChat size={30} />, title: 'AI 提問', desc: '依上課內容回答，附影片時間點' },
+    current
+      ? { onClick: openAsk, icon: <IconChat size={30} />, title: 'AI 提問', desc: '在播放器旁邊開啟，邊看邊問' }
+      : { to: `/courses/${courseId}/ask`, icon: <IconChat size={30} />, title: 'AI 提問', desc: '依上課內容回答，附影片時間點' },
     { to: `/courses/${courseId}/teach`, icon: <IconTeach size={30} />, title: '教 AI 學弟', desc: '用自己的話講一遍，看懂了沒' },
     hasPractice && { to: `/courses/${courseId}/practice`, icon: <IconCode size={30} />, title: 'SQL 練習', desc: '寫 SQL、自動批改' },
   ].filter(Boolean)
@@ -94,24 +116,44 @@ export default function StudentCoursePage() {
       <section ref={heroRef} className={`course-hero${current ? ' playing' : ''}`}>
         {current ? (
           <>
-            <div className="player-box">
-              <ClipPlayer key={current.video_id} videoId={current.video_id} courseId={courseId}
-                          onRecorded={(completed) => onRecorded(current.video_id, completed)} />
-            </div>
-            <div className="now-playing">
-              <div className="now-title">
-                <span className="tag">第 {currentIndex + 1} 支／共 {videos.length} 支</span>
-                <h2>{current.title}</h2>
-                {current.watched_at && <span className="badge completed">已看完</span>}
+            <div className={`watch-split${asking ? ' with-ask' : ''}`}>
+              <div className="watch-main">
+                <div className="player-box">
+                  <ClipPlayer key={`${current.video_id}-${playing.n}`} videoId={current.video_id} start={playing.start}
+                              courseId={courseId} onRecorded={(completed) => onRecorded(current.video_id, completed)} />
+                </div>
+                <div className="now-playing">
+                  <div className="now-title">
+                    <span className="tag">第 {currentIndex + 1} 支／共 {videos.length} 支</span>
+                    <h2>{current.title}</h2>
+                    {current.watched_at && <span className="badge completed">已看完</span>}
+                  </div>
+                  <div className="now-actions">
+                    {following && (
+                      <button onClick={() => play(following)} title={following.title}>
+                        下一支：{following.title}<IconChevron size={16} />
+                      </button>
+                    )}
+                    <button className={asking ? 'ghost on' : 'ghost'} onClick={() => setAsking(!asking)} aria-pressed={asking}>
+                      <IconChat size={16} />{asking ? '關閉 AI 提問' : '邊看邊問 AI'}
+                    </button>
+                    <button className="ghost" onClick={() => { setPlaying(null); setAsking(false) }}>收起播放器</button>
+                  </div>
+                </div>
               </div>
-              <div className="now-actions">
-                {following && (
-                  <button onClick={() => play(following)} title={following.title}>
-                    下一支：{following.title}<IconChevron size={16} />
-                  </button>
-                )}
-                <button className="ghost" onClick={() => setPlaying(null)}>收起播放器</button>
-              </div>
+              {asking && (
+                <aside className="ask-dock" aria-label="AI 提問">
+                  <div className="ask-dock-inner">
+                    <div className="ask-dock-head">
+                      <IconChat size={18} /><strong>AI 提問</strong>
+                      <span className="spacer" />
+                      <Link className="small-inline" to={`/courses/${courseId}/ask`}>開啟完整頁面</Link>
+                      <button className="ghost small-btn" onClick={() => setAsking(false)} aria-label="關閉 AI 提問">關閉</button>
+                    </div>
+                    <AskPanel courseId={courseId} onPlay={playSource} compact />
+                  </div>
+                </aside>
+              )}
             </div>
             {info}
           </>
@@ -154,7 +196,7 @@ export default function StudentCoursePage() {
         {videos.length === 0 && <p className="muted">這門課還沒有可以觀看的影片。</p>}
         <ol className="lesson-list">
           {videos.map((v, i) => {
-            const on = v.video_id === playing
+            const on = v.video_id === playing?.id
             return (
               <li key={v.video_id} className={`${v.watched_at ? 'done' : ''}${on ? ' on' : ''}`}>
                 <button className="lesson-btn" onClick={() => play(v)} aria-current={on ? 'true' : undefined}>
@@ -171,6 +213,7 @@ export default function StudentCoursePage() {
           })}
         </ol>
       </section>
+      {clip && <VideoPlayer clip={clip} courseId={courseId} onClose={() => setClip(null)} />}
     </Layout>
   )
 }
