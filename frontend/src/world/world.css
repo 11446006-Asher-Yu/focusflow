@@ -476,16 +476,16 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   width: min(clamp(460px, 65vw, 900px), calc(100% - var(--world-hud-right) - var(--world-hud-left)));
 }
 .is-expanded .world-side > :not([hidden]) { pointer-events: auto; }
-.is-expanded .world-side > .world-activity-menu { display: grid; gap: 6px; pointer-events: none; }
-.is-expanded .world-activity-menu :is(button, nav) { pointer-events: auto; }
-.is-expanded .world-menu-button { justify-self: end; padding: 7px 10px; }
-.is-expanded .world-activity-nav {
-  justify-content: end;
-  padding: 7px;
-  border: 1px solid var(--world-line);
-  border-radius: 10px;
-  background: var(--world-hud-surface);
+.is-expanded .world-side > .world-activity-menu {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  pointer-events: none;
 }
+.is-expanded .world-activity-menu button { pointer-events: auto; }
+.is-expanded .world-menu-button { padding: 7px 10px; }
+.is-expanded .world-activity-nav { justify-content: end; }
+.is-expanded .world-activity-nav button { box-shadow: 0 2px 8px #1e35222c; }
 .is-expanded :is(.world-dialogue-panel, .world-activity) {
   min-height: 0;
   max-height: 100%;
