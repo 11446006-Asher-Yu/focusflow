@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { STEP_LENGTH, WALK_CADENCE } from '../character/avatarGait.js'
+import { walkingPose, WALK_CADENCE } from '../character/avatarGait.js'
 import {
-  advanceTo, avatarSpanOnMap, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose, routeTo, spawnAt,
-  walk, walkable,
+  advanceTo, avatarSpanOnMap, fitMapCamera, footfallsOnMap, movementKey, nearbyScene, playerGaitOnMap,
+  pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, WALK_SPEEDS,
 } from './movement.js'
 import { SCENES } from './story.js'
 
@@ -86,16 +86,23 @@ test('each pace applies to both click-to-walk and keyboard movement', () => {
   assert.deepEqual(advanceTo(start, { x: 48.1, y: 88 }, .05), { x: 48.1, y: 88, facing: 'right' })
 })
 
-test('landscape and portrait movement use the same cadence with planted steps', () => {
+test('player travel speed and footfall cadence stay independent at different viewport sizes', () => {
   const start = spawnAt(SCENES[0])
   for (const [width, height, actorWidth] of [[390, 844, 35], [1280, 720, 56]]) {
     const camera = fitMapCamera(start, { width, height })
     const span = avatarSpanOnMap(camera.width, actorWidth, start.y)
-    for (const [pace, expected] of Object.entries(WALK_CADENCE)) {
-      const next = walk(start, ['right'], .04, pace, span)
-      const footfallsPerSecond = (next.x - start.x) / span / STEP_LENGTH / .04
-      assert(Math.abs(footfallsPerSecond - expected) < 1e-10)
-      assert.deepEqual(next, advanceTo(start, { x: start.x + 10, y: start.y }, .04, pace, span))
+    for (const [pace, cadence] of Object.entries(WALK_CADENCE)) {
+      const next = walk(start, ['right'], .04, pace)
+      const distance = next.x - start.x
+      const footfalls = footfallsOnMap(distance, pace)
+      assert(Math.abs(distance / .04 - WALK_SPEEDS[pace]) < 1e-10)
+      assert(Math.abs(footfalls / .04 - cadence) < 1e-10)
+      assert.deepEqual(next, advanceTo(start, { x: start.x + 10, y: start.y }, .04, pace))
+
+      const gait = playerGaitOnMap({ footfalls, direction: { x: 1, y: 0 } }, pace, span)
+      assert(Math.abs(gait.distance / gait.stepLength - footfalls) < 1e-10)
+      assert(gait.stepLength <= .58)
+      assert(Number.isFinite(walkingPose(gait.distance, gait.direction, gait.stepLength).left.x))
     }
   }
 })

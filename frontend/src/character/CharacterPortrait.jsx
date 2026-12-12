@@ -81,7 +81,9 @@ export function CharacterFigure({
 }) {
   const item = normalizeAppearance(appearance)
   const previewDistance = usePreviewDistance(walking && animated && !gait)
-  const pose = walking && animated && walkingPose(gait?.distance ?? previewDistance, gait?.direction ?? FACING_VECTOR[facing])
+  const pose = walking && animated && walkingPose(
+    gait?.distance ?? previewDistance, gait?.direction ?? FACING_VECTOR[facing], gait?.stepLength,
+  )
   return (
     <span
       className="character-figure"

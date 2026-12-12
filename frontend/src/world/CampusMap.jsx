@@ -1,12 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CharacterFigure } from '../character/CharacterPortrait.jsx'
-import { WALK_CADENCE } from '../character/avatarGait.js'
 import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
 import {
-  advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, mapTravel, movementKey, nearbyScene,
-  pointOnMap, residentPose, routeTo, spawnAt, walk, walkable,
+  advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, footfallsOnMap, groundScale, mapTravel, movementKey,
+  nearbyScene, playerGaitOnMap, pointOnMap, residentPose, routeTo, spawnAt, WALK_SPEEDS, walk, walkable,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
@@ -65,7 +64,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
   const [overview, setOverview] = useState(false)
   const [pace, setPace] = useState(() => {
     const saved = recallCampus(paceKey).pace
-    return Object.hasOwn(WALK_CADENCE, saved) ? saved : DEFAULT_PACE
+    return Object.hasOwn(WALK_SPEEDS, saved) ? saved : DEFAULT_PACE
   })
   const [destination, setDestination] = useState(null)
   const [notice, setNotice] = useState('')
@@ -83,7 +82,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
   const actorWidth = size?.actorWidth
-  const avatarSpanAt = useCallback((y) => avatarSpanOnMap(followWidth, actorWidth, y), [followWidth, actorWidth])
 
   useLayoutEffect(() => {
     const node = viewport.current
@@ -114,7 +112,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
     if (step) {
       setTravel((current) => {
         const alignment = current && (current.direction.x * step.direction.x + current.direction.y * step.direction.y)
-        return { direction: step.direction, distance: (alignment > .88 ? current.distance : 0) + step.distance }
+        const footfalls = (alignment > .88 ? current.footfalls : 0) + footfallsOnMap(step.distance, pace)
+        return { direction: step.direction, footfalls }
       })
     }
     if (moving || next.facing !== player.current.facing) {
@@ -130,15 +129,15 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
       setWalking(moving)
       if (!moving) setTravel(null)
     }
-  }, [visitKey, scene.id])
+  }, [pace, visitKey, scene.id])
 
   const start = useCallback((id, direction) => {
     if (held.current.has(id)) return
     cancelRoute()
     setNotice('')
     held.current.set(id, direction)
-    updatePosition(walk(player.current, [...new Set(held.current.values())], .035, pace, avatarSpanAt(player.current.y)))
-  }, [avatarSpanAt, cancelRoute, pace, updatePosition])
+    updatePosition(walk(player.current, [...new Set(held.current.values())], .035, pace))
+  }, [cancelRoute, pace, updatePosition])
 
   const talk = useCallback((target = nearbyScene(player.current, SCENES)) => {
     if (!target) return
@@ -178,11 +177,10 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
     function animate(now) {
       const seconds = (now - previous) / 1000
       const target = route.current[0]
-      const avatarSpan = avatarSpanAt(player.current.y)
       if (held.current.size) {
-        updatePosition(walk(player.current, [...new Set(held.current.values())], seconds, pace, avatarSpan))
+        updatePosition(walk(player.current, [...new Set(held.current.values())], seconds, pace))
       } else if (target) {
-        const next = advanceTo(player.current, target, seconds, pace, avatarSpan)
+        const next = advanceTo(player.current, target, seconds, pace)
         updatePosition(next)
         if (next.x === target.x && next.y === target.y) {
           route.current.shift()
@@ -200,10 +198,11 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
       frame = requestAnimationFrame(animate)
     }
     function press(event) {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey
-          || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], [role="menu"], [data-campus-activity], video, audio, iframe')) return
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('input, textarea, select, [contenteditable], [role="menu"], video, audio, iframe')) return
       const direction = movementKey(event.key)
-      if (direction) {
+      if (direction && !target?.closest('[data-campus-activity]')) {
         event.preventDefault()
         start(event.code || event.key, direction)
       } else if (!event.repeat && event.key.toLowerCase() === 'e') {
@@ -233,7 +232,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
       storePosition()
       document.removeEventListener('visibilitychange', stop)
     }
-  }, [avatarSpanAt, cancelRoute, pace, start, talk, updatePosition, visitKey, scene.id])
+  }, [cancelRoute, pace, start, talk, updatePosition, visitKey, scene.id])
 
   return (
     <section className="world-map-card" aria-label="校園地圖">
@@ -263,7 +262,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <CharacterFigure appearance={cast.player.appearance} facing={position.facing} walking={walking}
-            gait={gaitOnMap(travel, camera?.width, actorWidth, position.y)} animated />
+            gait={playerGaitOnMap(travel, pace, avatarSpanOnMap(camera?.width, actorWidth, position.y))} animated />
           <span className="world-player-label">你</span>
         </span>
         </div>

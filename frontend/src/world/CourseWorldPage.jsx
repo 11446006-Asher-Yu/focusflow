@@ -47,15 +47,23 @@ function CastMember({ person, speaking }) {
   )
 }
 
-function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose }) {
+function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, onActivity, onClose }) {
   const title = useRef(null)
+  const lastRequest = useRef(0)
+  const overlay = Boolean(onClose)
   useEffect(() => {
     if (!focusOnEntry) return
     const node = title.current
+    const requested = request !== lastRequest.current
+    lastRequest.current = request
     node.focus({ preventScroll: true })
-    const position = node.getBoundingClientRect()
-    if (position.bottom > window.innerHeight || position.top < 80) node.scrollIntoView({ block: 'start' })
-  }, [scene, line, focusOnEntry])
+    if (overlay) {
+      node.closest('.world-dialogue-panel')?.scrollTo({ top: 0 })
+    } else {
+      const position = node.getBoundingClientRect()
+      if (requested || position.bottom > window.innerHeight || position.top < 80) node.scrollIntoView({ block: 'start' })
+    }
+  }, [scene, line, focusOnEntry, overlay, request])
 
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
   return (
@@ -226,6 +234,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const [active, setActive] = useState(null)
   const [opened, setOpened] = useState([])
   const [dialogueOpen, setDialogueOpen] = useState(focusOnEntry)
+  const [dialogueRequest, setDialogueRequest] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const dialogue = useRef(null)
   const toolbar = useRef(null)
@@ -238,8 +247,10 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const showActivityMenu = available.length > 0 && (!expanded || !active)
 
   const openDialogue = useCallback(() => {
+    setActive(null)
     setMenuOpen(false)
     setDialogueOpen(true)
+    setDialogueRequest((count) => count + 1)
   }, [])
 
   function closeDialogue() {
@@ -292,8 +303,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         )}
         <div className="world-dialogue-panel" hidden={!showDialogue || Boolean(active)} ref={dialogue}>
           <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}
-            focusOnEntry={showDialogue && !active && (expanded || focusOnEntry)}
-            onActivity={open} onClose={expanded ? closeDialogue : undefined} />
+            focusOnEntry={showDialogue && !active && (expanded || focusOnEntry || dialogueRequest > 0)}
+            request={dialogueRequest} onActivity={open} onClose={expanded ? closeDialogue : undefined} />
         </div>
         {courseId && <WorldActivities active={active} opened={opened} courseId={courseId} firstVideo={world.resources.video}
           visitKey={visitKey} onClose={close} />}

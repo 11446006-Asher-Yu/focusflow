@@ -1,5 +1,4 @@
 export const STEP_LENGTH = .32
-const CYCLE = STEP_LENGTH * 2
 
 // Target footfalls per second for the three walking speeds.
 export const WALK_CADENCE = { gentle: 1.7, slow: 2.2, normal: 2.8 }
@@ -15,25 +14,25 @@ export const FACING_VECTOR = {
   down: { x: 0, y: 1 },
 }
 
-function footAt(phase, direction) {
+function footAt(phase, direction, stepLength) {
   const planted = phase < .5
   const progress = (phase % .5) * 2
   const along = planted
-    ? STEP_LENGTH * (.5 - progress)
-    : STEP_LENGTH * (progress * progress * (3 - 2 * progress) - .5)
+    ? stepLength * (.5 - progress)
+    : stepLength * (progress * progress * (3 - 2 * progress) - .5)
   const lift = planted ? 0 : Math.sin(Math.PI * progress) * .055
   return { x: along * direction.x, y: along * direction.y - lift, lift, knee: lift * direction.x * .7 }
 }
 
-export function walkingPose(distance, direction) {
-  // Distance and offsets are measured in avatar widths. During stance the foot
-  // moves backward at exactly the rate the character advances on the terrain.
-  const phase = (distance % CYCLE) / CYCLE
+export function walkingPose(distance, direction, stepLength = STEP_LENGTH) {
+  // The stride is measured in avatar widths and can be bounded by the leg reach.
+  const cycle = stepLength * 2
+  const phase = (distance % cycle) / cycle
   const weight = -Math.sin(phase * 2 * Math.PI)
   const rise = Math.sin(phase * 2 * Math.PI) ** 2
   return {
-    left: footAt(phase, direction),
-    right: footAt((phase + .5) % 1, direction),
+    left: footAt(phase, direction, stepLength),
+    right: footAt((phase + .5) % 1, direction, stepLength),
     sway: weight * .023,
     rise: rise * .025,
     swing: weight * 11,
