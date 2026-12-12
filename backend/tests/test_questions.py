@@ -139,7 +139,7 @@ def test_parse_answer_reads_usage():
 
 def test_limits_and_permissions(client, course, ai):
     c = course
-    assert ask(client, c["student"], c["cid"], "字" * 51).json()["detail"]["code"] == "question_too_long"
+    assert ask(client, c["student"], c["cid"], "字" * (settings.question_max_chars + 1)).json()["detail"]["code"] == "question_too_long"
     assert ask(client, c["student"], c["cid"], "   ").json()["detail"]["code"] == "question_empty"
     assert ask(client, c["outsider"], c["cid"], "什麼是外鍵").status_code == 404      # 沒修課
     for i in range(5):

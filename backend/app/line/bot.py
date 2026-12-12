@@ -38,7 +38,7 @@ _BIND = re.compile(r"^綁定\s*[:：]?\s*([A-Za-z0-9]{4})-?([A-Za-z0-9]{4})$")
 HELP = (
     "FocusFlow 課程問答小幫手\n"
     "・輸入「切換課程」選擇要提問的課程\n"
-    "・選好課程後，直接輸入問題（50 字以內）\n"
+    f"・選好課程後，直接輸入問題（{settings.question_max_chars} 字以內）\n"
     "・輸入「目前課程」查看正在提問的課程"
     + (f"\n・每天最多 {settings.daily_question_limit} 題，與網站合併計算（直接由常見問題回覆的不計）"
        if settings.daily_question_limit > 0 else "")

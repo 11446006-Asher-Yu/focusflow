@@ -77,7 +77,7 @@ export default function LinePage() {
         <h3>在 LINE 上怎麼用</h3>
         <ul className="steps small">
           <li>輸入「切換課程」，點選要提問的課程</li>
-          <li>直接輸入問題（50 字以內），回答附有影片連結，點開就從那個時間點播放</li>
+          <li>直接輸入問題（200 字以內），回答附有影片連結，點開就從那個時間點播放</li>
           <li>輸入「目前課程」查看正在提問的課程，輸入「說明」看使用方式</li>
         </ul>
       </section>

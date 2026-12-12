@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     # 業務上限（手冊的預設值，可由環境變數調整）
     daily_question_limit: int = 0                # 0＝不限（使用者決定，2026-12-04）；設正數時只限學生、快取命中不計
-    question_max_chars: int = 50
+    question_max_chars: int = 200                # 手冊為 50 字；使用者 2026-12-12 決定放寬到 200 字（見 requirements.md 與手冊不同之處 16）
     max_upload_mb: int = 500
     feedback_daily_limit: int = 10               # 問題回報每人每天上限（未拍板 candidate，手冊未規定）
 

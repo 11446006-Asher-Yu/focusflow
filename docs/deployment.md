@@ -79,7 +79,7 @@ cd /srv/focusflow/backend
 | 變數 | 預設 | 說明 |
 |---|---|---|
 | `DAILY_QUESTION_LIMIT` | 0 | 學生每天提問上限；0＝不限（使用者決定）。設正數時網頁與 LINE 合併計算，常見問題快取命中與失敗不計 |
-| `QUESTION_MAX_CHARS` | 50 | 每題字數上限 |
+| `QUESTION_MAX_CHARS` | 200 | 每題字數上限（手冊為 50，2026-12-12 放寬） |
 | `MAX_UPLOAD_MB` | 500 | 影片大小上限（需配合 nginx `client_max_body_size`） |
 | `LOGIN_MAX_FAILURES` | 5 | 登入失敗幾次後鎖定 |
 | `LOGIN_WINDOW_MINUTES` | 15 | 計算失敗次數的時間範圍 |

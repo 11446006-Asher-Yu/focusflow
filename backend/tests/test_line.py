@@ -246,8 +246,8 @@ def test_ask(client, sql, line, ai, course):
 
 def test_ask_limits(client, sql, line, ai, course):
     select(client, course)
-    post_events(client, [text_event("問" * 51)])
-    assert "最多 50 個字" in last_text(line)["text"]                                  # E8
+    post_events(client, [text_event("問" * (settings.question_max_chars + 1))])
+    assert f"最多 {settings.question_max_chars} 個字" in last_text(line)["text"]                                  # E8
     for _ in range(5):
         sql("""INSERT INTO questions (user_id, course_id, channel, question_text, status)
                VALUES (%s, %s, 'web', 'q', 'answered')""", (course["sid"], course["cid"]))
