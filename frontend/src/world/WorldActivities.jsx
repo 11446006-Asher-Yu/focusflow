@@ -7,6 +7,7 @@ import PracticeHome, { PracticeSetPage } from '../pages/PracticePage.jsx'
 import QuizHome from '../pages/QuizPage.jsx'
 import TeachHome, { TeachSession } from '../pages/TeachPage.jsx'
 import { recallCampus, rememberCampus } from './campusMemory.js'
+import { IconChevron } from '../icons.jsx'
 
 const ACTIVITY_NAMES = {
   video: '課程影片', ask: 'AI 提問', teach: '教 AI 學弟', quiz: '觀念測驗', practice: 'SQL 實作',
@@ -74,20 +75,60 @@ function CampusVideo({ courseId, initialVideo, visitKey, active }) {
   )
 }
 
-export default function WorldActivities({ active, opened, courseId, firstVideo, visitKey, onClose }) {
-  const title = useRef(null)
+// 每個活動需要課程的哪種資源（對應 /api/courses/:id/world 的 resources）
+const NEEDS = { video: 'video', ask: 'teach', teach: 'teach', quiz: 'quiz', practice: 'practice' }
+const ACTIVITY_ORDER = ['video', 'ask', 'teach', 'quiz', 'practice']
+
+// 全部課程模式：開活動前先選課程（只列有這項活動的課）
+function CoursePicker({ courses, onPick }) {
+  return (
+    <div className="world-course-picker">
+      <p>要用哪一門課？</p>
+      <div className="world-activities">
+        {courses.map((c) => (
+          <button key={c.course_id} type="button" className="world-action" onClick={() => onPick(c.course_id)}>
+            <span><strong>{c.title}</strong>{c.teacher?.name && <small>授課教師・{c.teacher.name}</small>}</span>
+            <IconChevron size={18} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// 單一活動的內容；狀態（進行中的教 AI 學弟、練習題組）記在該課程自己的地圖紀錄裡
+function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip }) {
   const [sessionId, setSessionId] = useState(() => recallCampus(visitKey).teachSession ?? null)
   const [practiceId, setPracticeId] = useState(() => recallCampus(visitKey).practiceSet ?? null)
 
-  function openLesson(id) {
-    setSessionId(id)
-    rememberCampus(visitKey, { teachSession: id })
+  function openLesson(next) {
+    setSessionId(next)
+    rememberCampus(visitKey, { teachSession: next })
   }
 
-  function openPractice(id) {
-    setPracticeId(id)
-    rememberCampus(visitKey, { practiceSet: id })
+  function openPractice(next) {
+    setPracticeId(next)
+    rememberCampus(visitKey, { practiceSet: next })
   }
+
+  if (id === 'video') return <CampusVideo courseId={courseId} initialVideo={firstVideo} visitKey={visitKey} active={active} />
+  if (id === 'ask') return <AskPanel courseId={courseId} onPlay={onPlayClip} compact />
+  if (id === 'teach') {
+    return sessionId
+      ? <TeachSession key={sessionId} embeddedSessionId={sessionId} onBack={() => openLesson(null)} onPlayClip={onPlayClip} />
+      : <TeachHome embeddedCourseId={courseId} onOpenSession={openLesson} />
+  }
+  if (id === 'quiz') return <QuizHome embeddedCourseId={courseId} onPlayClip={onPlayClip} />
+  return practiceId
+    ? <PracticeSetPage key={practiceId} embeddedSetId={practiceId} onBack={() => openPractice(null)} onPlayClip={onPlayClip} />
+    : <PracticeHome embeddedCourseId={courseId} onOpenSet={openPractice} />
+}
+
+// courses：全部課程模式時傳入各課的地圖資料；單一課程時為 undefined
+export default function WorldActivities({ active, opened, courseId, courses, firstVideo, visitKey, onClose }) {
+  const title = useRef(null)
+  const all = Boolean(courses)
+  const [picks, setPicks] = useState({})   // 全部課程模式：每個活動選了哪一門課（重新整理後會再問一次）
   const [clip, setClip] = useState(null)
 
   useEffect(() => {
@@ -96,6 +137,18 @@ export default function WorldActivities({ active, opened, courseId, firstVideo, 
     heading.focus({ preventScroll: true })
     if (heading.getBoundingClientRect().bottom > window.innerHeight) heading.scrollIntoView({ block: 'start' })
   }, [active])
+
+  const eligible = (id) => (courses ?? []).filter((c) => c.resources[NEEDS[id]])
+  const courseOf = (id) => {
+    if (!all) return courseId
+    return eligible(id).find((c) => c.course_id === picks[id]) ?? null
+  }
+  const keyOf = (cid) => (all ? visitKey.replace(/:all$/, `:${cid}`) : visitKey)
+
+  function pick(id, cid) {
+    setPicks((current) => ({ ...current, [id]: cid }))
+    setClip(null)
+  }
 
   function playClip(source) {
     if (!source?.video_id) return
@@ -108,6 +161,7 @@ export default function WorldActivities({ active, opened, courseId, firstVideo, 
   }
 
   const citation = active && clip?.activity === active ? clip.source : null
+  const citationCourse = all ? courseOf(active)?.course_id : courseId
 
   return (
     <section className="world-scene world-activity" hidden={!active} data-campus-activity aria-labelledby="campus-activity-title">
@@ -122,28 +176,27 @@ export default function WorldActivities({ active, opened, courseId, firstVideo, 
             <button type="button" className="ghost" onClick={() => setClip(null)}>關閉片段</button>
           </div>
           <ClipPlayer key={`${citation.video_id}:${citation.start_sec}`} videoId={citation.video_id}
-            start={Number(citation.start_sec) || 0} courseId={courseId} />
+            start={Number(citation.start_sec) || 0} courseId={citationCourse} />
         </div>
       )}
-      {opened.includes('video') && <div className="world-activity-content" hidden={active !== 'video'}>
-        <CampusVideo courseId={courseId} initialVideo={firstVideo} visitKey={visitKey} active={active === 'video'} />
-      </div>}
-      {opened.includes('ask') && <div className="world-activity-content" hidden={active !== 'ask'}>
-        <AskPanel courseId={courseId} onPlay={playClip} compact />
-      </div>}
-      {opened.includes('teach') && <div className="world-activity-content" hidden={active !== 'teach'}>
-        {sessionId
-          ? <TeachSession key={sessionId} embeddedSessionId={sessionId} onBack={() => openLesson(null)} onPlayClip={playClip} />
-          : <TeachHome embeddedCourseId={courseId} onOpenSession={openLesson} />}
-      </div>}
-      {opened.includes('quiz') && <div className="world-activity-content" hidden={active !== 'quiz'}>
-        <QuizHome embeddedCourseId={courseId} onPlayClip={playClip} />
-      </div>}
-      {opened.includes('practice') && <div className="world-activity-content" hidden={active !== 'practice'}>
-        {practiceId
-          ? <PracticeSetPage key={practiceId} embeddedSetId={practiceId} onBack={() => openPractice(null)} onPlayClip={playClip} />
-          : <PracticeHome embeddedCourseId={courseId} onOpenSet={openPractice} />}
-      </div>}
+      {ACTIVITY_ORDER.filter((id) => opened.includes(id)).map((id) => {
+        const course = courseOf(id)
+        const cid = all ? course?.course_id : courseId
+        return (
+          <div key={id} className="world-activity-content" hidden={active !== id}>
+            {all && course && (
+              <p className="world-course-chosen">
+                課程：<strong>{course.title}</strong>
+                {eligible(id).length > 1 && <button type="button" className="linkish" onClick={() => pick(id, null)}>換一門課</button>}
+              </p>
+            )}
+            {cid
+              ? <ActivityBody key={cid} id={id} courseId={cid} visitKey={keyOf(cid)} active={active === id} onPlayClip={playClip}
+                  firstVideo={all ? course.resources.video : firstVideo} />
+              : <CoursePicker courses={eligible(id)} onPick={(next) => pick(id, next)} />}
+          </div>
+        )
+      })}
     </section>
   )
 }

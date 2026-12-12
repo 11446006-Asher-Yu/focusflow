@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
@@ -104,7 +104,32 @@ const OPEN_CAMPUS = {
   resources: {},
 }
 
-function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError }) {
+// 全部課程模式：載入每門課的地圖資料，活動只要有一門課有就顯示；實際開活動時再選課程
+async function loadAllWorlds(courses) {
+  const results = await Promise.all(courses.map((c) => api(`/api/courses/${c.course_id}/world`)))
+  const loaded = courses
+    .map((c, i) => results[i].ok && { ...results[i].data, course_id: c.course_id, title: c.title })
+    .filter(Boolean)
+  if (courses.length > 0 && loaded.length === 0) return results.find((r) => !r.ok)
+  const names = [...new Set(loaded.map((w) => w.teacher.name))]
+  const has = (key) => loaded.some((w) => w.resources[key])
+  const withVideo = loaded.filter((w) => w.resources.video).length
+  return {
+    ok: true,
+    data: {
+      title: '全部課程',
+      teacher: names.length === 1 ? loaded[0].teacher : { name: '課程教師', character: null },
+      resources: {
+        video: withVideo > 0 && { title: `${withVideo} 門課有影片` },
+        teach: has('teach'), quiz: has('quiz'), practice: has('practice'),
+      },
+      courses: loaded,
+    },
+  }
+}
+
+function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError, allCourses = null, showAll = false }) {
+  const isAll = courseId === 'all'
   const { user } = useAuth()
   const [params] = useSearchParams()
   const [response, setResponse] = useState(null)
@@ -127,16 +152,17 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
   useEffect(() => {
     if (!courseId) return
     let active = true
-    api(`/api/courses/${courseId}/world`).then((result) => {
+    const load = isAll ? loadAllWorlds(allCourses ?? []) : api(`/api/courses/${courseId}/world`)
+    load.then((result) => {
       if (active) setResponse({ courseId, attempt: loadAttempt, result })
     })
     return () => { active = false }
-  }, [courseId, loadAttempt])
+  }, [courseId, loadAttempt, isAll, allCourses])
 
   const result = response?.courseId === courseId && response.attempt === loadAttempt ? response.result : null
-  const world = courseId ? result?.data : OPEN_CAMPUS
-  const preview = user.role === 'teacher' && courseId
-  const back = {
+  const world = courseId ? (result?.ok ? result.data : null) : OPEN_CAMPUS   // 載入失敗時退回公共校園，不讓整頁壞掉
+  const preview = user.role === 'teacher' && courseId && !isAll
+  const back = !isAll && {
     student: courseId && `/courses/${courseId}`,
     teacher: courseId && `/teacher/courses/${courseId}`,
   }[user.role]
@@ -165,6 +191,7 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
               {courses?.length > 0 && (
                 <label>目前課程
                   <select value={selectedCourse} onChange={(event) => onSelectCourse(event.target.value)}>
+                    {showAll && <option value="all">全部課程</option>}
                     {courses.map(({ course_id, title }) => <option key={course_id} value={course_id}>{title}</option>)}
                   </select>
                 </label>
@@ -183,7 +210,7 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
             </div>
           )}
         </div>
-        <WorldView key={courseId ?? 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
+        <WorldView key={courseId || 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
           scene={scene} line={line} expanded={expanded} focusOnEntry={params.has('scene')} />
       </div>
     </Layout>
@@ -209,13 +236,19 @@ export function CampusLandingPage() {
     return () => { active = false }
   }, [user.role])
 
+  // 「全部課程」只放還在用的課（封存的不放）；有兩門以上才提供，也是預設
+  const allCourses = useMemo(() => courses.filter((course) => course.status !== 'archived'), [courses])
+  const showAll = allCourses.length > 1
+
   if (user.role === 'admin') return <Navigate to={ROLE_HOME.admin} replace />
 
   const activeCourse = courses.find((course) => String(course.course_id) === selected)
     ?? courses.find((course) => course.status === 'published') ?? courses[0]
-  const courseId = String(activeCourse?.course_id ?? '')
+  const isAll = showAll && (selected === 'all' || !courses.some((course) => String(course.course_id) === selected))
+  const courseId = isAll ? 'all' : String(activeCourse?.course_id ?? '')
   return (
     <CourseWorld courseId={courseId} selectedCourse={courseId} courses={courses} listError={listError}
+      allCourses={isAll ? allCourses : null} showAll={showAll}
       onSelectCourse={(id) => {
         setSelected(id)
         rememberCampus(landingKey, { selected: id })
@@ -237,9 +270,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const talkButton = useRef(null)
   const activities = activitiesFor(world.resources)
   const available = Object.values(activities).filter(Boolean)
-  const showDialogue = !expanded || dialogueOpen
+  const showDialogue = dialogueOpen          // 對話只在和人物互動時，以地圖下方的對話框出現
   const showMenu = !expanded || menuOpen
-  const showActivityMenu = available.length > 0 && (!expanded || !active)
+  const showActivityMenu = available.length > 0
 
   const openDialogue = useCallback(() => {
     setActive(null)
@@ -247,6 +280,18 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     setDialogueOpen(true)
     setDialogueRequest((count) => count + 1)
   }, [])
+
+  // 活動視窗開著時，Esc 先關活動（不要連帶離開全螢幕）
+  useEffect(() => {
+    if (!active) return undefined
+    function onEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      close()
+    }
+    window.addEventListener('keydown', onEscape, true)
+    return () => window.removeEventListener('keydown', onEscape, true)
+  })
 
   function closeDialogue() {
     setDialogueOpen(false)
@@ -274,10 +319,17 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     librarian: { name: '阿棠', role: '館員' },
   }
   return (
-    <div className={`world-grid${active ? ' has-activity' : ''}`}>
-      <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
-        visitKey={visitKey} paceKey={`focusflow:campus:${user.user_id}:controls`}
-        expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
+    <div className="world-grid">
+      <div className="world-map-stage">
+        <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
+          visitKey={visitKey} paceKey={`focusflow:campus:${user.user_id}:controls`}
+          expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
+        <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
+          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}
+            focusOnEntry={showDialogue && !active && (focusOnEntry || dialogueRequest > 0)}
+            request={dialogueRequest} onActivity={open} onClose={closeDialogue} />
+        </div>
+      </div>
       <div className="world-side">
         {showActivityMenu && (
           <div className="world-activity-menu">
@@ -296,13 +348,13 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
             </div>
           </div>
         )}
-        <div className="world-dialogue-panel" hidden={!showDialogue || Boolean(active)} ref={dialogue}>
-          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}
-            focusOnEntry={showDialogue && !active && (expanded || focusOnEntry || dialogueRequest > 0)}
-            request={dialogueRequest} onActivity={open} onClose={expanded ? closeDialogue : undefined} />
+      </div>
+      {/* 學習活動開在彈出視窗；關掉後內容保留（再開不用重載） */}
+      <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
+        <div className="world-modal-window" role="dialog" aria-modal="true" aria-labelledby="campus-activity-title">
+          {courseId && (courseId !== 'all' || world.courses) && <WorldActivities active={active} opened={opened} courseId={courseId} courses={world.courses} firstVideo={world.resources.video}
+            visitKey={visitKey} onClose={close} />}
         </div>
-        {courseId && <WorldActivities active={active} opened={opened} courseId={courseId} firstVideo={world.resources.video}
-          visitKey={visitKey} onClose={close} />}
       </div>
     </div>
   )

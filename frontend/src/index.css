@@ -321,7 +321,7 @@ button.linkish:hover:not(:disabled) { background: none; color: var(--primary-dar
 .bell:hover { background: var(--primary-soft); color: var(--primary-text); }
 .bell .count { position: absolute; top: 0; right: -2px; }
 .user-menu { position: relative; flex-shrink: 0; }
-.avatar-btn { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; background: transparent; color: #374151; border: 1px solid transparent; border-radius: 999px; font-weight: 400; }
+.avatar-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px; background: transparent; color: #374151; border: 1px solid transparent; border-radius: 999px; font-weight: 400; }
 .avatar-btn:hover:not(:disabled) { background: #f2f4f7; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--primary-text); font-weight: 700; }
 .avatar-name { max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
@@ -407,9 +407,8 @@ button.linkish:hover:not(:disabled) { background: none; color: var(--primary-dar
 @media (max-width: 560px) {
   .topbar-inner { padding: 8px 12px; gap: 8px; }
   .brand-link strong { display: none; }
-  .avatar-name { display: none; }
-  .avatar-btn { padding: 2px; }
-  .avatar-btn > svg { display: none; }
+  .avatar-name { max-width: 5em; }   /* 頁首不放頭像，手機也顯示名字（過長截斷） */
+  .avatar-btn { padding: 4px 6px; gap: 4px; }
   .top-search { max-width: none; }
   .course-grid { grid-template-columns: 1fr; }
   .section-sub { border-left: 0; padding-left: 0; width: 100%; }

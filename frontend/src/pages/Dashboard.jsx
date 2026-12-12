@@ -6,7 +6,6 @@ import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
-import CharacterPortrait from '../character/CharacterPortrait.jsx'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
 let unread = 0
@@ -116,9 +115,6 @@ function UserMenu({ user, from, onLogout }) {
   return (
     <div className="user-menu" ref={ref}>
       <button className="avatar-btn" onClick={() => setOpen(!open || closing)} aria-haspopup="menu" aria-expanded={open && !closing} title={user.name}>
-        {user.character
-          ? <CharacterPortrait appearance={user.character} />
-          : <span className="avatar" aria-hidden="true">{(user.name || '?').trim().slice(0, 1).toUpperCase()}</span>}
         <span className="avatar-name">{user.name}</span>
         <IconDown size={16} />
       </button>

@@ -520,3 +520,65 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   }
   .is-expanded .world-player-marker, .is-expanded .world-resident { --actor-width: clamp(34px, 9cqw, 48px); }
 }
+
+/* 全部課程模式：開活動前選課程，選好後顯示目前用的課 */
+.world-course-picker > p { margin: 0 0 10px; font-weight: 600; }
+.world-course-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; }
+
+/* 與人物對話：地圖下方的遊戲對話框（人物已在地圖上，對話框只放說話者、台詞與選項） */
+.world-grid { grid-template-columns: minmax(0, 1fr); }
+.world-map-stage { position: relative; min-width: 0; }
+.world-dialogue-box {
+  position: absolute;
+  z-index: 4;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  max-height: min(55%, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 2px solid var(--world-leaf);
+  border-radius: 14px;
+  background: #fffdf7f7;
+  box-shadow: 0 8px 28px #1e352245;
+}
+.world-dialogue-box[hidden] { display: none; }
+.world-dialogue-box .world-scene { border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: 12px 14px; gap: 8px; }
+.world-dialogue-box .world-scene h2 { font-size: 16px; }
+.world-dialogue-box .world-cast { display: none; }
+.world-dialogue-box .world-dialogue strong { color: var(--world-leaf); }
+.world-side:empty { display: none; }
+.is-expanded .world-map-stage { position: absolute; inset: 0; }
+.is-expanded .world-dialogue-box {
+  left: 50%;
+  right: auto;
+  bottom: calc(var(--world-hud-bottom) + 8px);
+  width: min(760px, calc(100% - var(--world-hud-left) - var(--world-hud-right)));
+  transform: translateX(-50%);
+  max-height: min(48dvh, 420px);
+}
+
+/* 學習活動：彈出視窗 */
+.world-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #1b2a1f8c;
+}
+.world-modal[hidden] { display: none; }
+.world-modal-window {
+  width: min(920px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+}
+.world-modal-window .world-activity { border-radius: 16px; }
+@media (max-width: 650px) {
+  .world-modal { padding: 8px; }
+  .world-modal-window { max-height: calc(100dvh - 16px); }
+  .is-expanded .world-dialogue-box { bottom: calc(var(--world-hud-bottom) + 4px); max-height: 52dvh; }
+}
