@@ -1,6 +1,7 @@
 // Positions are percentages of the illustrated map. Distances compensate for its wide aspect ratio.
 const ASPECT = 1672 / 941
-const SPEED = 19
+export const WALK_SPEEDS = { gentle: 8, slow: 11, normal: 15 }
+export const DEFAULT_PACE = 'slow'
 const LIMITS = { left: 5, right: 95, top: 29, bottom: 96 }
 const OBSTACLES = [
   { x: 16, y: 22, rx: 25, ry: 15 },
@@ -14,11 +15,11 @@ const OBSTACLES = [
 ]
 const TALK_DISTANCE = 7.4
 
-export const DIRECTIONS = {
-  up: { dx: 0, dy: -1, label: '向上走', arrow: '↑' },
-  left: { dx: -1, dy: 0, label: '向左走', arrow: '←' },
-  down: { dx: 0, dy: 1, label: '向下走', arrow: '↓' },
-  right: { dx: 1, dy: 0, label: '向右走', arrow: '→' },
+const DIRECTIONS = {
+  up: { dx: 0, dy: -1 },
+  left: { dx: -1, dy: 0 },
+  down: { dx: 0, dy: 1 },
+  right: { dx: 1, dy: 0 },
 }
 
 const MOVE_KEYS = {
@@ -35,7 +36,12 @@ export function walkable({ x, y }) {
     && OBSTACLES.every(({ x: cx, y: cy, rx, ry }) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1)
 }
 
-export function walk(position, directions, seconds) {
+function stride(seconds, pace) {
+  // Clamp each frame so a suspended tab cannot advance the player all at once.
+  return WALK_SPEEDS[pace] * Math.min(Math.max(0, seconds), .05)
+}
+
+export function walk(position, directions, seconds, pace = DEFAULT_PACE) {
   if (!directions.length) return position
   const { dx, dy } = directions.reduce((sum, direction) => ({
     dx: sum.dx + DIRECTIONS[direction].dx,
@@ -44,8 +50,7 @@ export function walk(position, directions, seconds) {
   if (!dx && !dy) return position
   const length = Math.hypot(dx, dy)
   let { x, y } = position
-  // Limit the displacement per frame so a stalled tab cannot move through a building.
-  const travel = SPEED * Math.min(Math.max(0, seconds), .05)
+  const travel = stride(seconds, pace)
   const nextX = x + travel * dx / length
   const nextY = y + travel * ASPECT * dy / length
   if (walkable({ x: nextX, y })) x = nextX
@@ -54,6 +59,90 @@ export function walk(position, directions, seconds) {
   const facing = (dx && DIRECTIONS[latest].dx) || (dy && DIRECTIONS[latest].dy) ? latest
     : dx ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')
   return { x, y, facing }
+}
+
+function segmentWalkable(from, to) {
+  if (!walkable(from) || !walkable(to)) return false
+  return OBSTACLES.every(({ x, y, rx, ry }) => {
+    const startX = (from.x - x) / rx
+    const startY = (from.y - y) / ry
+    const dx = (to.x - from.x) / rx
+    const dy = (to.y - from.y) / ry
+    const lengthSquared = dx * dx + dy * dy
+    // Find the point closest to the ellipse's center in its unit-circle coordinates.
+    const projected = lengthSquared ? -(startX * dx + startY * dy) / lengthSquared : 0
+    const t = Math.min(1, Math.max(0, projected))
+    return (startX + t * dx) ** 2 + (startY + t * dy) ** 2 > 1
+  })
+}
+
+const GRID_NEIGHBORS = [[0, -1], [-1, 0], [0, 1], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]
+const gridKey = ({ x, y }) => y * 100 + x
+const mapDistance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ASPECT)
+
+function gridAnchor(position) {
+  const x = Math.round(position.x)
+  const y = Math.round(position.y)
+  return [{ x, y }, ...GRID_NEIGHBORS.map(([dx, dy]) => ({ x: x + dx, y: y + dy }))]
+    .filter((point) => segmentWalkable(position, point))
+    .sort((a, b) => mapDistance(position, a) - mapDistance(position, b))[0]
+}
+
+export function routeTo(position, destination) {
+  if (!walkable(destination)) return []
+  if (segmentWalkable(position, destination)) return [destination]
+  const start = gridAnchor(position)
+  const goal = gridAnchor(destination)
+  if (!start || !goal) return []
+
+  const queue = [{ point: start, parent: null }]
+  const seen = new Set([gridKey(start)])
+  for (let i = 0; i < queue.length; i++) {
+    const current = queue[i]
+    if (gridKey(current.point) === gridKey(goal)) {
+      const path = [destination]
+      for (let step = current; step; step = step.parent) path.push(step.point)
+      path.reverse()
+
+      // Keep only turning points that cannot be reached in a straight line.
+      const waypoints = []
+      let from = position
+      for (let j = 0; j < path.length; j++) {
+        if (j === path.length - 1 || !segmentWalkable(from, path[j + 1])) {
+          waypoints.push(path[j])
+          from = path[j]
+        }
+      }
+      return waypoints
+    }
+    for (const [dx, dy] of GRID_NEIGHBORS) {
+      const point = { x: current.point.x + dx, y: current.point.y + dy }
+      const key = gridKey(point)
+      if (seen.has(key) || !segmentWalkable(current.point, point)) continue
+      seen.add(key)
+      queue.push({ point, parent: current })
+    }
+  }
+  return []
+}
+
+export function advanceTo(position, target, seconds, pace = DEFAULT_PACE) {
+  const dx = target.x - position.x
+  const dy = (target.y - position.y) / ASPECT
+  const distance = Math.hypot(dx, dy)
+  const travel = stride(seconds, pace)
+  if (!distance || !travel) return position
+  const ratio = travel / distance
+  const facing = Math.abs(dx) >= Math.abs(dy)
+    ? (dx > 0 ? 'right' : 'left')
+    : (dy > 0 ? 'down' : 'up')
+  if (ratio >= 1) return { ...target, facing }
+  return { x: position.x + dx * ratio, y: position.y + (target.y - position.y) * ratio, facing }
+}
+
+export function pointOnMap({ x, y }, rect) {
+  if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !rect.width || !rect.height) return null
+  return { x: 100 * (x - rect.left) / rect.width, y: 100 * (y - rect.top) / rect.height }
 }
 
 export function nearbyScene(position, scenes) {

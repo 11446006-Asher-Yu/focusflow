@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fitMapCamera, nearbyScene, movementKey, residentPose, spawnAt, walk, walkable } from './movement.js'
+import {
+  advanceTo, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable,
+} from './movement.js'
 import { SCENES } from './story.js'
 
 test('every map entrance and resident can be reached on the floor', () => {
@@ -47,6 +49,45 @@ test('characters cannot cross buildings or jump past an obstacle after a stalled
   for (let i = 0; i < 200; i++) right = walk(right, ['right'], .05)
   assert(walkable(right))
   assert(right.x <= 95)
+})
+
+test('a tap takes the direct route when clear and routes around an obstacle when needed', () => {
+  const start = { x: 34, y: 45, facing: 'right' }
+  const nearby = { x: 37, y: 45 }
+  assert.deepEqual(routeTo(start, nearby), [nearby])
+
+  const destination = { x: 55, y: 45 }
+  const path = routeTo(start, destination)
+  assert(path.length > 1)
+  assert.deepEqual(path.at(-1), destination)
+  let position = start
+  for (const waypoint of path) {
+    for (let step = 0; step < 400; step++) {
+      position = advanceTo(position, waypoint, .025)
+      assert(walkable(position))
+      if (position.x === waypoint.x && position.y === waypoint.y) break
+    }
+    assert.equal(position.x, waypoint.x)
+    assert.equal(position.y, waypoint.y)
+  }
+  assert.deepEqual(routeTo(start, { x: 44, y: 45 }), [])
+})
+
+test('each pace applies to both click-to-walk and keyboard movement', () => {
+  const start = { x: 48, y: 88, facing: 'right' }
+  const target = { x: 60, y: 88 }
+  const gentle = advanceTo(start, target, .05, 'gentle')
+  const slow = advanceTo(start, target, .05)
+  const normal = advanceTo(start, target, .05, 'normal')
+  assert(gentle.x < slow.x && slow.x < normal.x)
+  assert.deepEqual(slow, walk(start, ['right'], .05))
+  assert.deepEqual(advanceTo(start, { x: 48.1, y: 88 }, .05), { x: 48.1, y: 88, facing: 'right' })
+})
+
+test('screen clicks use the transformed illustration coordinates and ignore letterboxing', () => {
+  const illustration = { left: -120, right: 680, top: 80, bottom: 530, width: 800, height: 450 }
+  assert.deepEqual(pointOnMap({ x: 280, y: 305 }, illustration), { x: 50, y: 50 })
+  assert.equal(pointOnMap({ x: 280, y: 60 }, illustration), null)
 })
 
 test('the follow camera fills portrait and wide viewports and clamps to the map edges', () => {

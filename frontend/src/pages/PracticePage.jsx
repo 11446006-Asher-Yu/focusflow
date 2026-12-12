@@ -20,7 +20,11 @@ function ResultTable({ result }) {
         <thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
         <tbody>
           {result.rows.map((r, i) => (
-            <tr key={i}>{r.map((v, j) => <td key={j} className="mono">{v === null ? <span className="muted">NULL</span> : String(v)}</td>)}</tr>
+            <tr key={i}>{r.map((value, column) => (
+              <td key={column} className="mono" data-column={result.columns[column]}>
+                <span>{value === null ? <span className="muted">NULL</span> : String(value)}</span>
+              </td>
+            ))}</tr>
           ))}
         </tbody>
       </table>

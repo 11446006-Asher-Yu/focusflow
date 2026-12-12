@@ -3,7 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CharacterFigure } from '../character/CharacterPortrait.jsx'
 import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
-import { DIRECTIONS, fitMapCamera, movementKey, nearbyScene, residentPose, spawnAt, walk, walkable } from './movement.js'
+import {
+  advanceTo, DEFAULT_PACE, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose,
+  routeTo, spawnAt, WALK_SPEEDS, walk, walkable,
+} from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 
@@ -45,17 +48,25 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, talkButton }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, expanded, onTalk, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
   const [walking, setWalking] = useState(false)
   const [overview, setOverview] = useState(false)
+  const [pace, setPace] = useState(() => {
+    const saved = recallCampus(paceKey).pace
+    return Object.hasOwn(WALK_SPEEDS, saved) ? saved : DEFAULT_PACE
+  })
+  const [destination, setDestination] = useState(null)
+  const [notice, setNotice] = useState('')
   const player = useRef(position)
   const held = useRef(new Map())
+  const route = useRef([])
   const motion = useRef(false)
   const lastSaved = useRef(0)
   const viewport = useRef(null)
+  const plane = useRef(null)
   const [size, setSize] = useState(null)
   const interaction = nearbyScene(position, SCENES)
   const camera = size && fitMapCamera(position, size, overview)
@@ -73,8 +84,13 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     return () => observer.disconnect()
   }, [expanded])
 
-  const move = useCallback((directions, seconds) => {
-    const next = walk(player.current, directions, seconds)
+  const cancelRoute = useCallback(() => {
+    if (!route.current.length) return
+    route.current = []
+    setDestination(null)
+  }, [])
+
+  const updatePosition = useCallback((next) => {
     const moving = next.x !== player.current.x || next.y !== player.current.y
     if (next.x !== player.current.x || next.y !== player.current.y || next.facing !== player.current.facing) {
       player.current = next
@@ -92,23 +108,63 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
 
   const start = useCallback((id, direction) => {
     if (held.current.has(id)) return
+    cancelRoute()
+    setNotice('')
     held.current.set(id, direction)
-    move([...new Set(held.current.values())], .035)
-  }, [move])
+    updatePosition(walk(player.current, [...new Set(held.current.values())], .035, pace))
+  }, [cancelRoute, pace, updatePosition])
 
   const talk = useCallback((target = nearbyScene(player.current, SCENES)) => {
     if (!target) return
     held.current.clear()
+    cancelRoute()
+    setNotice('')
     onTalk()
     if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
-  }, [navigate, onTalk, scene.id, sceneLink])
+  }, [cancelRoute, navigate, onTalk, scene.id, sceneLink])
+
+  function chooseDestination(event) {
+    if (event.target.closest('a')) return
+    const target = pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
+    if (!target) return
+    held.current.clear()
+    const path = routeTo(player.current, target)
+    if (!path.length) {
+      cancelRoute()
+      setNotice('這裡走不過去，請點步道或廣場。')
+      return
+    }
+    route.current = path
+    setDestination(target)
+    setNotice('')
+    setOverview(false)
+  }
+
+  function changePace(event) {
+    const next = event.target.value
+    setPace(next)
+    rememberCampus(paceKey, { pace: next })
+  }
 
   useEffect(() => {
     let frame
     let previous = performance.now()
     function animate(now) {
-      if (held.current.size) move([...new Set(held.current.values())], (now - previous) / 1000)
-      else if (motion.current) {
+      const seconds = (now - previous) / 1000
+      const target = route.current[0]
+      if (held.current.size) {
+        updatePosition(walk(player.current, [...new Set(held.current.values())], seconds, pace))
+      } else if (target) {
+        const next = advanceTo(player.current, target, seconds, pace)
+        updatePosition(next)
+        if (next.x === target.x && next.y === target.y) {
+          route.current.shift()
+          if (!route.current.length) {
+            setDestination(null)
+            storePosition()
+          }
+        }
+      } else if (motion.current) {
         motion.current = false
         setWalking(false)
       }
@@ -129,7 +185,11 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     }
     function release(event) { held.current.delete(event.code || event.key) }
     function storePosition() { rememberCampus(visitKey, { positionScene: scene.id, position: player.current }) }
-    function stop() { held.current.clear(); storePosition() }
+    function stop() {
+      held.current.clear()
+      cancelRoute()
+      storePosition()
+    }
     frame = requestAnimationFrame(animate)
     window.addEventListener('keydown', press)
     window.addEventListener('keyup', release)
@@ -145,19 +205,19 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       storePosition()
       document.removeEventListener('visibilitychange', stop)
     }
-  }, [move, start, talk, visitKey, scene.id])
+  }, [cancelRoute, pace, start, talk, updatePosition, visitKey, scene.id])
 
   return (
     <section className="world-map-card" aria-label="校園地圖">
-      <div className="world-map" ref={viewport} data-camera={overview ? 'overview' : 'follow'}>
-        <div className="world-map-plane" style={camera ? {
+      <div className="world-map" ref={viewport} data-camera={overview ? 'overview' : 'follow'} onClick={chooseDestination}>
+        <div className="world-map-plane" ref={plane} style={camera ? {
           '--camera-width': `${camera.width}px`,
           '--camera-zoom': camera.zoom,
           '--camera-left': `${camera.left}px`,
           '--camera-top': `${camera.top}px`,
         } : undefined}>
         <img src={campusMap} alt="" width="1672" height="941" draggable="false" />
-        <nav aria-label="校園地點捷徑">
+        <nav aria-label="校園地點捷徑" aria-hidden={!overview}>
           {SCENES.map((place) => (
             <Link
               key={place.id}
@@ -170,8 +230,9 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
             </Link>
           ))}
         </nav>
+        {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
         <ResidentAvatars cast={cast} />
-        <span className="world-player-marker" data-facing={position.facing} data-walking={walking}
+        <span className="world-player-marker" data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <CharacterFigure appearance={cast.player.appearance} facing={position.facing} walking={walking} animated />
           <span className="world-player-label">你</span>
@@ -179,35 +240,23 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         </div>
       </div>
       <div className="world-controls">
-        <div className="world-dpad" role="group" aria-label="方向控制">
-          {Object.entries(DIRECTIONS).map(([direction, { label, arrow }]) => (
-            <button
-              key={direction}
-              type="button"
-              className="world-direction"
-              data-direction={direction}
-              aria-label={label}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId)
-                start(event.pointerId, direction)
-              }}
-              onLostPointerCapture={(event) => held.current.delete(event.pointerId)}
-              onPointerUp={(event) => held.current.delete(event.pointerId)}
-              onPointerCancel={(event) => held.current.delete(event.pointerId)}
-              onClick={(event) => {
-                if (event.detail === 0) move([direction], .05)
-              }}
-            >{arrow}</button>
-          ))}
-        </div>
+        <label className="world-speed">
+          <span>移動速度</span>
+          <select value={pace} onChange={changePace}>
+            <option value="gentle">更慢</option>
+            <option value="slow">慢速</option>
+            <option value="normal">一般</option>
+          </select>
+        </label>
         <div className="world-controls-info">
           <span className="world-location"><IconMap size={17} /> <strong>{interaction?.title ?? '校園步道'}</strong></span>
-          <small>方向鍵 / WASD 移動 · 靠近後按 E 對話</small>
+          <small>點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
           對話{interaction ? ` · ${cast[interaction.host].name}` : ''}
         </button>
       </div>
+      <div className="world-walk-notice" role="status">{notice}</div>
       <div className="world-map-footer">
         <button type="button" className="ghost" aria-pressed={overview} onClick={() => setOverview((show) => !show)}>
           {overview ? '跟隨人物' : '地圖總覽'}

@@ -58,7 +58,7 @@ function CampusVideo({ courseId, initialVideo, visitKey, active }) {
     <div className="campus-video">
       {selected && (
         <label>選擇影片
-          <select value={selected.video_id} onChange={(event) => {
+          <select value={selected.video_id} title={selected.title} onChange={(event) => {
             const videoId = Number(event.target.value)
             setChosen(videoId)
             rememberCampus(visitKey, { videoId })
