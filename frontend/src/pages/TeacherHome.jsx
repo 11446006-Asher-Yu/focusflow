@@ -70,7 +70,7 @@ export default function TeacherHome() {
         </section>
       )}
 
-      <section className="panel">
+      <section className="panel narrow">
         <h3>建立課程</h3>
         <form onSubmit={create} className="form">
           <label>課程名稱<input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></label>

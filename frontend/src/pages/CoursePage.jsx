@@ -166,12 +166,12 @@ export default function CoursePage() {
         {tab === 'quiz' && <QuizManagePanel courseId={courseId} videos={videos} />}
         {tab === 'teach' && <><TeachAssignmentsPanel courseId={courseId} /><TeachReviewPanel courseId={courseId} /></>}
 
-        {tab === 'settings' && <>
+        {tab === 'settings' && <div className="narrow-page">
           <CourseInfoPanel course={course} onSaved={setCourse} />
           <CourseStatusPanel course={course} onStatus={setStatus} />
           <PracticeAreasPanel course={course} onSaved={setCourse} />
           <DeleteCoursePanel course={course} />
-        </>}
+        </div>}
       </div>
     </Layout>
   )
@@ -435,7 +435,7 @@ function UploadPanel({ courseId, onUploaded }) {
 
   const totalSize = files.reduce((n, f) => n + f.size, 0)
   return (
-    <section className="panel">
+    <section className="panel narrow">
       <h3>上傳影片</h3>
       <form onSubmit={submit} className="form">
         <label>影片檔（每支 {MAX_MB} MB 以內；可一次選 1～{MAX_FILES} 支）
@@ -529,7 +529,7 @@ function MountPanel({ courseId, onMounted, refreshKey }) {
   }
 
   return (
-    <section className="panel">
+    <section className="panel narrow">
       <h3>加入既有影片</h3>
       <form onSubmit={mount} className="form">
         <label>從其他課程選一支影片（不會重新上傳或重新處理）

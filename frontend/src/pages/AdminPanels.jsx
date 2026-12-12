@@ -125,6 +125,7 @@ export function AnnouncementPanel() {
     <section className="panel">
       <h3>系統公告</h3>
       <p className="muted small-inline">公告會成為每位啟用中學生的站內通知。</p>
+      <div className={list.length > 0 ? 'split-2 in-panel' : 'narrow-form'}>
       <form className="form" onSubmit={send}>
         <label>標題<input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
         <label>內容
@@ -135,7 +136,7 @@ export function AnnouncementPanel() {
         <div><button type="submit" disabled={busy || !title.trim() || !content.trim()}>{busy ? '發送中…' : '發送公告'}</button></div>
       </form>
       {list.length > 0 && (
-        <>
+        <div>
           <h4>最近的公告</h4>
           <ul className="list compact">
             {list.map((a) => (
@@ -145,8 +146,9 @@ export function AnnouncementPanel() {
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
+      </div>
     </section>
   )
 }

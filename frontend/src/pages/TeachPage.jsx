@@ -435,6 +435,8 @@ export function TeachAssignmentsPanel({ courseId }) {
       <div className="tab-toolbar">
         <button onClick={() => setShowForm(!showForm)} aria-expanded={showForm}>{showForm ? '收起' : '＋ 出新題目'}</button>
       </div>
+      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+      <div className={showForm ? 'split-2 in-panel' : ''}>
       {showForm && <form className="form" onSubmit={create}>
         <label>主題（60 字以內）
           <input value={form.topic} maxLength={60} onChange={(e) => setForm({ ...form, topic: e.target.value })}
@@ -459,8 +461,8 @@ export function TeachAssignmentsPanel({ courseId }) {
         </label>
         <div className="row-actions"><button type="submit" disabled={busy || !form.topic.trim()}>{busy ? '出題中…' : '出題並通知學生'}</button></div>
       </form>}
-      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
 
+      <div>
       {items && items.length === 0 && <p className="muted">還沒有出過題目。</p>}
       {items && items.length > 0 && (
         <ul className="list assign-list">
@@ -482,6 +484,8 @@ export function TeachAssignmentsPanel({ courseId }) {
           ))}
         </ul>
       )}
+      </div>
+      </div>
     </section>
   )
 }

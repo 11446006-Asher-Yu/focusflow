@@ -124,7 +124,7 @@ function QuizDraftPanel({ courseId, onDrafted }) {
   }
 
   return (
-    <section className="panel">
+    <section className="panel narrow">
       <h3>請 AI 依影片出題</h3>
       <p className="muted small">AI 會找出影片中和測驗重點有關的片段來出題，每題標上對應的影片時間點。出好的題目都是草稿，請確認答案正確再上架。</p>
       <form className="form" onSubmit={submit}>

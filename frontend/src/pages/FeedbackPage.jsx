@@ -88,6 +88,7 @@ export default function FeedbackPage() {
   return (
     <Layout>
       <h2>回報問題</h2>
+      <div className="split-2">
       <section className="panel">
         <p className="muted small-inline">遇到錯誤或有建議都可以告訴我們。附上截圖能幫助我們更快找到問題。</p>
         <form className="form" onSubmit={submit}>
@@ -152,6 +153,7 @@ export default function FeedbackPage() {
           </ul>
         )}
       </section>
+      </div>
     </Layout>
   )
 }

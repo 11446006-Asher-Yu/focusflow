@@ -48,7 +48,8 @@ export function Layout({ children }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand-link" to="/"><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
-          {user.role === 'student' ? <TopSearch /> : <span className="spacer" />}
+          {user.role === 'student' && <TopSearch />}
+          <span className="spacer" />
           <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`} title="通知">
             <IconBell size={22} />{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
           </Link>
