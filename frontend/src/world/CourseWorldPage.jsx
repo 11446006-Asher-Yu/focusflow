@@ -11,7 +11,7 @@ import { recallCampus, rememberCampus } from './campusMemory.js'
 import { getScene, getStep } from './story.js'
 import './world.css'
 
-const TEACHER_LOOK = { hair: 'swept', skin: 'tan', outfit: 'indigo', accessory: 'glasses' }
+const TEACHER_LOOK = { hair: 'swept', skin: 'tan', outfit: 'indigo', accessory: 'glasses', top: 'blazer' }
 const JUNIOR_LOOK = { hair: 'tied', skin: 'warm', outfit: 'clay', accessory: 'scarf', top: 'overalls', shoes: 'sneakers' }
 const LIBRARIAN_LOOK = {
   hair: 'long', hair_color: 'amber', skin: 'light', eyes: 'soft', iris: 'green', makeup: 'freckles',
@@ -38,10 +38,13 @@ function activitiesFor(resources) {
   }
 }
 
-function CastMember({ person, speaking }) {
+const SPEAKING_ACTION = { player: 'reply', teacher: 'explain', junior: 'wave', librarian: 'read' }
+
+function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <CharacterFigure appearance={person.appearance} blinkPhase={speaking ? .4 : 2.1} speaking={speaking} animated />
+      <CharacterFigure key={line} appearance={person.appearance} blinkPhase={speaking ? .4 : 2.1}
+        motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} speaking={speaking} animated />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )
@@ -73,8 +76,8 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, o
         {onClose && <button type="button" className="ghost" onClick={onClose}>關閉對話</button>}
       </div>
       <ul className="world-cast" aria-label="在場人物">
-        <CastMember person={cast.player} speaking={line.speaker === 'player'} />
-        <CastMember person={cast[scene.host]} speaking={line.speaker === scene.host} />
+        <CastMember person={cast.player} motion="player" speaking={line.speaker === 'player'} line={line.text} />
+        <CastMember person={cast[scene.host]} motion={scene.host} speaking={line.speaker === scene.host} line={line.text} />
       </ul>
       <div className="world-dialogue" aria-live="polite">
         <strong>{cast[line.speaker].name}</strong>

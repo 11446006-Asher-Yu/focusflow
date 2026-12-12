@@ -201,7 +201,10 @@
 }
 
 .world-cast-member.is-speaking { border-color: #759778; background: #eaf1e4; }
-.world-cast-member .character-figure { width: 56px; }
+.world-cast-member .character-figure {
+  width: min(100%, clamp(60px, 11dvh, 106px));
+  filter: drop-shadow(0 1px 1px #483b302e);
+}
 .world-cast-member strong, .world-cast-member small { display: block; font-size: 14px; }
 .world-cast-member small { color: var(--world-muted); font-size: 12px; }
 .world-dialogue { padding: 12px 14px; border-radius: 11px; background: #f3ebd9; color: #352e22; overflow-wrap: anywhere; }

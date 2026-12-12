@@ -32,23 +32,46 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast, mapWidth, followWi
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (reduced.matches) return
-    const start = performance.now()
-    const interval = window.setInterval(() => {
-      if (!document.hidden) setElapsed((performance.now() - start) / 1000)
-    }, 32)
-    return () => window.clearInterval(interval)
+    let frame
+    let previous
+    let elapsed = 0
+    function advance(now) {
+      if (previous !== undefined) {
+        elapsed += Math.min(now - previous, 50) / 1000
+        setElapsed(elapsed)
+      }
+      previous = now
+      frame = requestAnimationFrame(advance)
+    }
+    function syncMotion() {
+      cancelAnimationFrame(frame)
+      previous = undefined
+      if (reduced.matches) {
+        elapsed = 0
+        setElapsed(0)
+      } else if (!document.hidden) {
+        frame = requestAnimationFrame(advance)
+      }
+    }
+    syncMotion()
+    reduced.addEventListener('change', syncMotion)
+    document.addEventListener('visibilitychange', syncMotion)
+    return () => {
+      cancelAnimationFrame(frame)
+      reduced.removeEventListener('change', syncMotion)
+      document.removeEventListener('visibilitychange', syncMotion)
+    }
   }, [])
 
   return SCENES.map((place, index) => {
     const avatarSpan = avatarSpanOnMap(followWidth, actorWidth, place.npc.y)
-    const pose = residentPose(place, elapsed, elapsed ? index * 1.9 : 0, avatarSpan)
+    const pose = residentPose(place, elapsed, 0, avatarSpan)
     return (
       <span key={place.id} className="world-resident" style={markerStyle(pose)} aria-hidden="true">
         <span className="world-actor-motion">
           <CharacterFigure appearance={cast[place.host].appearance} facing={pose.facing}
             walking={pose.walking} gait={gaitOnMap(pose.travel, mapWidth, actorWidth, pose.y)}
-            blinkPhase={index + 1.3} animated />
+            blinkPhase={index + 1.3} motion={place.host} action={pose.action} animated />
         </span>
       </span>
     )

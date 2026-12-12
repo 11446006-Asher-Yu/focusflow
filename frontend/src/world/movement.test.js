@@ -147,9 +147,13 @@ test('the overview fits the entire illustration without stretching it', () => {
 
 test('resident motion pauses between footsteps and turns on walkable ground', () => {
   for (const scene of SCENES) {
-    const frames = Array.from({ length: 180 }, (_, frame) => residentPose(scene, frame / 10))
-    assert(frames.every(walkable))
-    assert(frames.some((pose) => !pose.walking))
-    assert.deepEqual(new Set(frames.filter((pose) => pose.walking).map((pose) => pose.facing)), new Set(['right', 'down', 'left', 'up']))
+    const frames = Array.from({ length: 520 }, (_, frame) => residentPose(scene, frame / 24))
+    assert(frames.every(walkable), scene.id)
+    const expectedAction = { junior: 'wave', teacher: 'explain', librarian: 'read' }[scene.host]
+    const standing = frames.filter((pose) => !pose.walking)
+    assert.deepEqual(new Set(standing.map((pose) => pose.action).filter(Boolean)), new Set([expectedAction]))
+    const walking = frames.filter((pose) => pose.walking)
+    assert.deepEqual(new Set(walking.map((pose) => pose.facing)), new Set(['right', 'down', 'left', 'up']))
+    assert(walking.every((pose) => !pose.action && pose.travel.distance > 0), scene.id)
   }
 })

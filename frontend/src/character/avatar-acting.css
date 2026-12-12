@@ -1,0 +1,293 @@
+/* Illustrated garment panels retain the colors selected in the wardrobe. */
+.character-figure[data-top="tee"] { --painted-top: url('./parts/shirt-cotton-painted.png'); }
+.character-figure[data-top="cardigan"] { --painted-top: url('./parts/shirt-cardigan-painted.png'); }
+.character-figure[data-top="overalls"] { --painted-top: url('./parts/shirt-overalls-painted.png'); }
+.character-figure[data-top="blazer"] { --painted-top: url('./parts/shirt-blazer-painted.png'); }
+
+.character-figure:not([data-facing="up"]):is([data-top="tee"], [data-top="cardigan"], [data-top="overalls"], [data-top="blazer"]) .avatar-top {
+  inset: 49% 19% 19%;
+  background: linear-gradient(145deg, var(--outfit-light), var(--avatar-outfit) 43%, var(--outfit-shadow));
+  mask: var(--painted-top) center / 100% 100% no-repeat;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  isolation: isolate;
+}
+
+.character-figure:not([data-facing="up"]):is([data-top="tee"], [data-top="cardigan"], [data-top="overalls"], [data-top="blazer"]) .avatar-top::after {
+  inset: 0;
+  border-radius: 0;
+  background: var(--painted-top) center / 100% 100% no-repeat;
+  mix-blend-mode: luminosity;
+  opacity: .86;
+}
+
+.character-figure:not([data-facing="up"]):is([data-top="tee"], [data-top="cardigan"], [data-top="overalls"], [data-top="blazer"]) .avatar-top-detail {
+  display: none;
+}
+
+.character-figure[data-top] .avatar-arm {
+  --arm-fabric: var(--avatar-outfit);
+  --forearm-material: var(--arm-fabric);
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  transform-origin: 50% 17%;
+}
+
+.character-figure[data-top] .avatar-arm::after { content: none; }
+.character-figure:is([data-top="tee"], [data-top="vest"], [data-top="overalls"], [data-top="tunic"]) .avatar-arm {
+  --forearm-material: var(--avatar-skin);
+}
+.character-figure:is([data-top="vest"], [data-top="overalls"]) .avatar-arm { --arm-fabric: #dfbc9f; }
+
+.avatar-upper-sleeve {
+  inset: 0 4% 43%;
+  border-radius: 57% 52% 30% 32% / 44% 46% 25% 25%;
+  background: linear-gradient(103deg,
+    color-mix(in srgb, var(--arm-fabric), #fff0c8 24%), var(--arm-fabric) 42%,
+    color-mix(in srgb, var(--arm-fabric), #43242d 32%));
+  box-shadow: inset 0 -1px #55363b3b, inset 0 1px #fff5dc47;
+}
+
+.avatar-forearm {
+  inset: 43% 13% 3%;
+  border-radius: 39% 39% 47% 48%;
+  background: linear-gradient(102deg,
+    color-mix(in srgb, var(--forearm-material), #fff5d2 19%), var(--forearm-material) 52%,
+    color-mix(in srgb, var(--forearm-material), #4f2d40 24%));
+  transform-origin: 50% 13%;
+}
+
+.avatar-hand {
+  inset: 61% 5% -13%;
+  border-radius: 49% 44% 48% 52%;
+  background: linear-gradient(135deg, var(--skin-light), var(--avatar-skin) 57%, var(--skin-shadow));
+  box-shadow: inset 0 -1px #85534230;
+}
+
+.avatar-hand::after {
+  content: "";
+  position: absolute;
+  inset: 4% 66% 43% -8%;
+  border-radius: 65% 52% 35% 45%;
+  background: var(--skin-light);
+  rotate: -20deg;
+}
+
+.avatar-arm-right .avatar-hand::after { inset: 4% -8% 43% 66%; rotate: 20deg; }
+
+.avatar-book {
+  z-index: 1;
+  inset: 61% 25% 18%;
+  background: url('./parts/librarian-book.png') center / contain no-repeat;
+  transform-origin: 50% 80%;
+  filter: drop-shadow(0 1px #3b291b66);
+}
+
+.avatar-book-page {
+  inset: 20% 19% 25% 50%;
+  border-radius: 7% 20% 17% 6%;
+  background: linear-gradient(96deg, #c9a876, #f5e7bd 45%, #e2c99a);
+  opacity: 0;
+  transform-origin: left center;
+}
+
+/* The display refresh interpolates poses. Footfalls stay tied to distance on the map. */
+@media (prefers-reduced-motion: no-preference) {
+  .character-figure[data-animated="true"][data-walking="false"] .avatar-head {
+    transform-origin: 50% 85%;
+    animation: portrait-breathe 4.5s ease-in-out infinite var(--blink-phase);
+  }
+
+  .character-figure[data-animated="true"][data-walking="false"][data-motion="player"][data-action="rest"] .avatar-head {
+    animation: player-look 8.2s ease-in-out infinite;
+  }
+  .character-figure[data-animated="true"][data-walking="false"][data-motion="player"][data-action="rest"] .avatar-iris {
+    animation: player-eye-line 8.2s ease-in-out infinite;
+  }
+  .character-figure[data-animated="true"][data-walking="false"][data-motion="player"] .avatar-torso {
+    translate: 0 0;
+    transition: translate 165ms cubic-bezier(.18,.65,.24,1);
+  }
+
+  .character-figure[data-animated="true"][data-action="listen"] .avatar-head { animation: listen-nod 1.5s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="reply"] .avatar-head { animation: player-reply 1.9s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="reply"] .avatar-arm-right {
+    z-index: 1;
+    animation: reply-shoulder 1.9s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="reply"] .avatar-arm-right .avatar-forearm {
+    animation: reply-elbow 1.9s ease-in-out both;
+  }
+
+  .character-figure[data-animated="true"][data-action="wave"] .avatar-torso {
+    transform-origin: 50% 77%;
+    animation: wave-weight 2.25s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="wave"] .avatar-head { animation: wave-head 2.25s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="wave"] .avatar-arm-left {
+    z-index: 1;
+    animation: wave-shoulder 2.25s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="wave"] .avatar-arm-left .avatar-forearm {
+    animation: wave-elbow 2.25s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="wave"] .avatar-chest-accessory {
+    transform-origin: center top;
+    animation: scarf-follow 2.25s ease-in-out both;
+  }
+
+  .character-figure[data-animated="true"][data-action="explain"] .avatar-torso {
+    transform-origin: 50% 77%;
+    animation: teaching-weight 2.9s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="explain"] .avatar-head { animation: teaching-head 2.9s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="explain"] .avatar-arm-right { animation: teaching-shoulder 2.9s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="explain"] .avatar-arm-right .avatar-forearm {
+    animation: teaching-elbow 2.9s ease-in-out both;
+  }
+
+  .character-figure[data-animated="true"][data-action="read"] .avatar-head { animation: reading-head 4.4s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-iris { animation: reading-eye-line 4.4s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-arm-right { --reach: 35deg; }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-arm-left { --reach: -35deg; }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-arm {
+    z-index: 1;
+    animation: reading-reach 4.4s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-arm-right .avatar-forearm {
+    animation: reading-hand 4.4s ease-in-out both;
+  }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-book { animation: open-book 4.4s ease-in-out both; }
+  .character-figure[data-animated="true"][data-action="read"] .avatar-book-page { animation: turn-page 4.4s ease-in-out both; }
+  .character-figure[data-animated="true"][data-speaking="true"] .avatar-mouth {
+    animation-duration: .62s;
+    animation-iteration-count: 3;
+  }
+}
+
+@keyframes portrait-breathe {
+  0%, 100% { translate: 0 0; }
+  43% { translate: 0 -1.3%; }
+}
+@keyframes player-look {
+  0%, 27%, 69%, 100% { rotate: 0deg; translate: 0 0; }
+  12% { translate: 0 -1%; }
+  33%, 41% { rotate: -4.3deg; translate: -2.8% 0; }
+  48% { rotate: 1.5deg; }
+  55%, 61% { rotate: 4.3deg; translate: 2.7% -1.6%; }
+}
+@keyframes player-eye-line {
+  0%, 24%, 66%, 100% { translate: 0 0; }
+  31%, 42% { translate: -13% 0; }
+  52%, 61% { translate: 13% -5%; }
+}
+@keyframes listen-nod {
+  0%, 22%, 68%, 100% { rotate: 0deg; translate: 0 0; }
+  42% { rotate: 3.4deg; translate: 0 4%; }
+}
+@keyframes player-reply {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  15% { rotate: -3deg; translate: -1% 1.5%; }
+  29%, 57% { rotate: 4deg; translate: 1% -2%; }
+  73% { rotate: 2deg; translate: 0 2%; }
+}
+@keyframes reply-shoulder {
+  0%, 100% { rotate: 0deg; }
+  18% { rotate: -8deg; }
+  37%, 62% { rotate: 23deg; }
+}
+@keyframes reply-elbow {
+  0%, 12%, 100% { rotate: 0deg; }
+  36%, 64% { rotate: 52deg; }
+  81% { rotate: 11deg; }
+}
+
+@keyframes wave-weight {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  12% { rotate: -4deg; translate: -2% 2%; }
+  32%, 64% { rotate: 5deg; translate: 2.8% -1.3%; }
+  85% { rotate: -2deg; translate: -1% .8%; }
+}
+@keyframes wave-head {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  11% { rotate: -3deg; translate: -1% 2.6%; }
+  26%, 67% { rotate: 6deg; translate: 3.4% -3.3%; }
+  84% { rotate: -1.5deg; translate: 0 1.8%; }
+}
+@keyframes wave-shoulder {
+  0%, 100% { rotate: 0deg; }
+  11% { rotate: -8deg; }
+  29%, 68% { rotate: 77deg; }
+  86% { rotate: 9deg; }
+}
+@keyframes wave-elbow {
+  0%, 14%, 88%, 100% { rotate: 0deg; }
+  32%, 55% { rotate: 38deg; }
+  44%, 66% { rotate: 72deg; }
+}
+@keyframes scarf-follow {
+  0%, 100% { rotate: 0deg; }
+  21% { rotate: -4deg; }
+  35% { rotate: 5deg; }
+  74% { rotate: 3deg; }
+  87% { rotate: -2deg; }
+}
+
+@keyframes teaching-weight {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  17% { rotate: -3deg; translate: -1.8% 1%; }
+  39%, 64% { rotate: 3deg; translate: 2.6% 0; }
+  80% { rotate: 0deg; translate: .5% 1%; }
+}
+@keyframes teaching-head {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  17% { translate: 0 2%; }
+  35%, 62% { rotate: -3deg; translate: -1% -2.4%; }
+  76% { rotate: 2deg; translate: 0 2.4%; }
+}
+@keyframes teaching-shoulder {
+  0%, 100% { rotate: 0deg; }
+  15% { rotate: 6deg; }
+  36%, 63% { rotate: -56deg; }
+  78% { rotate: -26deg; }
+}
+@keyframes teaching-elbow {
+  0%, 100% { rotate: 0deg; }
+  21% { rotate: -38deg; }
+  40%, 63% { rotate: -32deg; }
+  75% { rotate: -19deg; }
+}
+
+@keyframes reading-head {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  21%, 55% { rotate: 5deg; translate: 0 4.2%; }
+  72% { rotate: -3deg; translate: 0 3%; }
+}
+@keyframes reading-eye-line {
+  0%, 100% { translate: 0 0; }
+  19% { translate: -11% 11%; }
+  40% { translate: 10% 13%; }
+  59% { translate: -11% 11%; }
+  77% { translate: 9% 10%; }
+}
+@keyframes reading-reach {
+  0%, 100% { rotate: 0deg; }
+  16%, 81% { rotate: var(--reach); }
+}
+@keyframes reading-hand {
+  0%, 100% { rotate: 0deg; }
+  18%, 43%, 74%, 84% { rotate: 18deg; }
+  51%, 61% { rotate: 57deg; }
+}
+@keyframes open-book {
+  0%, 100% { opacity: 0; scale: .72 .15; translate: 0 24%; }
+  14%, 86% { opacity: 1; scale: 1 1; translate: 0 0; }
+}
+@keyframes turn-page {
+  0%, 48% { opacity: 0; transform: perspective(70px) rotateY(0deg); }
+  51% { opacity: 1; }
+  61% { transform: perspective(70px) rotateY(-158deg); opacity: .9; }
+  66%, 100% { opacity: 0; transform: perspective(70px) rotateY(-180deg); }
+}

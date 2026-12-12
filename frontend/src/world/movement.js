@@ -206,35 +206,66 @@ export function fitMapCamera({ x, y }, { width, height }, overview = false) {
   return { width: planeWidth, zoom, left: offset(width, planeWidth, x), top: offset(height, planeHeight, y) }
 }
 
-// A resident waits at each corner before turning, and keeps all footsteps on the terrain.
-const RESIDENT_PATH = [
-  { x: 0, y: 0, facing: 'down' },
-  { x: 2.9, y: 0, facing: 'right' },
-  { x: 2.9, y: 3.8, facing: 'down' },
-  { x: 0, y: 3.8, facing: 'left' },
-  { x: 0, y: 0, facing: 'up' },
-]
-const RESIDENT_PAUSE = 1.45
-const RESIDENT_LEG_LENGTH = mapDistance(RESIDENT_PATH[0], RESIDENT_PATH[1])
+// Stops sit inside each resident's walkable corner of the campus.
+const RESIDENTS = {
+  junior: {
+    pace: 'slow',
+    stops: [
+      { x: 0, y: 0, facing: 'down', hold: 3.8, action: 'wave' },
+      { x: 2.9, y: 0, facing: 'right', hold: 1.25 },
+      { x: 2.9, y: 3.2, facing: 'down', hold: .95 },
+      { x: 0, y: 3.2, facing: 'left', hold: 1.3 },
+    ],
+  },
+  teacher: {
+    pace: 'gentle',
+    stops: [
+      { x: 0, y: 0, facing: 'down', hold: 4.4, action: 'explain' },
+      { x: 2.3, y: 0, facing: 'right', hold: 1.65 },
+      { x: 2.3, y: 2.5, facing: 'down', hold: 1.9 },
+      { x: 0, y: 2.5, facing: 'left', hold: 1.3 },
+    ],
+  },
+  librarian: {
+    pace: 'gentle',
+    stops: [
+      { x: 0, y: 0, facing: 'down', hold: 5.2, action: 'read' },
+      { x: 1.75, y: 0, facing: 'right', hold: 1.9 },
+      { x: 1.75, y: 2.2, facing: 'down', hold: 1.8 },
+      { x: 0, y: 2.2, facing: 'left', hold: 1.6 },
+    ],
+  },
+}
 
 export function residentPose(scene, seconds, phase = 0, avatarSpan = DEFAULT_AVATAR_SPAN) {
-  const walkSeconds = RESIDENT_LEG_LENGTH / (avatarSpan * avatarTravelPerSecond('gentle'))
-  const section = RESIDENT_PAUSE + walkSeconds
-  const duration = section * (RESIDENT_PATH.length - 1)
-  const time = (Math.max(0, seconds) + phase) % duration
-  const index = Math.floor(time / section)
-  const progress = Math.max(0, (time % section - RESIDENT_PAUSE) / walkSeconds)
-  const from = RESIDENT_PATH[index]
-  const to = RESIDENT_PATH[index + 1]
-  const target = {
-    x: scene.npc.x + from.x + (to.x - from.x) * progress,
-    y: scene.npc.y + from.y + (to.y - from.y) * progress,
-    facing: progress > 0 ? to.facing : from.facing,
-    walking: progress > 0,
-    travel: mapTravel(scene.npc, {
-      x: scene.npc.x + (to.x - from.x) * progress,
-      y: scene.npc.y + (to.y - from.y) * progress,
-    }),
+  const home = { ...scene.npc, facing: 'down', walking: false }
+  const resident = RESIDENTS[scene.host]
+  if (!resident) return home
+
+  const { pace, stops } = resident
+  const speed = avatarSpan * avatarTravelPerSecond(pace)
+  const sections = stops.map((from, index) => {
+    const to = stops[(index + 1) % stops.length]
+    return { from, to, duration: from.hold + mapDistance(from, to) / speed }
+  })
+  const duration = sections.reduce((total, section) => total + section.duration, 0)
+  let time = (Math.max(0, seconds) + phase) % duration
+
+  for (const { from, to, duration: sectionDuration } of sections) {
+    if (time >= sectionDuration) {
+      time -= sectionDuration
+      continue
+    }
+    const start = { x: scene.npc.x + from.x, y: scene.npc.y + from.y }
+    if (time <= from.hold) {
+      return { ...start, facing: from.facing, walking: false, action: from.action }
+    }
+    const progress = (time - from.hold) / (sectionDuration - from.hold)
+    const position = { x: start.x + (to.x - from.x) * progress, y: start.y + (to.y - from.y) * progress }
+    const travel = mapTravel(start, position)
+    if (!walkable(position) || !travel) return home
+    const facing = to.x > from.x ? 'right' : to.x < from.x ? 'left' : to.y > from.y ? 'down' : 'up'
+    return { ...position, facing, walking: true, travel }
   }
-  return walkable(target) ? target : { ...scene.npc, facing: 'down', walking: false }
+  return home
 }

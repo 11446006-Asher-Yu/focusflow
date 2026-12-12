@@ -4,6 +4,7 @@ import { appearanceColors, normalizeAppearance } from './appearance.js'
 import './character.css'
 import './avatar-layers.css'
 import './avatar-motion.css'
+import './avatar-acting.css'
 
 function AvatarHead({ item }) {
   const eyewear = item.facewear === 'none' && item.accessory === 'glasses' ? 'square' : item.facewear
@@ -76,8 +77,18 @@ function usePreviewDistance(active) {
   return distance
 }
 
+function AvatarArm({ side }) {
+  return (
+    <span className={`avatar-arm avatar-arm-${side}`}>
+      <span className="avatar-upper-sleeve" />
+      <span className="avatar-forearm"><span className="avatar-hand" /></span>
+    </span>
+  )
+}
+
 export function CharacterFigure({
   appearance, facing = 'down', walking = false, animated = false, blinkPhase = 0, gait = null, speaking = false,
+  motion = 'player', action = 'rest',
 }) {
   const item = normalizeAppearance(appearance)
   const previewDistance = usePreviewDistance(walking && animated && !gait)
@@ -91,6 +102,8 @@ export function CharacterFigure({
       data-walking={walking}
       data-animated={animated}
       data-speaking={speaking}
+      data-motion={motion}
+      data-action={action}
       data-top={item.top}
       data-bottom={item.bottom}
       data-shoes={item.shoes}
@@ -109,12 +122,15 @@ export function CharacterFigure({
         <span className="avatar-backpack" />
         {item.hair === 'waves' && <span className="avatar-hair-far" />}
         <span className="avatar-neck" />
-        <span className="avatar-arm avatar-arm-left" />
-        <span className="avatar-arm avatar-arm-right" />
+        <AvatarArm side="left" />
+        <AvatarArm side="right" />
         <span className="avatar-chest">
           <span className="avatar-top"><span className="avatar-top-detail" /></span>
           <span className="avatar-chest-accessory" />
         </span>
+        {animated && !walking && action === 'read' && (
+          <span className="avatar-book"><span className="avatar-book-page" /></span>
+        )}
         <AvatarHead item={item} />
       </span>
     </span>
