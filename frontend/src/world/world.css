@@ -114,7 +114,7 @@
 }
 
 .world-map { container-type: inline-size; }
-.world-player-marker .character-figure, .world-resident .character-figure { width: var(--actor-width); }
+.world-player-marker .character-figure, .world-resident .character-figure { display: block; width: var(--actor-width); }
 .world-player-marker .character-figure, .world-actor-motion {
   position: relative;
   display: block;

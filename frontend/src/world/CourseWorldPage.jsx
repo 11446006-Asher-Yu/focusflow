@@ -322,7 +322,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     <div className="world-grid">
       <div className="world-map-stage">
         <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
-          visitKey={visitKey} paceKey={`focusflow:campus:${user.user_id}:controls`}
+          visitKey={visitKey}
           expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
         <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
           <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}

@@ -1,0 +1,82 @@
+/* 我的人物頁 */
+.atelier { --me-ink: #293e35; --me-line: #dce4d9; --me-accent: #2c6552; --me-soft: #eef4ea; color: var(--me-ink); max-width: 920px; }
+.atelier-back { color: var(--me-accent); font-size: 14px; }
+.atelier h1 { margin: 10px 0 4px; font-size: clamp(28px, 4vw, 36px); line-height: 1.2; color: var(--me-ink); }
+.atelier-lead { margin: 0 0 18px; color: #5d6f66; }
+.atelier-grid { display: grid; grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+
+.me-preview, .atelier-controls {
+  min-width: 0;
+  border: 1px solid var(--me-line);
+  border-radius: 16px;
+  background: #fffdf8;
+  box-shadow: 0 3px 18px #213b2010;
+}
+.me-preview { position: sticky; top: 90px; overflow: hidden; }
+.me-stage {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  min-height: 280px;
+  padding: 24px 0 34px;
+  background: linear-gradient(#f3f6ec, #e4ecdc);
+}
+.me-stage::after { content: ""; position: absolute; bottom: 30px; left: 50%; width: 92px; height: 14px; border-radius: 50%; background: #3d55402a; transform: translateX(-50%); }
+.me-stage .story-actor { position: relative; z-index: 1; }
+/* 原始圖格 120×150，放大不超過約 1.3 倍以免糊 */
+.me-stage .story-actor { display: block; width: 150px; }
+.me-preview-note { margin: 0; padding: 11px 16px; border-top: 1px solid var(--me-line); font-size: 14px; color: #5d6f66; text-align: center; }
+
+.atelier-controls { display: grid; gap: 18px; padding: 18px; }
+.me-options { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.me-options legend { padding: 0; margin-bottom: 10px; font-weight: 700; font-size: 16px; }
+.me-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.me-style {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 12px 10px;
+  border: 1px solid var(--me-line);
+  border-radius: 12px;
+  background: #fbfaf4;
+  color: var(--me-ink);
+  font-weight: 400;
+  text-align: center;
+}
+.me-style:hover:not(:disabled) { background: var(--me-soft); }
+.me-style[aria-checked="true"] { border-color: var(--me-accent); background: var(--me-soft); box-shadow: inset 0 0 0 1px var(--me-accent); }
+.me-style-figure { display: grid; place-items: end center; height: 96px; }
+.me-style-figure .story-actor { display: block; width: 72px; }
+.me-style strong { font-size: 15px; }
+.me-style small { color: #6b7c73; font-size: 12px; line-height: 1.4; }
+
+.me-academy { display: grid; gap: 14px; padding-top: 14px; border-top: 1px solid var(--me-line); }
+.me-field { display: grid; gap: 7px; }
+.me-field-label { font-size: 14px; font-weight: 600; }
+.me-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--me-line);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--me-ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.me-swatch > span { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0002; }
+.me-swatch:hover:not(:disabled) { background: var(--me-soft); }
+.me-swatch:is([aria-checked="true"], [aria-pressed="true"]) { border-color: var(--me-accent); background: var(--me-soft); box-shadow: inset 0 0 0 1px var(--me-accent); font-weight: 600; }
+
+.atelier-save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--me-line); }
+.atelier-save button[type="submit"] { padding: 9px 22px; background: var(--me-accent); border-color: var(--me-accent); color: #fff; }
+.atelier-save button[type="submit"]:disabled { opacity: .55; }
+.atelier-save p { margin: 0; font-size: 14px; }
+
+@media (max-width: 720px) {
+  .atelier-grid { grid-template-columns: minmax(0, 1fr); }
+  .me-preview { position: static; }
+  .me-stage { min-height: 220px; }
+}

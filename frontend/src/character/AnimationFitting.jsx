@@ -1,140 +1,76 @@
-import { useEffect, useEffectEvent, useState } from 'react'
 import StoryActor from '../world/StoryActor.jsx'
 import {
   ACADEMY_ANIMATION, CLASSIC_ANIMATION, COAT_COLORS, HAIR_COLORS,
 } from '../world/animationAppearance.js'
-import { storySheet } from '../world/storyFrames.js'
-import { STORY_FRAMES, previewClip, storyFrame } from '../world/storyMotion.js'
-import './animation-fitting.css'
+import './character-page.css'
 
-const FACINGS = { down: '正面', left: '左側', right: '右側', up: '背面' }
+// 色票只用來標示選項，實際顏色以人物圖為準
+const COAT_SWATCH = { indigo: '#3d4b7c', moss: '#5f7d4c', plum: '#7b4a6c' }
+const HAIR_SWATCH = { auburn: '#8d4a2e', cocoa: '#5b3b2b' }
 
+const STYLES = [
+  { look: CLASSIC_ANIMATION, title: '原版短髮', note: '俐落短髮與工作背心' },
+  { look: ACADEMY_ANIMATION, title: '學院長髮', note: '長髮、寬袖外套，可加帽子眼鏡' },
+]
+
+// 大預覽：校園地圖上實際的樣子（會自己眨眼、擺動）
 export function AnimationStage({ outfit }) {
-  const [facing, setFacing] = useState('down')
-  const [action, setAction] = useState('rest')
-  const [frame, setFrame] = useState(0)
-  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [cue, setCue] = useState(0)
-  const [size, setSize] = useState('dialogue')
-  const currentFrame = useEffectEvent(() => frame)
-
-  useEffect(() => {
-    if (!playing) return
-    let active = true
-    let request
-    let start
-    const clip = previewClip(facing, action === 'walk', action)
-    const assets = [CLASSIC_ANIMATION, outfit].map((look) => storySheet('player', clip, look))
-
-    Promise.all(assets.map((asset) => asset.loaded)).then(() => {
-      if (!active) return
-      const first = currentFrame()
-      function advance(now) {
-        start ??= now
-        const next = first + storyFrame(now - start)
-        if (action === 'wave' && next >= STORY_FRAMES) {
-          setFrame(STORY_FRAMES - 1)
-          setPlaying(false)
-          return
-        }
-        setFrame(next % STORY_FRAMES)
-        request = requestAnimationFrame(advance)
-      }
-      request = requestAnimationFrame(advance)
-    }).catch(() => { if (active) setPlaying(false) })
-
-    return () => {
-      active = false
-      cancelAnimationFrame(request)
-    }
-  }, [action, cue, facing, outfit, playing])
-
-  function selectAction(next) {
-    if (next === 'wave') setFacing('down')
-    setAction(next)
-    setFrame(0)
-    setPlaying(true)
-    setCue((current) => current + 1)
-  }
-
-  const animation = { facing, walking: action === 'walk', action, previewFrame: frame }
   return (
-    <section className="atelier-preview animation-fitting" aria-label="動畫造型預覽">
-      <div className="animation-fitting-stage" data-size={size}>
-        <figure>
-          <StoryActor motion="player" {...animation} outfit={CLASSIC_ANIMATION} />
-          <figcaption>原版動畫</figcaption>
-        </figure>
-        <figure>
-          <StoryActor motion="player" {...animation} outfit={outfit} />
-          <figcaption>目前試穿</figcaption>
-        </figure>
+    <section className="me-preview" aria-label="人物預覽">
+      <div className="me-stage">
+        <StoryActor motion="player" outfit={outfit} />
       </div>
-      <div className="animation-fitting-controls">
-        <div className="atelier-categories" role="group" aria-label="呈現尺寸">
-          <button type="button" className="ghost" aria-pressed={size === 'map'} onClick={() => setSize('map')}>地圖尺寸</button>
-          <button type="button" className="ghost" aria-pressed={size === 'dialogue'} onClick={() => setSize('dialogue')}>對話尺寸</button>
-        </div>
-        <div className="atelier-categories" role="group" aria-label="人物方向">
-          {Object.entries(FACINGS).map(([direction, label]) => (
-            <button type="button" key={direction} className="ghost" aria-pressed={direction === facing}
-              onClick={() => {
-                setFacing(direction)
-                if (action === 'wave') setAction('rest')
-              }}>{label}</button>
-          ))}
-        </div>
-        <div className="atelier-categories" role="group" aria-label="人物動作">
-          {Object.entries({ rest: '站立', walk: '走路', wave: '揮手' }).map(([motion, label]) => (
-            <button type="button" key={motion} className="ghost" aria-pressed={action === motion}
-              onClick={() => selectAction(motion)}>{label}</button>
-          ))}
-          <button type="button" className="ghost" onClick={() => selectAction(action)}>同步播放</button>
-        </div>
-        <label>
-          畫格 {frame + 1} / {STORY_FRAMES}
-          <input type="range" min="1" max={STORY_FRAMES} value={frame + 1} aria-label="動畫畫格"
-            onChange={(event) => {
-              setPlaying(false)
-              setFrame(Number(event.target.value) - 1)
-            }} />
-        </label>
-      </div>
+      <p className="me-preview-note">這是你在校園地圖上的樣子</p>
     </section>
+  )
+}
+
+function Swatches({ label, options, swatch, value, onPick }) {
+  return (
+    <div className="me-field" role="radiogroup" aria-label={label}>
+      <span className="me-field-label">{label}</span>
+      <div className="me-swatches">
+        {Object.entries(options).map(([key, { label: name }]) => (
+          <button key={key} type="button" role="radio" aria-checked={value === key}
+            className="me-swatch" onClick={() => onPick(key)}>
+            <span style={{ background: swatch[key] }} aria-hidden="true" />{name}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 
 export function AnimationOptions({ outfit, onChange, busy }) {
   return (
-    <fieldset className="atelier-options animation-outfit" disabled={busy}>
-      <legend>地圖與劇情造型</legend>
-      <div className="atelier-categories" role="group" aria-label="動畫造型">
-        <button type="button" className="ghost" aria-pressed={outfit.style === 'classic'}
-          onClick={() => onChange(CLASSIC_ANIMATION)}>原版短髮</button>
-        <button type="button" className="ghost" aria-pressed={outfit.style === 'academy'}
-          onClick={() => onChange(ACADEMY_ANIMATION)}>學院長髮與寬袖外套</button>
+    <fieldset className="me-options" disabled={busy}>
+      <legend>造型</legend>
+      <div className="me-styles" role="radiogroup" aria-label="造型">
+        {STYLES.map(({ look, title, note }) => (
+          <button key={look.style} type="button" role="radio" aria-checked={outfit.style === look.style}
+            className="me-style" onClick={() => onChange(outfit.style === look.style ? outfit : look)}>
+            <span className="me-style-figure"><StoryActor motion="player" outfit={look} previewFrame={0} /></span>
+            <strong>{title}</strong>
+            <small>{note}</small>
+          </button>
+        ))}
       </div>
       {outfit.style === 'academy' && (
-        <>
-          <div className="atelier-categories" role="group" aria-label="頭部配件">
-            <button type="button" className="ghost" aria-pressed={outfit.hat} onClick={() => onChange({ ...outfit, hat: !outfit.hat })}>貝雷帽</button>
-            <button type="button" className="ghost" aria-pressed={outfit.glasses} onClick={() => onChange({ ...outfit, glasses: !outfit.glasses })}>圓框眼鏡</button>
+        <div className="me-academy">
+          <div className="me-field">
+            <span className="me-field-label">配件</span>
+            <div className="me-swatches">
+              <button type="button" className="me-swatch" aria-pressed={outfit.hat}
+                onClick={() => onChange({ ...outfit, hat: !outfit.hat })}>貝雷帽</button>
+              <button type="button" className="me-swatch" aria-pressed={outfit.glasses}
+                onClick={() => onChange({ ...outfit, glasses: !outfit.glasses })}>圓框眼鏡</button>
+            </div>
           </div>
-          <div className="animation-choices">
-            <label>
-              外套色
-              <select value={outfit.coat} onChange={(event) => onChange({ ...outfit, coat: event.target.value })}>
-                {Object.entries(COAT_COLORS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label>
-              髮色
-              <select value={outfit.hair} onChange={(event) => onChange({ ...outfit, hair: event.target.value })}>
-                {Object.entries(HAIR_COLORS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-          </div>
-        </>
+          <Swatches label="外套色" options={COAT_COLORS} swatch={COAT_SWATCH} value={outfit.coat}
+            onPick={(coat) => onChange({ ...outfit, coat })} />
+          <Swatches label="髮色" options={HAIR_COLORS} swatch={HAIR_SWATCH} value={outfit.hair}
+            onPick={(hair) => onChange({ ...outfit, hair })} />
+        </div>
       )}
     </fieldset>
   )

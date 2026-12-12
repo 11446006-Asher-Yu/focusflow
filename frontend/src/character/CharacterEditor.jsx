@@ -55,6 +55,7 @@ export default function CharacterPage() {
       <div className="atelier">
         <Link className="atelier-back" to={ROLE_LANDING[user.role]}>← 回校園地圖</Link>
         <h1>我的人物</h1>
+        <p className="atelier-lead">選一個造型，儲存後校園地圖上的你就會換上。</p>
         <form className="atelier-grid" onSubmit={save}>
           <AnimationStage outfit={animation} />
           <section className="atelier-controls" aria-label="換裝選項">

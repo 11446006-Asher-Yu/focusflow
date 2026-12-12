@@ -5,7 +5,7 @@ import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
 import {
   advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
-  nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, WALK_SPEEDS, walk, walkable,
+  nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
@@ -71,16 +71,13 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth 
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, expanded, onTalk, talkButton }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
   const [walking, setWalking] = useState(false)
-  const [overview, setOverview] = useState(false)
-  const [pace, setPace] = useState(() => {
-    const saved = recallCampus(paceKey).pace
-    return Object.hasOwn(WALK_SPEEDS, saved) ? saved : DEFAULT_PACE
-  })
+  const overview = false            // 地圖一律跟隨人物（總覽切換已移除）
+  const pace = DEFAULT_PACE         // 移動速度固定（速度選單已移除）
   const [destination, setDestination] = useState(null)
   const [notice, setNotice] = useState('')
   const player = useRef(position)
@@ -168,13 +165,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
     route.current = path
     setDestination(target)
     setNotice('')
-    setOverview(false)
-  }
-
-  function changePace(event) {
-    const next = event.target.value
-    setPace(next)
-    rememberCampus(paceKey, { pace: next })
   }
 
   useEffect(() => {
@@ -272,14 +262,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
         </div>
       </div>
       <div className="world-controls">
-        <label className="world-speed">
-          <span>移動速度</span>
-          <select value={pace} onChange={changePace}>
-            <option value="gentle">更慢</option>
-            <option value="slow">慢速</option>
-            <option value="normal">一般</option>
-          </select>
-        </label>
         <div className="world-controls-info">
           <span className="world-location"><IconMap size={17} /> <strong>{interaction?.title ?? '校園步道'}</strong></span>
           <small>點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
@@ -289,12 +271,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
         </button>
       </div>
       <div className="world-walk-notice" role="status">{notice}</div>
-      <div className="world-map-footer">
-        <button type="button" className="ghost" aria-pressed={overview} onClick={() => setOverview((show) => !show)}>
-          {overview ? '跟隨人物' : '地圖總覽'}
-        </button>
-        <Link to="/character">編輯我的人物</Link>
-      </div>
     </section>
   )
 }
