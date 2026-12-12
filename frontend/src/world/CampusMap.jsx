@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { CharacterFigure } from '../character/CharacterPortrait.jsx'
+import StoryActor from './StoryActor.jsx'
 import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
 import {
@@ -27,7 +27,7 @@ function arrivalAt(scene, previous, visitKey) {
   return spawnAt(scene)
 }
 
-const ResidentAvatars = memo(function ResidentAvatars({ cast, mapWidth, followWidth, actorWidth }) {
+const ResidentAvatars = memo(function ResidentAvatars({ mapWidth, followWidth, actorWidth }) {
   const [elapsed, setElapsed] = useState(0)
 
   useEffect(() => {
@@ -63,15 +63,14 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast, mapWidth, followWi
     }
   }, [])
 
-  return SCENES.map((place, index) => {
+  return SCENES.map((place) => {
     const avatarSpan = avatarSpanOnMap(followWidth, actorWidth, place.npc.y)
     const pose = residentPose(place, elapsed, 0, avatarSpan)
     return (
       <span key={place.id} className="world-resident" style={markerStyle(pose)} aria-hidden="true">
         <span className="world-actor-motion">
-          <CharacterFigure appearance={cast[place.host].appearance} facing={pose.facing}
-            walking={pose.walking} gait={gaitOnMap(pose.travel, mapWidth, actorWidth, pose.y)}
-            blinkPhase={index + 1.3} motion={place.host} action={pose.action} animated />
+          <StoryActor motion={place.host} facing={pose.facing} walking={pose.walking}
+            gait={gaitOnMap(pose.travel, mapWidth, actorWidth, pose.y)} action={pose.action} />
         </span>
       </span>
     )
@@ -281,11 +280,11 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
           ))}
         </nav>
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
-        <ResidentAvatars cast={cast} mapWidth={camera?.width} followWidth={followWidth} actorWidth={actorWidth} />
+        <ResidentAvatars mapWidth={camera?.width} followWidth={followWidth} actorWidth={actorWidth} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
-          <CharacterFigure appearance={cast.player.appearance} facing={position.facing} walking={walking}
-            gait={playerGaitOnMap(travel, pace, avatarSpanOnMap(camera?.width, actorWidth, position.y))} animated />
+          <StoryActor motion="player" facing={position.facing} walking={walking}
+            gait={playerGaitOnMap(travel, pace, avatarSpanOnMap(camera?.width, actorWidth, position.y))} />
           <span className="world-player-label">你</span>
         </span>
         </div>

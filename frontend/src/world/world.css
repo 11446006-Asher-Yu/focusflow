@@ -202,7 +202,7 @@
 
 .world-cast-member.is-speaking { border-color: #759778; background: #eaf1e4; }
 .world-cast-member .character-figure {
-  width: min(100%, clamp(60px, 11dvh, 106px));
+  width: min(100%, clamp(62px, 13dvh, 116px));
   filter: drop-shadow(0 1px 1px #483b302e);
 }
 .world-cast-member strong, .world-cast-member small { display: block; font-size: 14px; }

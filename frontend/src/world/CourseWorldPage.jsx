@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
-import { CharacterFigure } from '../character/CharacterPortrait.jsx'
+import StoryActor from './StoryActor.jsx'
 import { IconChevron } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CampusMap from './CampusMap.jsx'
@@ -11,13 +11,6 @@ import { recallCampus, rememberCampus } from './campusMemory.js'
 import { getScene, getStep } from './story.js'
 import './world.css'
 
-const TEACHER_LOOK = { hair: 'swept', skin: 'tan', outfit: 'indigo', accessory: 'glasses', top: 'blazer' }
-const JUNIOR_LOOK = { hair: 'tied', skin: 'warm', outfit: 'clay', accessory: 'scarf', top: 'overalls', shoes: 'sneakers' }
-const LIBRARIAN_LOOK = {
-  hair: 'long', hair_color: 'amber', skin: 'light', eyes: 'soft', iris: 'green', makeup: 'freckles',
-  outfit: 'mint', top: 'cardigan', bottom: 'pleated', bottom_color: 'plum', shoes: 'mary',
-  headwear: 'ribbon', facewear: 'round', accessory: 'satchel',
-}
 
 function sceneLink(scene, step) {
   const params = new URLSearchParams({ scene })
@@ -43,8 +36,7 @@ const SPEAKING_ACTION = { player: 'reply', teacher: 'explain', junior: 'wave', l
 function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
-      <CharacterFigure key={line} appearance={person.appearance} blinkPhase={speaking ? .4 : 2.1}
-        motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} speaking={speaking} animated />
+      <StoryActor key={line} motion={motion} action={speaking ? SPEAKING_ACTION[motion] : 'listen'} />
       <span><strong>{person.name}</strong>{person.role && <small>{person.role}</small>}</span>
     </li>
   )
@@ -276,10 +268,10 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     })
   }
   const cast = {
-    player: { name: user.name, role: '你的人物', appearance: user.character ?? undefined },
-    teacher: { name: world.teacher.name, role: '課程教師', appearance: world.teacher.character ?? TEACHER_LOOK },
-    junior: { name: '小傅', role: '學弟', appearance: JUNIOR_LOOK },
-    librarian: { name: '阿棠', role: '館員', appearance: LIBRARIAN_LOOK },
+    player: { name: user.name, role: '你的人物' },
+    teacher: { name: world.teacher.name, role: '課程教師' },
+    junior: { name: '小傅', role: '學弟' },
+    librarian: { name: '阿棠', role: '館員' },
   }
   return (
     <div className={`world-grid${active ? ' has-activity' : ''}`}>

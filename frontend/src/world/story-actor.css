@@ -1,0 +1,69 @@
+/* All drawings share the same sole line, including lifted feet in the passing pose. */
+.story-actor {
+  overflow: visible;
+  isolation: isolate;
+}
+
+.story-actor .story-actor-art {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 96%;
+  scale: var(--direction-mirror, 1) 1;
+}
+
+.story-actor[data-facing="left"] { --direction-mirror: -1; }
+
+.story-actor .story-actor-frame {
+  position: absolute;
+  inset: 0;
+  background: var(--actor-sheet) var(--frame-x) var(--frame-y) / 300% 400% no-repeat;
+}
+
+.story-actor .story-actor-gesture, .story-actor .story-actor-step { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .story-actor[data-walking="true"] .story-actor-art { translate: 0 var(--stride-lift); }
+  .story-actor[data-walking="false"] .story-actor-art {
+    translate: 0 0;
+    transition: translate 150ms ease-out;
+  }
+  .story-actor[data-walking="true"] .story-actor-base { visibility: hidden; }
+  .story-actor .story-actor-step, .story-actor .story-actor-gesture { display: block; }
+  .story-actor .story-actor-gesture { opacity: 0; }
+
+  .story-actor[data-walking="false"][data-action="rest"] .story-actor-art {
+    animation: story-breathe var(--breath-time, 4s) ease-in-out infinite;
+  }
+
+  .story-actor[data-motion="player"] { --breath-time: 4.2s; }
+  .story-actor[data-motion="junior"] { --breath-time: 3.1s; }
+  .story-actor[data-motion="teacher"] { --breath-time: 4.7s; }
+  .story-actor[data-motion="librarian"] { --breath-time: 4.9s; }
+
+  .story-actor .story-actor-frame {
+    animation: story-gesture var(--gesture-duration) var(--frame-opacity) var(--gesture-repeat) both;
+  }
+
+  .story-actor[data-action="listen"] .story-actor-art {
+    animation: story-listen 1.4s ease-in-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-actor .story-actor-base { background-position: var(--stand-x) 0; }
+}
+
+@keyframes story-breathe {
+  0%, 100% { transform: scale(1); }
+  43% { transform: scale(.993, 1.014); }
+}
+
+@keyframes story-listen {
+  0%, 24%, 100% { transform: scale(1); }
+  45% { transform: scale(1.007, .983); }
+}
+
+@keyframes story-gesture {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
