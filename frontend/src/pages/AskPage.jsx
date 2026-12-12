@@ -28,7 +28,7 @@ export default function AskPage() {
 
   return (
     <Layout>
-      <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
+      <p className="small"><Link to={back}>← {user.role === 'student' ? '回到課程' : '回到課程管理'}</Link></p>
       <div className="heading-row">
         <h2>{course.title}：課程問答</h2>
         <span className="spacer" />
@@ -120,7 +120,7 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false })
     </>
   )
   const box = (
-    <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered}
+    <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered} empty={questions.length === 0}
             disabled={!status.ready || status.remaining === 0} />
   )
 
@@ -172,8 +172,15 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false })
   )
 }
 
-function AskBox({ courseId, conversationId, status, onAnswered, disabled }) {
+function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty }) {
   const [text, setText] = useState('')
+  const [topics, setTopics] = useState(null)
+  // 還沒問過時，用課程整理出的主題當起頭（點了只填入輸入框，不會直接送出、不扣次數）
+  const showStarters = empty && !conversationId && !disabled
+  useEffect(() => {
+    if (!showStarters || topics !== null) return
+    api(`/api/courses/${courseId}/teach/topics`).then((r) => setTopics(r.ok ? r.data.topics.slice(0, 4) : []))
+  }, [showStarters, courseId, topics])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const max = status.max_chars
@@ -195,10 +202,18 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled }) {
     <form className="askbox" onSubmit={submit}>
       <div className="askrow">
         <input value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
-               placeholder={conversationId ? '接著追問…' : '輸入問題，例如：什麼是外鍵？'} aria-label="問題" />
+               placeholder={conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>
       </div>
       <span className="muted small-inline">{text.length}／{max} 字{status.remaining === 0 && '　今天的提問次數已用完'}</span>
+      {showStarters && topics?.length > 0 && !text && (
+        <div className="chips">
+          <span className="muted small-inline">不知道從哪問起？</span>
+          {topics.map((t) => (
+            <button type="button" key={t} className="chip" onClick={() => setText(`請說明「${t}」的重點`)}>{t}</button>
+          ))}
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </form>
   )

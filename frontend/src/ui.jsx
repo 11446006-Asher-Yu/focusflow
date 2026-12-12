@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { IconChevron } from './icons.jsx'
 
@@ -30,5 +31,27 @@ export function CourseCover({ courseId, title, youtubeId, children, className = 
         : <span className="cover-text" aria-hidden="true">{title}</span>}
       {children}
     </div>
+  )
+}
+
+// 中文的檔案選擇欄：瀏覽器原生的「Choose file／No file chosen」會跟著系統語言，改成自己的按鈕＋檔名
+// chosen：已選的檔案（File 或 File[]），由呼叫端的 state 提供，清空時也會跟著更新
+export function FileInput({ inputRef, chosen, buttonLabel = '選擇檔案', disabled, ...props }) {
+  const own = useRef(null)
+  const list = Array.isArray(chosen) ? chosen : chosen ? [chosen] : []
+  const setRef = (el) => {
+    own.current = el
+    if (typeof inputRef === 'function') inputRef(el)
+    else if (inputRef) inputRef.current = el
+  }
+  return (
+    <span className="file-input">
+      <input ref={setRef} type="file" className="file-native" tabIndex={-1} disabled={disabled} {...props} />
+      <button type="button" className="ghost" onClick={() => own.current?.click()} disabled={disabled}
+              aria-label={props['aria-label'] || buttonLabel}>{buttonLabel}</button>
+      <span className={list.length ? 'file-name' : 'file-name muted'}>
+        {list.length === 0 ? '尚未選擇檔案' : list.length === 1 ? list[0].name : `已選 ${list.length} 個檔案`}
+      </span>
+    </span>
   )
 }

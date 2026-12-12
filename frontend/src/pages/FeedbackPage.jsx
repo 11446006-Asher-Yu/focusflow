@@ -4,6 +4,7 @@ import { api, errorMessage, fetchImage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { FEEDBACK_CATEGORY, FEEDBACK_SEVERITY, FEEDBACK_STATUS, fmtDateTime, fmtSize } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import { FileInput } from '../ui.jsx'
 
 const MAX_FILES = 3
 const MAX_BYTES = 10 * 1024 * 1024
@@ -114,7 +115,7 @@ export default function FeedbackPage() {
             <input maxLength={200} value={form.course_video_name} onChange={set('course_video_name')} />
           </label>
           <label>截圖（選填，最多 3 張，JPEG／PNG／WebP，每張 10 MiB 以內）
-            <input ref={fileInput} type="file" multiple accept={ACCEPT.join(',')} onChange={pickFiles} />
+            <FileInput inputRef={fileInput} multiple accept={ACCEPT.join(',')} onChange={pickFiles} chosen={files} buttonLabel="選擇截圖" />
           </label>
           {files.length > 0 && (
             <span className="muted small-inline">{files.map((f) => `${f.name}（${fmtSize(f.size)}）`).join('、')}</span>

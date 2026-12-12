@@ -84,7 +84,7 @@ export default function StudentCoursePage() {
 
   const startLabel = done === videos.length ? '從頭複習' : done > 0 || videos.some((v) => v.viewed_at) ? '繼續上課' : '開始上課'
   const tools = [
-    next && { onClick: () => play(next), icon: <IconPlay size={30} />, title: '看影片', desc: done === videos.length ? '複習已看完的影片' : `從「${next.title}」繼續` },
+    next && { onClick: () => play(next), icon: <IconPlay size={30} />, title: '看影片', desc: done === videos.length ? '複習已看完的影片' : `從「${next.title}」繼續`, clampDesc: true },
     current
       ? { onClick: openAsk, icon: <IconChat size={30} />, title: 'AI 提問', desc: '在播放器旁邊開啟，邊看邊問' }
       : { to: `/courses/${courseId}/ask`, icon: <IconChat size={30} />, title: 'AI 提問', desc: '依上課內容回答，附影片時間點' },
@@ -194,7 +194,7 @@ export default function StudentCoursePage() {
       <div className="tool-grid">
         {tools.map((t) => {
           const body = <>
-            <span className="tool-text"><strong>{t.title}</strong><span className="muted small-inline">{t.desc}</span></span>
+            <span className="tool-text"><strong>{t.title}</strong><span className={`muted small-inline${t.clampDesc ? ' clamp-2' : ''}`} title={t.clampDesc ? t.desc : undefined}>{t.desc}</span></span>
             <span className="tool-icon">{t.icon}</span>
           </>
           return t.onClick
@@ -217,7 +217,7 @@ export default function StudentCoursePage() {
                   {v.duration_sec && <span className="muted small-inline lesson-time">{fmtTime(v.duration_sec)}</span>}
                   {on ? <span className="badge processing">播放中</span>
                     : v.watched_at ? <span className="badge completed">已看完</span>
-                      : v.viewed_at ? <span className="badge processing">看過</span>
+                      : v.viewed_at ? <span className="badge processing" title="打開過，還沒看到 80%">還沒看完</span>
                         : <span className="badge queued">還沒看</span>}
                 </button>
               </li>

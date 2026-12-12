@@ -71,7 +71,7 @@ export default function TeachHome() {
         {!data.ready && <p className="error">這門課的影片還沒有處理完成，暫時無法練習。</p>}
         <form className="askrow" onSubmit={start} style={{ marginTop: 12 }}>
           <input value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} disabled={!data.ready || busy}
-                 placeholder="想教的主題，例如：第三正規化" aria-label="主題" />
+                 placeholder={topics?.length ? `想教的主題，例如：${topics[0]}` : '想教的主題，例如：這週影片教的一個觀念'} aria-label="主題" />
           <button type="submit" disabled={!data.ready || busy || !topic.trim()}>{busy ? '準備中…' : '開始'}</button>
         </form>
         {topics === null && data.ready && <p className="muted small">正在整理這門課的建議主題…</p>}
@@ -394,6 +394,7 @@ export function TeachAssignmentsPanel({ courseId }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const [open, setOpen] = useState(null)          // 展開的題目 id
+  const [showForm, setShowForm] = useState(false)  // 出題表單預設收起，先看已出的題目
 
   function load() {
     api(`/api/courses/${courseId}/teach/assignments`).then((r) => {
@@ -417,6 +418,7 @@ export function TeachAssignmentsPanel({ courseId }) {
     setBusy(false)
     if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
     setForm({ topic: '', instructions: '', due_date: '' })
+    setShowForm(false)
     setMessage({ error: false, text: res.data.notified
       ? `已出題，並通知 ${res.data.notified} 位修課學生（網站通知）。`
       : '已出題。課程還沒發布或還沒有學生，沒有發通知；發布後學生在課程頁看得到。' })
@@ -430,10 +432,13 @@ export function TeachAssignmentsPanel({ courseId }) {
         出一個主題請學生講給 AI 學弟聽。學生會收到網站通知、在課程頁看到題目；完成後自動交給老師（開始前會提醒學生）。
         可以重做，這裡看每位學生的最高分。
       </p>
-      <form className="form" onSubmit={create}>
+      <div className="tab-toolbar">
+        <button onClick={() => setShowForm(!showForm)} aria-expanded={showForm}>{showForm ? '收起' : '＋ 出新題目'}</button>
+      </div>
+      {showForm && <form className="form" onSubmit={create}>
         <label>主題（60 字以內）
           <input value={form.topic} maxLength={60} onChange={(e) => setForm({ ...form, topic: e.target.value })}
-                 placeholder="例如：第三正規化" disabled={busy} />
+                 placeholder={topics.length ? `例如：${topics[0]}` : '例如：這週影片教的一個觀念'} disabled={busy} />
         </label>
         {topics.length > 0 && (
           <div className="chips">
@@ -450,9 +455,10 @@ export function TeachAssignmentsPanel({ courseId }) {
         </label>
         <label>截止日（選填；當天 23:59 截止，過了仍可作答但會標示遲交）
           <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} disabled={busy} />
+          {form.due_date && <span className="muted small">截止時間：{fmtDue(form.due_date)} 23:59</span>}
         </label>
         <div className="row-actions"><button type="submit" disabled={busy || !form.topic.trim()}>{busy ? '出題中…' : '出題並通知學生'}</button></div>
-      </form>
+      </form>}
       {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
 
       {items && items.length === 0 && <p className="muted">還沒有出過題目。</p>}
@@ -562,4 +568,11 @@ function AssignmentDetail({ id, onChanged }) {
       </>}
     </div>
   )
+}
+
+// 日期欄的顯示格式跟著瀏覽器語言（可能是 dd/mm/yyyy），另外用台灣習慣的寫法再顯示一次
+function fmtDue(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const week = '日一二三四五六'[new Date(y, m - 1, d).getDay()]
+  return `${y} 年 ${m} 月 ${d} 日（週${week}）`
 }

@@ -1,7 +1,6 @@
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
 import LoginForm, { safeFrom } from './LoginForm.jsx'
-import { HealthBadge } from './Status.jsx'
 
 export default function Login() {
   const { state, user } = useAuth()
@@ -20,7 +19,6 @@ export default function Login() {
         <p className="small muted">教師帳號由管理員建立。</p>
         <p className="small"><Link to="/privacy">隱私權政策</Link></p>
       </div>
-      <HealthBadge />
     </main>
   )
 }

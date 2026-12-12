@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorMessage, upload } from '../api.js'
+import { FileInput } from '../ui.jsx'
 
 // 修課名單（手冊 FR-06、使用手冊 §12-4）：用 Email 加入、CSV 匯入、撤銷
 export default function RosterPanel({ courseId }) {
@@ -49,7 +50,7 @@ export default function RosterPanel({ courseId }) {
               {active.map((r) => (
                 <tr key={r.student_id}>
                   <td>{r.name}{!r.is_active && <span className="tag warn">帳號停用</span>}</td>
-                  <td className="mono">{r.email}</td>
+                  <td>{r.email}</td>
                   <td>{r.total_videos ? `${r.completed_videos}／${r.total_videos}` : '—'}</td>
                   <td>{fmtDate(r.enrolled_at)}</td>
                   <td><button className="ghost small-btn" onClick={() => revoke(r)}>移出</button></td>
@@ -148,14 +149,14 @@ function ImportCsv({ courseId, onDone }) {
 
   return (
     <form className="roster-box" onSubmit={submit}>
-      <label htmlFor="roster-csv"><strong>匯入 CSV</strong></label>
+      <strong>匯入 CSV</strong>
       <span className="muted small">
         欄位：姓名,Email,學號（UTF-8，最多 200 筆）。沒有帳號的學生會自動建立，初始密碼為學號。{' '}
         <button type="button" className="linkish" onClick={downloadSample}>下載範例檔</button>
       </span>
       <div className="askrow">
-        <input key={inputKey} id="roster-csv" type="file" accept=".csv,text/csv"
-               onChange={(e) => setFile(e.target.files?.[0] ?? null)} disabled={busy} />
+        <FileInput key={inputKey} id="roster-csv" accept=".csv,text/csv" chosen={file} buttonLabel="選擇 CSV 檔"
+                   onChange={(e) => setFile(e.target.files?.[0] ?? null)} disabled={busy} />
         <button type="submit" disabled={busy || !file}>{busy ? '匯入中…' : '匯入'}</button>
       </div>
       {busy && <p className="muted small">建立帳號需要一點時間，200 筆約需半分鐘，請勿關閉頁面。</p>}

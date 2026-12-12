@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import {
@@ -13,6 +13,7 @@ import RosterPanel from './RosterPanel.jsx'
 import { TeachAssignmentsPanel, TeachReviewPanel } from './TeachPage.jsx'
 import { QuizManagePanel } from './QuizPage.jsx'
 import { PracticePanel } from './PracticePage.jsx'
+import { FileInput } from '../ui.jsx'
 
 const MAX_MB = 500
 // 逐字稿來源（v0.15）：有字幕就直接用字幕，不做語音辨識
@@ -82,9 +83,14 @@ export default function CoursePage() {
   if (!course) return <Layout><p className="muted">載入中…</p></Layout>
 
   // 沒指定分頁時：還沒有影片先到「影片」（第一件事是上傳），否則到「總覽」
-  const tabs = TABS.filter((t) => !t.area || (course.practice_areas ?? []).includes(t.area))
-  const tab = tabs.some((t) => t.key === tabParam) ? tabParam : (videos.length === 0 ? 'videos' : 'overview')
+  const areas = course.practice_areas ?? []
+  const tabs = TABS.filter((t) => !t.area || areas.includes(t.area))
+  const defaultTab = videos.length === 0 ? 'videos' : 'overview'
   const base = `/teacher/courses/${courseId}`
+  // 網址的分頁不存在：換成預設分頁的網址；是沒開啟的練習區：顯示說明，帶去設定開啟
+  const offArea = TABS.find((t) => t.key === tabParam && t.area && !areas.includes(t.area))
+  if (tabParam && !tabs.some((t) => t.key === tabParam) && !offArea) return <Navigate to={`${base}/${defaultTab}`} replace />
+  const tab = offArea ? 'off-area' : (tabParam || defaultTab)
   const processing = videos.filter((v) => v.status === 'queued' || v.status === 'processing').length
 
   return (
@@ -113,6 +119,18 @@ export default function CoursePage() {
       {error && <p className="error">{error}</p>}
 
       <div className="tab-body" key={tab}>
+        {tab === 'off-area' && (
+          <section className="panel">
+            <h3>{offArea.label}還沒開啟</h3>
+            <p className="muted">這門課還沒開啟「{offArea.label}」練習區，學生也看不到。需要的話到「設定」分頁勾選開啟。</p>
+            <p><Link className="button-link" to={`${base}/settings`}>到設定開啟</Link></p>
+          </section>
+        )}
+        {tab === 'overview' && areas.length === 0 && (
+          <p className="hint-bar">
+            想讓學生練習？這門課還沒開啟練習區（觀念測驗、SQL 練習），可以到<Link to={`${base}/settings`}>設定</Link>開啟。
+          </p>
+        )}
         {tab === 'overview' && <CourseStatsPanel courseId={courseId} refreshKey={videoKey} summary videoCount={videos.length} />}
 
         {tab === 'videos' && <>
@@ -149,12 +167,47 @@ export default function CoursePage() {
         {tab === 'teach' && <><TeachAssignmentsPanel courseId={courseId} /><TeachReviewPanel courseId={courseId} /></>}
 
         {tab === 'settings' && <>
+          <CourseInfoPanel course={course} onSaved={setCourse} />
           <CourseStatusPanel course={course} onStatus={setStatus} />
           <PracticeAreasPanel course={course} onSaved={setCourse} />
           <DeleteCoursePanel course={course} />
         </>}
       </div>
     </Layout>
+  )
+}
+
+// 課程名稱與說明（建立後也能修改）
+function CourseInfoPanel({ course, onSaved }) {
+  const [title, setTitle] = useState(course.title)
+  const [description, setDescription] = useState(course.description || '')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+  const changed = title.trim() !== course.title || description.trim() !== (course.description || '')
+
+  async function save(e) {
+    e.preventDefault()
+    if (!title.trim() || busy) return
+    setBusy(true)
+    setMessage(null)
+    const res = await api(`/api/courses/${course.course_id}`, { method: 'PATCH', body: { title: title.trim(), description: description.trim() } })
+    setBusy(false)
+    if (res.ok) { onSaved(res.data.course); setMessage({ error: false, text: '已儲存。' }) }
+    else setMessage({ error: true, text: errorMessage(res) })
+  }
+
+  return (
+    <section className="panel">
+      <h3>課程資訊</h3>
+      <form className="form" onSubmit={save}>
+        <label>課程名稱<input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} disabled={busy} /></label>
+        <label>說明（選填，學生在課程頁看得到）
+          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} disabled={busy} />
+        </label>
+        <div className="row-actions"><button type="submit" disabled={busy || !changed || !title.trim()}>{busy ? '儲存中…' : '儲存'}</button></div>
+      </form>
+      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+    </section>
   )
 }
 
@@ -386,7 +439,7 @@ function UploadPanel({ courseId, onUploaded }) {
       <h3>上傳影片</h3>
       <form onSubmit={submit} className="form">
         <label>影片檔（每支 {MAX_MB} MB 以內；可一次選 1～{MAX_FILES} 支）
-          <input ref={fileRef} type="file" accept="video/*" multiple onChange={pick} disabled={busy} />
+          <FileInput inputRef={fileRef} accept="video/*" multiple onChange={pick} disabled={busy} chosen={files} buttonLabel="選擇影片檔" />
         </label>
         {files.length === 1 && (
           <>
@@ -400,7 +453,7 @@ function UploadPanel({ courseId, onUploaded }) {
               </span>
             </label>
             <label>字幕檔（選填，.srt 或 .vtt）
-              <input ref={subRef} type="file" accept=".srt,.vtt" onChange={(e) => setSubtitle(e.target.files[0] || null)} disabled={busy} />
+              <FileInput inputRef={subRef} accept=".srt,.vtt" onChange={(e) => setSubtitle(e.target.files[0] || null)} disabled={busy} chosen={subtitle} buttonLabel="選擇字幕檔" />
               <span className="muted small">
                 有字幕檔就直接當逐字稿，不做語音辨識。沒附也沒關係：影片內有字幕軌、或字幕燒在畫面上時，系統會自動讀取；
                 都沒有才做語音辨識。YouTube 上的 CC 字幕不在影片檔裡，自己頻道的影片可以從 YouTube 工作室下載字幕檔後附在這裡。
@@ -505,9 +558,7 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
   const canDelete = user && (user.role === 'admin' || user.user_id === v.uploaded_by)
 
   // 移出這門課（解除掛載，影片本身保留）或刪除影片（所有課程都移除）
-  async function manage(e) {
-    const action = e.target.value
-    e.target.value = ''
+  async function manage(action) {
     if (action === 'unmount') {
       if (!window.confirm(`把「${v.title}」移出這門課程？影片本身與其他課程不受影響。`)) return
       const res = await api(`/api/courses/${courseId}/videos/${v.video_id}`, { method: 'DELETE' })
@@ -531,10 +582,7 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
   }
 
   // 重新辨識：可選同一種語言（套用新的辨識設定），也可改語言（上傳時選錯）
-  async function retranscribe(e) {
-    const value = e.target.value
-    e.target.value = ''
-    if (!value) return
+  async function retranscribe(value) {
     let body, what
     if (value.startsWith('mode:')) {
       const mode = value.slice(5)
@@ -589,40 +637,39 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
         <span className={`badge ${v.status}`}>{VIDEO_STATUS[v.status]}</span>
         {v.duration_sec && <span className="muted small-inline">{fmtTime(v.duration_sec)}</span>}
         {v.transcript_source && (
-          <span className="tag" title="逐字稿的來源">{TRANSCRIPT_SOURCE[v.transcript_source]}</span>
+          <span className="src-tag" title="逐字稿的來源">逐字稿：{TRANSCRIPT_SOURCE[v.transcript_source]}</span>
         )}
         <span className="muted small-inline">
           {SPEECH_LANGUAGE[v.speech_language]}
-          {v.detected_languages?.length > 0 && `（辨識出：${v.detected_languages.map((l) => SEGMENT_LANGUAGE[l]).join('、')}）`}
+          {languageNote(v)}
         </span>
         <span className="spacer" />
-        {(v.status === 'completed' || v.status === 'failed') && (
-          <select aria-label="重新辨識" defaultValue="" onChange={retranscribe} className="compact">
-            <option value="">重新辨識…</option>
-            {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => (
-              <option key={k} value={k}>{k === v.speech_language ? `以${label}重新辨識（目前）` : `改為${label}`}</option>
-            ))}
-            {v.transcript_mode === 'speech'
-              ? <option value="mode:auto">改回有字幕先用字幕</option>
-              : <option value="mode:speech">不用字幕，改用語音辨識</option>}
-          </select>
-        )}
-        {v.status === 'completed' && v.source_type === 'upload' && (
-          <button className="ghost" onClick={extractSlides}>{v.slides_status ? '重新擷取投影片' : '擷取投影片文字'}</button>
-        )}
         {v.segment_count > 0 && (
           <button className="ghost" onClick={toggle}>
             {open ? '收起逐字稿' : `逐字稿（${v.segment_count - v.slide_count} 段${v.slide_count > 0 ? `＋投影片 ${v.slide_count} 張` : ''}）`}
           </button>
         )}
         {v.status === 'failed' && <button onClick={retry}>重試</button>}
-        {(v.course_count > 1 || (canDelete && v.status !== 'processing')) && (
-          <select aria-label="管理影片" defaultValue="" onChange={manage} className="compact">
-            <option value="">管理…</option>
-            {v.course_count > 1 && <option value="unmount">移出這門課程</option>}
-            {canDelete && v.status !== 'processing' && <option value="delete">刪除影片</option>}
-          </select>
-        )}
+        <RowMenu label="更多操作" items={[
+          ...((v.status === 'completed' || v.status === 'failed') ? [
+            { heading: '重新產生逐字稿（目前的會刪除）' },
+            ...Object.entries(SPEECH_LANGUAGE).map(([k, label]) => ({
+              label: k === v.speech_language ? `以${label}重新辨識（目前的語言）` : `改成${label}重新辨識`, onClick: () => retranscribe(k),
+            })),
+            v.transcript_mode === 'speech'
+              ? { label: '改回「有字幕先用字幕」', onClick: () => retranscribe('mode:auto') }
+              : { label: '不用字幕，一律語音辨識', onClick: () => retranscribe('mode:speech') },
+          ] : []),
+          ...(v.status === 'completed' && v.source_type === 'upload' ? [
+            { heading: '投影片文字' },
+            { label: v.slides_status === 'done' ? `重新擷取（目前 ${v.slide_count} 張）`
+                : v.slides_status === 'none' ? '重新擷取（上次沒有找到投影片）'
+                : v.slides_status === 'failed' ? '重新擷取（上次失敗）' : '擷取投影片文字（尚未擷取）', onClick: extractSlides },
+          ] : []),
+          ...((v.course_count > 1 || (canDelete && v.status !== 'processing')) ? [{ heading: '影片' }] : []),
+          ...(v.course_count > 1 ? [{ label: '移出這門課程', onClick: () => manage('unmount') }] : []),
+          ...(canDelete && v.status !== 'processing' ? [{ label: '刪除影片', danger: true, onClick: () => manage('delete') }] : []),
+        ]} />
       </div>
       {player && (
         <div className="teacher-player">
@@ -717,4 +764,40 @@ function YouTubeStatus({ video: v, ready, onChanged, onError }) {
     )
   }
   return null
+}
+
+// 只有實際辨識出的語言和老師選的不一樣時才補充說明（例如選中文卻辨識出英文）
+const EXPECTED_LANGS = { zh: ['zh'], en: ['en'], mixed: ['zh', 'en'] }
+function languageNote(v) {
+  const found = v.detected_languages || []
+  const expected = EXPECTED_LANGS[v.speech_language] || []
+  if (found.length === 0 || (found.length === expected.length && found.every((l) => expected.includes(l)))) return null
+  return `（實際辨識出：${found.map((l) => SEGMENT_LANGUAGE[l]).join('、')}）`
+}
+
+// 影片列的「更多操作」選單：按鈕展開，點外面或按 Esc 收起
+function RowMenu({ label, items }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !ref.current?.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+  }, [open])
+  if (!items.some((it) => it.onClick)) return null
+  return (
+    <div className="row-menu" ref={ref}>
+      <button className="ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</button>
+      {open && (
+        <div className="row-menu-list" role="menu">
+          {items.map((it, i) => (it.heading
+            ? <div key={i} className="row-menu-heading">{it.heading}</div>
+            : <button key={i} role="menuitem" className={it.danger ? 'danger' : ''}
+                      onClick={() => { setOpen(false); it.onClick() }}>{it.label}</button>))}
+        </div>
+      )}
+    </div>
+  )
 }
