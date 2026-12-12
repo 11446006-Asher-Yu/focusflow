@@ -15,7 +15,7 @@ function footAt(phase, direction) {
     ? STEP * (.5 - progress)
     : STEP * (progress * progress * (3 - 2 * progress) - .5)
   const lift = planted ? 0 : Math.sin(Math.PI * progress) * .055
-  return { x: along * direction.x, y: along * direction.y - lift, lift }
+  return { x: along * direction.x, y: along * direction.y - lift, lift, knee: lift * direction.x * .7 }
 }
 
 export function walkingPose(distance, direction) {
@@ -30,6 +30,7 @@ export function walkingPose(distance, direction) {
     sway: weight * .023,
     rise: rise * .025,
     swing: weight * 11,
+    hairSway: Math.sin(phase * 2 * Math.PI - Math.PI / 3) * 3.3,
   }
 }
 
@@ -40,10 +41,11 @@ export function walkingStyle(pose) {
     '--left-foot-y': length(pose.left.y),
     '--right-foot-x': length(pose.right.x),
     '--right-foot-y': length(pose.right.y),
-    '--left-foot-lift': length(pose.left.lift),
-    '--right-foot-lift': length(pose.right.lift),
+    '--left-knee-bend': length(pose.left.knee),
+    '--right-knee-bend': length(pose.right.knee),
     '--body-x': length(pose.sway),
     '--body-y': length(-pose.rise),
     '--arm-swing': `${pose.swing.toFixed(2)}deg`,
+    '--hair-sway': `${pose.hairSway.toFixed(2)}deg`,
   }
 }

@@ -397,7 +397,6 @@
 .character-figure[data-facing="left"] { --avatar-turn: -1; }
 .character-figure[data-facing="right"] { --avatar-turn: 1; }
 .character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-hair-front { transform: translateX(calc(8% * var(--avatar-turn))) scaleX(.91); }
-.character-figure[data-facing="left"] .avatar-arm-left, .character-figure[data-facing="right"] .avatar-arm-right { opacity: .7; }
 .character-figure[data-facing="up"] .avatar-face { inset: 28% 25% 8%; background: var(--skin-shadow); }
 .character-figure[data-facing="up"] .avatar-face > :not(.avatar-ear) { visibility: hidden; }
 .character-figure[data-facing="up"] .avatar-hair-front {

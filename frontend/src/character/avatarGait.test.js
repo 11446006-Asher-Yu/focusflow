@@ -15,6 +15,18 @@ test('the planted foot holds its world position as the avatar advances', () => {
   }
 })
 
+test('the swing knee leads the foot while the hair changes direction after the body', () => {
+  const first = walkingPose(.115, FACING_VECTOR.right)
+  const second = walkingPose(.345, FACING_VECTOR.left)
+  assert.equal(first.left.knee, 0)
+  assert(first.right.knee > 0)
+  assert(second.left.knee < 0)
+  assert.equal(Math.abs(second.right.knee), 0)
+  const contact = walkingPose(0, FACING_VECTOR.right)
+  assert.equal(Math.abs(contact.swing), 0)
+  assert(contact.hairSway < 0)
+})
+
 test('weight changes sides and each lifted foot returns smoothly to the ground', () => {
   const direction = FACING_VECTOR.down
   const first = walkingPose(.115, direction)

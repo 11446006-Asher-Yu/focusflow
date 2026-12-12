@@ -40,6 +40,7 @@ function AvatarHead({ item }) {
         <span className="avatar-facewear" />
       </span>
       <span className="avatar-hair-front" />
+      {item.hair === 'waves' && <span className="avatar-hair-tips" />}
       <span className="avatar-hat" />
     </span>
   )
@@ -97,17 +98,21 @@ export function CharacterFigure({
     >
       {['left', 'right'].map((side) => (
         <span className={`avatar-step avatar-step-${side}`} key={side}>
-          <span className="avatar-shin" />
+          <span className="avatar-pant-leg" />
           <span className="avatar-foot" />
         </span>
       ))}
       <span className="avatar-legs" />
       <span className="avatar-torso">
         <span className="avatar-backpack" />
+        {item.hair === 'waves' && <span className="avatar-hair-far" />}
+        <span className="avatar-neck" />
         <span className="avatar-arm avatar-arm-left" />
         <span className="avatar-arm avatar-arm-right" />
-        <span className="avatar-top"><span className="avatar-top-detail" /></span>
-        <span className="avatar-chest-accessory" />
+        <span className="avatar-chest">
+          <span className="avatar-top"><span className="avatar-top-detail" /></span>
+          <span className="avatar-chest-accessory" />
+        </span>
         <AvatarHead item={item} />
       </span>
     </span>
