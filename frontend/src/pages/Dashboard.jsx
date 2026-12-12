@@ -6,6 +6,7 @@ import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
+import CharacterPortrait from '../character/CharacterPortrait.jsx'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
 let unread = 0
@@ -115,7 +116,9 @@ function UserMenu({ user, from, onLogout }) {
   return (
     <div className="user-menu" ref={ref}>
       <button className="avatar-btn" onClick={() => setOpen(!open || closing)} aria-haspopup="menu" aria-expanded={open && !closing} title={user.name}>
-        <span className="avatar" aria-hidden="true">{(user.name || '?').trim().slice(0, 1).toUpperCase()}</span>
+        {user.character
+          ? <CharacterPortrait appearance={user.character} />
+          : <span className="avatar" aria-hidden="true">{(user.name || '?').trim().slice(0, 1).toUpperCase()}</span>}
         <span className="avatar-name">{user.name}</span>
         <IconDown size={16} />
       </button>
@@ -123,6 +126,8 @@ function UserMenu({ user, from, onLogout }) {
         <div className={`menu${closing ? ' closing' : ''}`} role="menu">
           <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
           <Link role="menuitem" to="/profile">個人資料</Link>
+          {!user.must_change_password && ['teacher', 'student'].includes(user.role) &&
+            <Link role="menuitem" to="/profile#character">我的人物</Link>}
           {user.role === 'student' && <Link role="menuitem" to="/line">LINE 綁定</Link>}
           <Link role="menuitem" to="/notifications">通知</Link>
           {user.role !== 'admin' && <Link role="menuitem" to="/feedback" state={{ from }}>回報問題</Link>}

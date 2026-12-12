@@ -12,6 +12,7 @@ _bearer = HTTPBearer(auto_error=False)
 
 # 回傳給前端的使用者欄位（絕不含 password_hash）
 USER_PUBLIC_COLUMNS = "user_id, name, email, role, is_active, must_change_password, created_at"
+USER_SESSION_COLUMNS = f"{USER_PUBLIC_COLUMNS}, character"
 
 # 密碼版本：password_changed_at 的毫秒數，沒改過為 0（簽進登入憑證，改密碼後舊憑證失效）
 PASSWORD_VERSION = "COALESCE((EXTRACT(EPOCH FROM password_changed_at) * 1000)::bigint, 0) AS pv"
@@ -41,7 +42,7 @@ def get_current_user(
 
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            f"SELECT {USER_PUBLIC_COLUMNS}, {PASSWORD_VERSION} FROM users WHERE user_id = %s",
+            f"SELECT {USER_SESSION_COLUMNS}, {PASSWORD_VERSION} FROM users WHERE user_id = %s",
             (user_id,),
         )
         user = cur.fetchone()

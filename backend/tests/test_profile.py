@@ -16,6 +16,30 @@ def test_change_name_without_password(client, auth):
     assert client.get("/api/auth/me", headers=h).json()["user"]["name"] == "新名字"
 
 
+def test_teacher_and_student_can_save_their_own_character(client, auth):
+    student = auth("student@example.com")
+    teacher = auth("teacher@example.com", "teacher")
+    path = "/api/auth/me/character"
+    outfit = {"hair": "waves", "skin": "deep", "outfit": "pine", "accessory": "scarf"}
+    teaching_outfit = {**outfit, "outfit": "plum", "accessory": "glasses"}
+
+    assert client.get("/api/auth/me", headers=student).json()["user"]["character"] is None
+    assert client.put(path, json=outfit).status_code == 401
+    assert client.put(path, json=outfit, headers=student).json()["user"]["character"] == outfit
+    assert client.put(path, json=teaching_outfit, headers=teacher).json()["user"]["character"] == teaching_outfit
+
+    assert login(client, "student@example.com", "password123").json()["user"]["character"] == outfit
+    assert login(client, "teacher@example.com", "password123", "teacher").json()["user"]["character"] == teaching_outfit
+    assert client.patch("/api/auth/me", json={"name": "更新姓名"}, headers=student).json()["user"]["character"] == outfit
+
+    assert client.put(path, json={**outfit, "hair": "unsupported"}, headers=student).status_code == 422
+    assert client.put(path, json={**outfit, "user_id": 2}, headers=student).status_code == 422
+    assert client.get("/api/auth/me", headers=student).json()["user"]["character"] == outfit
+
+    admin = auth("admin@example.com", "admin")
+    assert client.put(path, json=outfit, headers=admin).status_code == 403
+
+
 def test_change_email(client, auth, make_user):
     h = auth("s@example.com")
     make_user("taken@example.com")

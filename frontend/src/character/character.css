@@ -1,0 +1,114 @@
+#character { scroll-margin-top: 90px; }
+
+.character-editor {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 2fr;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.character-preview {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  min-height: 164px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fcf8f0;
+  color: #5f4d3d;
+  font-size: 14px;
+}
+
+.character-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 12px;
+}
+
+.character-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.character-portrait {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  background: #ead7a7;
+  border-radius: 50%;
+  vertical-align: middle;
+  --hair-ink: #312a30;
+}
+
+.character-portrait-preview {
+  width: 104px;
+  height: 104px;
+  border-radius: 30%;
+  background: linear-gradient(155deg, #f5dfad 0 60%, #e5c783 60%);
+}
+
+.character-portrait span { position: absolute; }
+.character-shirt {
+  inset: 70% 15% -13%;
+  border-radius: 42% 42% 0 0;
+  background: var(--outfit);
+}
+
+.character-neck { inset: 57% 40% 22%; background: var(--skin); border-radius: 42%; }
+.character-face { inset: 24% 28% 33%; background: var(--skin); border-radius: 30% 30% 44% 44%; }
+.character-eyes {
+  inset: 44% 21% 40%;
+  background: linear-gradient(90deg, #231f22 0 24%, transparent 24% 76%, #231f22 76%);
+}
+
+.character-mouth { inset: 74% 40% 18%; background: #582d2a; border-radius: 50%; }
+
+.character-hair {
+  inset: 12% 24% 53%;
+  border-radius: 44% 44% 12% 12%;
+  background: var(--hair-ink);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 77% 88%, 77% 68%, 24% 68%, 24% 100%, 0 100%);
+}
+
+.character-hair-back { inset: 16% 23% 42%; border-radius: 44%; background: var(--hair-ink); }
+.character-portrait[data-hair="swept"] .character-hair {
+  inset: 10% 21% 51%;
+  clip-path: polygon(0 20%, 62% 0, 100% 37%, 100% 100%, 73% 72%, 38% 53%, 0 100%);
+}
+
+.character-portrait[data-hair="waves"] .character-hair-back { inset: 14% 20% 23%; border-radius: 42% 42% 20% 18%; }
+.character-portrait[data-hair="waves"] .character-hair { inset: 11% 21% 55%; border-radius: 50% 40% 24% 8%; }
+.character-portrait[data-hair="tied"] .character-hair-back { inset: 5% 34% 59%; border-radius: 50%; }
+.character-portrait[data-hair="tied"] .character-hair { inset: 15% 24% 56%; border-radius: 48% 48% 16% 16%; }
+
+.character-portrait[data-accessory="glasses"] .character-accessory {
+  inset: 42% 31% 47%;
+  background: #23303b;
+  clip-path: polygon(0 0, 39% 0, 39% 41%, 61% 41%, 61% 0, 100% 0, 100% 100%, 61% 100%, 61% 62%, 39% 62%, 39% 100%, 0 100%);
+}
+
+.character-portrait[data-accessory="glasses"] .character-accessory::before,
+.character-portrait[data-accessory="glasses"] .character-accessory::after {
+  content: "";
+  position: absolute;
+  inset: 20% 70% 20% 8%;
+  background: #d1e8e0;
+}
+
+.character-portrait[data-accessory="glasses"] .character-accessory::after { inset: 20% 8% 20% 70%; }
+.character-portrait[data-accessory="pin"] .character-accessory { inset: 80% 29% 10% 61%; border-radius: 50%; background: #f7ca68; }
+.character-portrait[data-accessory="scarf"] .character-accessory {
+  inset: 68% 32% 12%;
+  background: #f3c85e;
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 72% 40%, 83% 100%, 53% 100%, 45% 40%, 0 40%);
+}
+
+@media (max-width: 480px) {
+  .character-editor { grid-template-columns: 1fr; }
+  .character-preview { min-height: 136px; }
+  .character-portrait-preview { width: 84px; height: 84px; }
+}

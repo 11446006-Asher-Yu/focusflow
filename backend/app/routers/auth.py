@@ -12,11 +12,11 @@ from fastapi import APIRouter, HTTPException, status
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 from ..config import settings
 from ..db import pool
-from ..deps import PASSWORD_VERSION, USER_PUBLIC_COLUMNS, CurrentUser
+from ..deps import PASSWORD_VERSION, USER_SESSION_COLUMNS, CurrentUser
 from ..security import PASSWORD_MAX_BYTES, create_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -67,7 +67,7 @@ def register(body: RegisterIn):
             f"""INSERT INTO users (name, email, password_hash, role)
                 VALUES (%s, %s, %s, 'student')
                 ON CONFLICT (email) DO NOTHING
-                RETURNING {USER_PUBLIC_COLUMNS}""",
+                RETURNING {USER_SESSION_COLUMNS}""",
             (body.name, email, hash_password(body.password)),
         )
         user = cur.fetchone()
@@ -139,7 +139,7 @@ def login(body: LoginIn):
                          retry_after_minutes=locked["minutes_left"])
 
         # 2. Email 與密碼
-        cur.execute(f"SELECT {USER_PUBLIC_COLUMNS}, {PASSWORD_VERSION}, password_hash FROM users WHERE email = %s",
+        cur.execute(f"SELECT {USER_SESSION_COLUMNS}, {PASSWORD_VERSION}, password_hash FROM users WHERE email = %s",
                     (email,))
         row = cur.fetchone()
         if not verify_password(body.password, row["password_hash"] if row else None):
@@ -223,13 +223,39 @@ def update_me(body: ProfileIn, user: CurrentUser):
         try:
             cur.execute(
                 f"""UPDATE users SET name = %s, email = %s, updated_at = now()
-                    WHERE user_id = %s RETURNING {USER_PUBLIC_COLUMNS}""",
+                    WHERE user_id = %s RETURNING {USER_SESSION_COLUMNS}""",
                 (name, email, user["user_id"]),
             )
         except UniqueViolation:
             conn.rollback()
             raise _error(409, "email_taken", "這個 Email 已經被其他帳號使用") from None
         return {"user": cur.fetchone()}
+
+
+class CharacterIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hair: Literal["crop", "swept", "waves", "tied"]
+    skin: Literal["light", "warm", "tan", "deep"]
+    outfit: Literal["clay", "pine", "indigo", "plum"]
+    accessory: Literal["none", "glasses", "pin", "scarf"]
+
+
+@router.put("/me/character")
+def save_character(body: CharacterIn, user: CurrentUser):
+    if user["role"] not in {"student", "teacher"}:
+        raise _error(403, "forbidden", "只有教師與學生可以自訂人物")
+
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"""UPDATE users SET character = %s, updated_at = now()
+                WHERE user_id = %s RETURNING {USER_SESSION_COLUMNS}""",
+            (Jsonb(body.model_dump()), user["user_id"]),
+        )
+        updated = cur.fetchone()
+        if updated is None:
+            raise _error(404, "user_not_found", "找不到帳號")
+    return {"user": updated}
 
 
 class PasswordIn(BaseModel):
@@ -255,7 +281,7 @@ def change_password(body: PasswordIn, user: CurrentUser):
         cur.execute(
             f"""UPDATE users SET password_hash = %s, password_changed_at = now(),
                                  must_change_password = FALSE, updated_at = now()
-                WHERE user_id = %s RETURNING {USER_PUBLIC_COLUMNS}, {PASSWORD_VERSION}""",
+                WHERE user_id = %s RETURNING {USER_SESSION_COLUMNS}, {PASSWORD_VERSION}""",
             (new_hash, user["user_id"]),
         )
         updated = cur.fetchone()

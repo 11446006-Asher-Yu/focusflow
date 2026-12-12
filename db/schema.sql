@@ -22,6 +22,7 @@ CREATE TABLE users (
     is_active           BOOLEAN      NOT NULL DEFAULT TRUE,
     password_changed_at TIMESTAMPTZ,                         -- 簽進登入憑證當密碼版本，改密碼後舊憑證失效
     must_change_password BOOLEAN     NOT NULL DEFAULT FALSE,  -- CSV 匯入建立（初始密碼為學號）時為 TRUE
+    character           JSONB        CHECK (jsonb_typeof(character) = 'object'),
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now()
 );

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, ROLE_LABEL, useAuth } from '../auth.jsx'
 import { Layout } from './Dashboard.jsx'
+import { CharacterEditor } from '../character/CharacterEditor.jsx'
 
 // 個人資料頁（手冊 UC-06）：改姓名不需密碼；改 Email 與密碼需輸入目前密碼
 export default function ProfilePage() {
@@ -18,6 +19,7 @@ export default function ProfilePage() {
       <p className="muted">身分：{ROLE_LABEL[user.role]}</p>
       <div className="narrow-page">
         {!user.must_change_password && <ProfileForm />}
+        {!user.must_change_password && ['teacher', 'student'].includes(user.role) && <CharacterEditor />}
         <PasswordForm />
       </div>
       {!user.must_change_password && <MyConversations />}
@@ -42,7 +44,8 @@ function ProfileForm() {
     const res = await api('/api/auth/me', { method: 'PATCH', body })
     setBusy(false)
     if (res.ok) {
-      updateUser(res.data.user)
+      const { name, email } = res.data.user
+      updateUser((current) => ({ ...current, name, email }))
       setForm({ name: res.data.user.name, email: res.data.user.email, current: '' })
       setMsg({ ok: true, text: '已儲存' })
     } else setMsg({ ok: false, text: errorMessage(res) })
