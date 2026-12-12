@@ -23,7 +23,7 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 COURSE_COLUMNS = """c.course_id, c.teacher_id, u.name AS teacher_name, c.title, c.description,
-                    c.status, c.created_at, c.updated_at"""
+                    c.status, c.created_at, c.updated_at, c.practice_areas"""
 
 
 def _not_found() -> HTTPException:
@@ -122,12 +122,15 @@ class CoursePatch(BaseModel):
     title: Title | None = None
     description: Description | None = None
     status: Literal["draft", "published", "archived"] | None = None
+    practice_areas: list[Literal["sql", "quiz"]] | None = None      # v0.17 開啟的練習區
 
 
 @router.patch("/{course_id}")
 def update_course(course_id: int, body: CoursePatch,
                   user: Annotated[dict, Depends(require_roles("teacher", "admin"))]):
     changes = body.model_dump(exclude_none=True)
+    if "practice_areas" in changes:
+        changes["practice_areas"] = sorted(set(changes["practice_areas"]))
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_manage(cur, course_id, user)
         if changes:

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { fmtDateTime, fmtTime } from '../labels.js'
+import { SectionTitle } from '../ui.jsx'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
 
@@ -16,6 +17,7 @@ export default function TeachHome() {
   const [course, setCourse] = useState(null)
   const [data, setData] = useState(null)
   const [topics, setTopics] = useState(null)
+  const [assignments, setAssignments] = useState([])
   const [topic, setTopic] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -28,7 +30,10 @@ export default function TeachHome() {
       else setError(errorMessage(t))
     })
     api(`/api/courses/${courseId}/teach/topics`).then((r) => setTopics(r.ok ? r.data.topics : []))
-  }, [courseId])
+    if (user.role === 'student') {
+      api(`/api/courses/${courseId}/teach/assignments`).then((r) => setAssignments(r.ok ? r.data.assignments : []))
+    }
+  }, [courseId, user.role])
 
   async function start(e, chosen) {
     e?.preventDefault()
@@ -50,6 +55,12 @@ export default function TeachHome() {
     <Layout>
       <p className="small"><Link to={back}>← {user.role === 'student' ? '課程影片' : '回到課程管理'}</Link></p>
       <h2>{course.title}：教 AI 學弟</h2>
+      {assignments.length > 0 && (
+        <section className="panel assign-card">
+          <SectionTitle as="h3" title="老師出的題目" sub="完成後會自動交給老師（含姓名、完整對話、分數與回饋），可以重做，老師看最高分" />
+          <AssignmentList courseId={courseId} items={assignments} />
+        </section>
+      )}
       <section className="panel">
         <h3>講給學弟聽，看自己懂多少</h3>
         <p className="muted small">
@@ -84,6 +95,7 @@ export default function TeachHome() {
             {s.status === 'finished'
               ? <span className={`badge ${scoreClass(s.score_total)}`}>{s.score_total} 分</span>
               : <span className="badge processing">進行中</span>}
+            {s.assignment_id && <span className="tag">老師出的題目</span>}
             {s.shared_at && <span className="tag">已交給老師</span>}
             <span className="spacer" />
             <span className="muted small-inline">{fmtDateTime(s.created_at)}</span>
@@ -91,6 +103,53 @@ export default function TeachHome() {
         ))}
       </ul>
     </Layout>
+  )
+}
+
+// 學生看到的「老師出的題目」清單：開始前提醒會自動交給老師；進行中的可以繼續，完成的可以重做
+export function AssignmentList({ courseId, items }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(null)
+  const [error, setError] = useState('')
+
+  async function begin(a) {
+    if (a.active_session_id) { navigate(`/teach/${a.active_session_id}`); return }
+    if (!window.confirm(`開始「${a.topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`)) return
+    setBusy(a.assignment_id)
+    setError('')
+    const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { assignment_id: a.assignment_id } })
+    setBusy(null)
+    if (res.ok) navigate(`/teach/${res.data.session_id}`)
+    else setError(errorMessage(res))
+  }
+
+  return (
+    <>
+      <ul className="list assign-list">
+        {items.map((a) => {
+          const late = a.due_at && new Date(a.due_at) < new Date()
+          return (
+            <li key={a.assignment_id}>
+              <div className="assign-main">
+                <strong>{a.topic}</strong>
+                {a.instructions && <span className="muted small-inline">{a.instructions}</span>}
+                <span className="small-inline">
+                  {a.due_at
+                    ? <span className={late && !a.attempts ? 'error' : 'muted'}>截止：{fmtDateTime(a.due_at)}{late && !a.attempts ? '（已過，仍可作答，會標示遲交）' : ''}</span>
+                    : <span className="muted">沒有截止時間</span>}
+                </span>
+              </div>
+              <span className="spacer" />
+              {a.attempts > 0 && <span className={`badge ${scoreClass(a.best_score)}`}>最高 {a.best_score} 分・{a.attempts} 次</span>}
+              <button className={a.attempts > 0 ? 'ghost' : ''} disabled={busy !== null} onClick={() => begin(a)}>
+                {busy === a.assignment_id ? '準備中…' : a.active_session_id ? '繼續' : a.attempts > 0 ? '再練一次' : '開始'}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {error && <p className="error">{error}</p>}
+    </>
   )
 }
 
@@ -170,7 +229,7 @@ export function TeachSession() {
       <div className="heading-row">
         <h2>教 AI 學弟：{s.topic}</h2>
         <span className="spacer" />
-        {owner && !active && (
+        {owner && !active && !s.assignment_id && (
           <button className={s.shared_at ? 'ghost' : ''} onClick={toggleShare} disabled={!!busy}>
             {s.shared_at ? '收回（不給老師看）' : '交給老師'}
           </button>
@@ -178,7 +237,8 @@ export function TeachSession() {
         {owner && <button className="ghost" onClick={remove} disabled={!!busy}>刪除</button>}
       </div>
       {!owner && <p className="muted small">學生：{s.student_name}　交給老師：{fmtDateTime(s.shared_at)}</p>}
-      {owner && s.shared_at && <p className="muted small">已在 {fmtDateTime(s.shared_at)} 交給老師。</p>}
+      {owner && s.assignment_id && active && <p className="muted small">這是老師出的題目：結束並看完回饋時會自動交給老師。</p>}
+      {owner && s.shared_at && <p className="muted small">已在 {fmtDateTime(s.shared_at)} 交給老師{s.assignment_id ? '（老師出的題目，不能收回；想重做可以回到題目再練一次）' : ''}。</p>}
 
       {!active && s.feedback && <Feedback s={s} onPlay={setPlayer} />}
 
@@ -279,7 +339,7 @@ export function TeachReviewPanel({ courseId }) {
   return (
     <section className="panel">
       <h3>教 AI 學弟：學生交來的練習</h3>
-      <p className="muted small">學生向 AI 學弟解釋主題後，自己選擇交給老師的練習（沒交的看不到）。分數由 AI 依課程影片評估，僅供參考。</p>
+      <p className="muted small">學生自己選擇交給老師的練習，以及老師出的題目（完成後自動交來）；學生自己練習、沒交的看不到。分數由 AI 依課程影片評估，僅供參考。</p>
       {error && <p className="error">{error}</p>}
       {data && data.sessions.length === 0 && <p className="muted">目前還沒有學生交來的練習。</p>}
       {data && data.sessions.length > 0 && <>
@@ -314,6 +374,7 @@ export function TeachReviewPanel({ courseId }) {
             <li key={s.session_id}>
               <Link to={`/teach/${s.session_id}`}><strong>{s.topic}</strong></Link>
               <span className="muted small-inline">{s.student_name}</span>
+              {s.assignment_id && <span className="tag">老師出的題目</span>}
               <span className={`badge ${scoreClass(s.score_total)}`}>{s.score_total} 分</span>
               <span className="spacer" />
               <span className="muted small-inline">{fmtDateTime(s.shared_at)}</span>
@@ -322,5 +383,183 @@ export function TeachReviewPanel({ courseId }) {
         </ul>
       </>}
     </section>
+  )
+}
+
+// 教師：出「教 AI 學弟」題目、看每題的完成狀況（v0.16）
+export function TeachAssignmentsPanel({ courseId }) {
+  const [items, setItems] = useState(null)
+  const [topics, setTopics] = useState([])
+  const [form, setForm] = useState({ topic: '', instructions: '', due_date: '' })
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+  const [open, setOpen] = useState(null)          // 展開的題目 id
+
+  function load() {
+    api(`/api/courses/${courseId}/teach/assignments`).then((r) => {
+      if (r.ok) setItems(r.data.assignments)
+      else setMessage({ error: true, text: errorMessage(r) })
+    })
+  }
+  useEffect(() => {
+    load()
+    api(`/api/courses/${courseId}/teach/topics`).then((r) => setTopics(r.ok ? r.data.topics : []))
+  }, [courseId])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function create(e) {
+    e.preventDefault()
+    if (!form.topic.trim() || busy) return
+    setBusy(true)
+    setMessage(null)
+    const res = await api(`/api/courses/${courseId}/teach/assignments`, {
+      method: 'POST', body: { topic: form.topic.trim(), instructions: form.instructions.trim(), due_date: form.due_date || null },
+    })
+    setBusy(false)
+    if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
+    setForm({ topic: '', instructions: '', due_date: '' })
+    setMessage({ error: false, text: res.data.notified
+      ? `已出題，並通知 ${res.data.notified} 位修課學生（網站通知）。`
+      : '已出題。課程還沒發布或還沒有學生，沒有發通知；發布後學生在課程頁看得到。' })
+    load()
+  }
+
+  return (
+    <section className="panel">
+      <h3>教 AI 學弟：老師出題</h3>
+      <p className="muted small">
+        出一個主題請學生講給 AI 學弟聽。學生會收到網站通知、在課程頁看到題目；完成後自動交給老師（開始前會提醒學生）。
+        可以重做，這裡看每位學生的最高分。
+      </p>
+      <form className="form" onSubmit={create}>
+        <label>主題（60 字以內）
+          <input value={form.topic} maxLength={60} onChange={(e) => setForm({ ...form, topic: e.target.value })}
+                 placeholder="例如：第三正規化" disabled={busy} />
+        </label>
+        {topics.length > 0 && (
+          <div className="chips">
+            <span className="muted small-inline">從影片整理的建議主題：</span>
+            {topics.map((t) => (
+              <button type="button" key={t} className="chip" onClick={() => setForm({ ...form, topic: t })} disabled={busy}>{t}</button>
+            ))}
+          </div>
+        )}
+        <label>給學生的說明（選填，500 字以內）
+          <textarea rows={2} maxLength={500} value={form.instructions} disabled={busy}
+                    onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+                    placeholder="例如：請舉一個自己生活中的例子" />
+        </label>
+        <label>截止日（選填；當天 23:59 截止，過了仍可作答但會標示遲交）
+          <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} disabled={busy} />
+        </label>
+        <div className="row-actions"><button type="submit" disabled={busy || !form.topic.trim()}>{busy ? '出題中…' : '出題並通知學生'}</button></div>
+      </form>
+      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+
+      {items && items.length === 0 && <p className="muted">還沒有出過題目。</p>}
+      {items && items.length > 0 && (
+        <ul className="list assign-list">
+          {items.map((a) => (
+            <li key={a.assignment_id} className="assign-row">
+              <div className="assign-head">
+                <button className="linkish" onClick={() => setOpen(open === a.assignment_id ? null : a.assignment_id)}
+                        aria-expanded={open === a.assignment_id}>
+                  <strong>{a.topic}</strong>
+                </button>
+                {a.closed_at && <span className="tag">已關閉</span>}
+                <span className="spacer" />
+                <span className="small-inline">完成 {a.done}／{a.students}</span>
+                {a.avg_best !== null && <span className={`badge ${scoreClass(a.avg_best)}`}>平均最高 {a.avg_best} 分</span>}
+                <span className="muted small-inline">{a.due_at ? `截止 ${fmtDateTime(a.due_at)}` : '無截止'}</span>
+              </div>
+              {open === a.assignment_id && <AssignmentDetail id={a.assignment_id} onChanged={load} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function AssignmentDetail({ id, onChanged }) {
+  const [d, setD] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+
+  function load() {
+    api(`/api/teach/assignments/${id}`).then((r) => (r.ok ? setD(r.data) : setMessage({ error: true, text: errorMessage(r) })))
+  }
+  useEffect(load, [id])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function act(method, path, body, done) {
+    setBusy(true)
+    setMessage(null)
+    const res = await api(path, { method, body })
+    setBusy(false)
+    if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return null }
+    if (done) setMessage({ error: false, text: done(res.data) })
+    onChanged()
+    return res.data
+  }
+
+  if (!d) return message ? <p className="error">{message.text}</p> : <p className="muted small">載入中…</p>
+  const a = d.assignment
+  const pending = d.students.filter((s) => s.attempts === 0)
+
+  async function remind() {
+    if (!window.confirm(`提醒還沒完成的 ${pending.length} 位學生？會發一則網站通知。`)) return
+    await act('POST', `/api/teach/assignments/${id}/remind`, undefined, (r) => `已提醒 ${r.notified} 位學生。`)
+  }
+  async function toggleClose() {
+    const closing = !a.closed_at
+    if (!window.confirm(closing ? '關閉這個題目？學生將看不到、也不能再開始；已完成的紀錄保留。' : '重新開放這個題目？')) return
+    if (await act('PATCH', `/api/teach/assignments/${id}`, { closed: closing })) load()
+  }
+  async function remove() {
+    if (!window.confirm(`刪除題目「${a.topic}」？學生已交來的練習會保留在下方「學生交來的練習」，但不再屬於這個題目。`)) return
+    await act('DELETE', `/api/teach/assignments/${id}`)
+  }
+
+  return (
+    <div className="assign-detail">
+      {a.instructions && <p className="small"><span className="muted">說明：</span>{a.instructions}</p>}
+      <div className="row-actions" style={{ marginTop: 0 }}>
+        <button onClick={remind} disabled={busy || !!a.closed_at || pending.length === 0}>提醒還沒做的學生（{pending.length}）</button>
+        <button className="ghost" onClick={toggleClose} disabled={busy}>{a.closed_at ? '重新開放' : '關閉題目'}</button>
+        <button className="ghost" onClick={remove} disabled={busy}>刪除</button>
+      </div>
+      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+      {d.students.length === 0
+        ? <p className="muted small">這門課還沒有修課學生。</p>
+        : (
+          <div className="table-wrap">
+            <table className="roster">
+              <thead><tr><th>學生</th><th>狀態</th><th>最高分</th><th>次數</th><th>第一次完成</th></tr></thead>
+              <tbody>
+                {d.students.map((s) => (
+                  <tr key={s.user_id}>
+                    <td>{s.name}</td>
+                    <td>{s.attempts === 0 ? <span className="tag warn">還沒做</span>
+                      : s.late ? <span className="tag warn">遲交</span> : <span className="tag">已完成</span>}</td>
+                    <td>{s.best_session_id ? <Link to={`/teach/${s.best_session_id}`}>{s.best_score} 分</Link> : '—'}</td>
+                    <td>{s.attempts || '—'}</td>
+                    <td className="muted">{s.first_done_at ? fmtDateTime(s.first_done_at) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      {d.gaps.length > 0 && <>
+        <h4>這題學生常漏掉或講錯的重點</h4>
+        <ul className="fb-list">
+          {d.gaps.map((g, i) => (
+            <li key={i}>
+              <span className={`tag ${g.kind === 'wrong' ? 'warn' : ''}`}>{g.kind === 'wrong' ? '講錯' : '漏掉'}</span>{' '}
+              {g.point}{g.correction ? ` → ${g.correction}` : ''}
+            </li>
+          ))}
+        </ul>
+      </>}
+    </div>
   )
 }

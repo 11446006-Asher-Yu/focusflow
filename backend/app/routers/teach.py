@@ -4,7 +4,9 @@
   練習本身：只有本人看得到、操作得到；開始或繼續練習時要能打開這門課（修課中、已發布）
   教師／管理員：只看得到學生「交給老師」的練習（shared_at 不為 NULL），只能看不能改
   刪除：本人隨時可以真的刪除（同問答紀錄，撤銷修課後也能刪）
+  老師出題（v0.16）：回答老師出的題目時，練習結束自動交給老師、不能收回（開始前會提示學生）
 """
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
@@ -12,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, StringConstraints
 
-from .. import teach
+from .. import notify, teach
 from ..config import settings
 from ..db import pool
 from ..deps import CurrentUser
@@ -26,7 +28,7 @@ router = APIRouter(prefix="/api", tags=["teach"])
 Topic = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 SESSION_COLUMNS = """s.session_id, s.course_id, s.topic, s.status, s.score_accuracy, s.score_completeness,
-                     s.score_clarity, s.score_total, s.shared_at, s.created_at, s.finished_at"""
+                     s.score_clarity, s.score_total, s.shared_at, s.created_at, s.finished_at, s.assignment_id"""
 
 
 def _err(status: int, code: str, message: str) -> HTTPException:
@@ -140,15 +142,28 @@ def topics(course_id: int, user: CurrentUser):
 # ---------------------------------------------------------------- 學生：練習
 
 class StartBody(BaseModel):
-    topic: Topic
+    topic: Topic | None = None
+    assignment_id: int | None = None       # 回答老師出的題目：主題用題目的，結束時自動交給老師
 
 
 @router.post("/courses/{course_id}/teach", status_code=201)
 def start(course_id: int, body: StartBody, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_view(cur, course_id, user)
+        topic = body.topic
+        if body.assignment_id is not None:
+            cur.execute("SELECT topic, closed_at FROM teach_assignments WHERE assignment_id = %s AND course_id = %s",
+                        (body.assignment_id, course_id))
+            a = cur.fetchone()
+            if a is None:
+                raise _err(404, "assignment_not_found", "找不到這個題目")
+            if a["closed_at"] is not None:
+                raise _err(409, "assignment_closed", "老師已經關閉這個題目")
+            topic = a["topic"]
+    if not topic:
+        raise _err(400, "topic_required", "請輸入要講解的主題")
     try:
-        qvec = to_pgvector(embed_texts([query_text(body.topic)])[0])
+        qvec = to_pgvector(embed_texts([query_text(topic)])[0])
     except PipelineError as e:
         raise _ai_err(e)
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -159,15 +174,15 @@ def start(course_id: int, body: StartBody, user: CurrentUser):
                 "video_title": r["video_title"], "start_sec": r["start_sec"], "end_sec": r["end_sec"],
                 "excerpt": r["text"], "source": r["source"]} for i, r in enumerate(rows)]
     try:
-        opening = teach.junior_reply(body.topic, sources, [])
+        opening = teach.junior_reply(topic, sources, [])
     except PipelineError as e:
         raise _ai_err(e)
 
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            """INSERT INTO teach_sessions (user_id, course_id, topic, prompt_tokens, output_tokens)
-               VALUES (%s, %s, %s, %s, %s) RETURNING session_id""",
-            (user["user_id"], course_id, body.topic, opening.prompt_tokens, opening.output_tokens))
+            """INSERT INTO teach_sessions (user_id, course_id, topic, prompt_tokens, output_tokens, assignment_id)
+               VALUES (%s, %s, %s, %s, %s, %s) RETURNING session_id""",
+            (user["user_id"], course_id, topic, opening.prompt_tokens, opening.output_tokens, body.assignment_id))
         sid = cur.fetchone()["session_id"]
         cur.executemany(
             """INSERT INTO teach_sources (session_id, rank, segment_id, video_id, video_title, start_sec, end_sec,
@@ -201,7 +216,8 @@ def _finish(session_id: int, user: dict, topic: str, sources: list[dict], turns:
         cur.execute(
             """UPDATE teach_sessions SET status = 'finished', finished_at = now(), updated_at = now(),
                       score_accuracy = %s, score_completeness = %s, score_clarity = %s, score_total = %s,
-                      feedback = %s, prompt_tokens = prompt_tokens + %s, output_tokens = output_tokens + %s
+                      feedback = %s, prompt_tokens = prompt_tokens + %s, output_tokens = output_tokens + %s,
+                      shared_at = CASE WHEN assignment_id IS NOT NULL THEN now() ELSE shared_at END
                WHERE session_id = %s""",
             (feedback["accuracy"], feedback["completeness"], feedback["clarity"], feedback["total"],
              Jsonb({k: feedback[k] for k in ("summary", "correct", "missing", "wrong")}),
@@ -264,6 +280,8 @@ def share(session_id: int, body: ShareBody, user: CurrentUser):
         s = _own_session(cur, session_id, user, lock=True)
         if s["status"] != "finished":
             raise _err(409, "teach_not_finished", "練習結束、看完回饋後才能交給老師")
+        if s["assignment_id"] is not None and not body.shared:
+            raise _err(409, "assignment_submitted", "老師出的題目完成後會自動交給老師，不能收回")
         if body.shared and s["shared_at"] is None:
             get_course_for_view(cur, s["course_id"], user)
         cur.execute("UPDATE teach_sessions SET shared_at = CASE WHEN %s THEN COALESCE(shared_at, now()) END, "
@@ -330,3 +348,160 @@ def shared_sessions(course_id: int, user: CurrentUser):
                        ORDER BY s.shared_at DESC LIMIT 20""", (course_id,))
         gaps = cur.fetchall()
     return {"sessions": sessions, "by_topic": by_topic, "gaps": gaps}
+
+
+# ---------------------------------------------------------------- 老師出題（v0.16）
+
+class AssignmentBody(BaseModel):
+    topic: Topic
+    instructions: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    due_date: date | None = None            # 截止日（台灣時間當天 23:59:59）；NULL＝不設
+
+
+class AssignmentPatch(BaseModel):
+    topic: Topic | None = None
+    instructions: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    due_date: date | None = None
+    clear_due: bool = False
+    closed: bool | None = None
+
+
+ASSIGNMENT_COLUMNS = """a.assignment_id, a.course_id, a.topic, a.instructions, a.due_at, a.closed_at, a.created_at"""
+DUE_SQL = "((%s::date + 1)::timestamp - interval '1 second') AT TIME ZONE 'Asia/Taipei'"
+
+
+def _require_teacher(user: dict) -> None:
+    if user["role"] not in ("teacher", "admin"):
+        raise _err(403, "forbidden", "沒有權限")
+
+
+def _manage_assignment(cur, assignment_id: int, user: dict) -> dict:
+    _require_teacher(user)
+    cur.execute(f"SELECT {ASSIGNMENT_COLUMNS} FROM teach_assignments a WHERE a.assignment_id = %s", (assignment_id,))
+    a = cur.fetchone()
+    if a is None:
+        raise _err(404, "assignment_not_found", "找不到這個題目")
+    get_course_for_manage(cur, a["course_id"], user)
+    return a
+
+
+@router.post("/courses/{course_id}/teach/assignments", status_code=201)
+def create_assignment(course_id: int, body: AssignmentBody, user: CurrentUser):
+    """出題：已發布課程的有效修課學生會收到網站通知（草稿課程不通知，發布後學生在課程頁看得到）。"""
+    _require_teacher(user)
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        get_course_for_manage(cur, course_id, user)
+        cur.execute(f"""INSERT INTO teach_assignments (course_id, topic, instructions, due_at, created_by)
+                        VALUES (%s, %s, %s, {DUE_SQL if body.due_date else "NULL"}, %s)
+                        RETURNING assignment_id""",
+                    (course_id, body.topic, body.instructions,
+                     *([body.due_date] if body.due_date else []), user["user_id"]))
+        aid = cur.fetchone()["assignment_id"]
+        notified = notify.teach_assignment(cur, aid)
+        cur.execute(f"SELECT {ASSIGNMENT_COLUMNS} FROM teach_assignments a WHERE a.assignment_id = %s", (aid,))
+        return {"assignment": cur.fetchone(), "notified": notified}
+
+
+@router.get("/courses/{course_id}/teach/assignments")
+def list_assignments(course_id: int, user: CurrentUser):
+    """教師：所有題目與完成人數。學生：還開放的題目與自己的作答狀況（最高分、次數、是否遲交）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        if user["role"] in ("teacher", "admin"):
+            get_course_for_manage(cur, course_id, user)
+            cur.execute(f"""
+                SELECT {ASSIGNMENT_COLUMNS},
+                       (SELECT count(*) FROM enrollments e WHERE e.course_id = a.course_id AND e.status = 'active') AS students,
+                       (SELECT count(DISTINCT s.user_id) FROM teach_sessions s
+                         JOIN enrollments e ON e.student_id = s.user_id AND e.course_id = a.course_id AND e.status = 'active'
+                         WHERE s.assignment_id = a.assignment_id AND s.status = 'finished') AS done,
+                       (SELECT round(avg(best)) FROM (SELECT max(s.score_total) AS best FROM teach_sessions s
+                         WHERE s.assignment_id = a.assignment_id AND s.status = 'finished' GROUP BY s.user_id) b) AS avg_best
+                FROM teach_assignments a WHERE a.course_id = %s ORDER BY a.created_at DESC""", (course_id,))
+            return {"assignments": cur.fetchall()}
+        get_course_for_view(cur, course_id, user)
+        cur.execute(f"""
+            SELECT {ASSIGNMENT_COLUMNS},
+                   (SELECT count(*) FROM teach_sessions s WHERE s.assignment_id = a.assignment_id
+                     AND s.user_id = %(u)s AND s.status = 'finished') AS attempts,
+                   (SELECT max(s.score_total) FROM teach_sessions s WHERE s.assignment_id = a.assignment_id
+                     AND s.user_id = %(u)s AND s.status = 'finished') AS best_score,
+                   (SELECT min(s.finished_at) FROM teach_sessions s WHERE s.assignment_id = a.assignment_id
+                     AND s.user_id = %(u)s AND s.status = 'finished') AS first_done_at,
+                   (SELECT s.session_id FROM teach_sessions s WHERE s.assignment_id = a.assignment_id
+                     AND s.user_id = %(u)s AND s.status = 'active' ORDER BY s.created_at DESC LIMIT 1) AS active_session_id
+            FROM teach_assignments a
+            WHERE a.course_id = %(c)s AND a.closed_at IS NULL
+            ORDER BY (a.due_at IS NULL), a.due_at, a.created_at DESC""", {"u": user["user_id"], "c": course_id})
+        return {"assignments": cur.fetchall()}
+
+
+@router.get("/teach/assignments/{assignment_id}")
+def assignment_detail(assignment_id: int, user: CurrentUser):
+    """教師：每位有效修課學生的作答狀況（最高分那次、次數、是否遲交），以及這題常見的缺漏。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        a = _manage_assignment(cur, assignment_id, user)
+        cur.execute("""
+            SELECT u.user_id, u.name, u.email,
+                   count(s.session_id) AS attempts,
+                   max(s.score_total) AS best_score,
+                   (array_agg(s.session_id ORDER BY s.score_total DESC, s.finished_at)
+                      FILTER (WHERE s.session_id IS NOT NULL))[1] AS best_session_id,
+                   min(s.finished_at) AS first_done_at
+            FROM enrollments e
+            JOIN users u ON u.user_id = e.student_id
+            LEFT JOIN teach_sessions s ON s.user_id = e.student_id AND s.assignment_id = %s AND s.status = 'finished'
+            WHERE e.course_id = %s AND e.status = 'active'
+            GROUP BY u.user_id, u.name, u.email
+            ORDER BY (count(s.session_id) = 0) DESC, u.name""", (assignment_id, a["course_id"]))
+        students = cur.fetchall()
+        for st in students:
+            st["late"] = bool(a["due_at"] and st["first_done_at"] and st["first_done_at"] > a["due_at"])
+        cur.execute("""SELECT x.kind, x.item->>'point' AS point, x.item->>'correction' AS correction
+                       FROM teach_sessions s,
+                            LATERAL (SELECT 'missing' AS kind, e AS item FROM jsonb_array_elements(s.feedback->'missing') e
+                                     UNION ALL
+                                     SELECT 'wrong', e FROM jsonb_array_elements(s.feedback->'wrong') e) x
+                       WHERE s.assignment_id = %s AND s.status = 'finished'
+                       ORDER BY s.finished_at DESC LIMIT 20""", (assignment_id,))
+        gaps = cur.fetchall()
+    return {"assignment": a, "students": students, "gaps": gaps}
+
+
+@router.patch("/teach/assignments/{assignment_id}")
+def update_assignment(assignment_id: int, body: AssignmentPatch, user: CurrentUser):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        _manage_assignment(cur, assignment_id, user)
+        sets, params = ["updated_at = now()"], []
+        if body.topic is not None:
+            sets.append("topic = %s"); params.append(body.topic)
+        if body.instructions is not None:
+            sets.append("instructions = %s"); params.append(body.instructions)
+        if body.clear_due:
+            sets.append("due_at = NULL")
+        elif body.due_date is not None:
+            sets.append(f"due_at = {DUE_SQL}"); params.append(body.due_date)
+        if body.closed is not None:
+            sets.append("closed_at = CASE WHEN %s THEN COALESCE(closed_at, now()) END"); params.append(body.closed)
+        cur.execute(f"UPDATE teach_assignments SET {', '.join(sets)} WHERE assignment_id = %s",
+                    (*params, assignment_id))
+        cur.execute(f"SELECT {ASSIGNMENT_COLUMNS} FROM teach_assignments a WHERE a.assignment_id = %s", (assignment_id,))
+        return {"assignment": cur.fetchone()}
+
+
+@router.delete("/teach/assignments/{assignment_id}")
+def delete_assignment(assignment_id: int, user: CurrentUser):
+    """刪除題目：學生已完成的練習保留（仍交給老師），只是不再屬於這個題目。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        _manage_assignment(cur, assignment_id, user)
+        cur.execute("DELETE FROM teach_assignments WHERE assignment_id = %s", (assignment_id,))
+    return {"ok": True}
+
+
+@router.post("/teach/assignments/{assignment_id}/remind")
+def remind_assignment(assignment_id: int, user: CurrentUser):
+    """提醒還沒完成的有效修課學生（網站通知）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        a = _manage_assignment(cur, assignment_id, user)
+        if a["closed_at"] is not None:
+            raise _err(409, "assignment_closed", "題目已關閉，不能提醒")
+        return {"notified": notify.teach_assignment(cur, assignment_id, remind=True)}

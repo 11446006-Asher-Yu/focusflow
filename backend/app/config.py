@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     slide_scene_threshold: float = 0.3           # FFmpeg scene 分數門檻，越小擷取越多張（未拍板 candidate）
     slide_max_frames: int = 60                   # 一支影片最多送幾張畫面（控制費用，未拍板 candidate）
     slide_max_chars: int = 1500                  # 一張投影片最多保留幾個字
+    # 字幕優先（v0.15，使用者 2026-12-12 要求）：燒在畫面上的字幕用 Gemini 讀畫面下方
+    burned_subtitles_enabled: bool = True
+    burned_interval_sec: float = 1.0             # 每隔幾秒取一張畫面（未拍板 candidate）
+    burned_max_frames: int = 1800                # 一支影片最多取幾張（長影片自動放寬間隔，控制費用；未拍板 candidate）
+    burned_batch_size: int = 20                  # 每次送幾張給 Gemini
+    burned_crop_ratio: float = 0.3               # 只看畫面下方多少比例（字幕所在位置）
     qa_top_k: int = 15                           # 送入提示詞的片段數
     qa_history_turns: int = 3                    # 追問時帶入的前幾輪對話
     faq_similarity: float = 0.95                 # 常見問題快取的語意相似度門檻
@@ -60,6 +66,7 @@ class Settings(BaseSettings):
     practice_query_max_chars: int = 2000
     practice_schema_max_chars: int = 20000
     practice_runs_per_minute: int = 30           # 每人每分鐘最多執行／提交幾次（未拍板 candidate）
+    quiz_short_daily: int = 5                    # 觀念測驗簡答題（AI 評分）每題每人每天最多作答幾次（未拍板 candidate）
 
     # 外部服務
     gemini_api_key: str = ""

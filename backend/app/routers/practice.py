@@ -61,6 +61,13 @@ def _throttle(user_id: int) -> None:
 
 # ---------------------------------------------------------------- 權限與讀取
 
+
+def enable_area(cur, course_id: int, area: str) -> None:
+    """建立第一個題組／題目時順便開啟該練習區（v0.17：有內容的練習區視為已開啟）。"""
+    cur.execute("""UPDATE courses SET practice_areas = array_append(practice_areas, %s::varchar), updated_at = now()
+                   WHERE course_id = %s AND NOT (%s::varchar = ANY (practice_areas))""", (area, course_id, area))
+
+
 def _is_manager(user: dict) -> bool:
     return user["role"] in ("teacher", "admin")
 
@@ -75,8 +82,8 @@ def _set_for(cur, set_id: int, user: dict, manage: bool = False, lock: bool = Fa
         if manage or _is_manager(user):
             get_course_for_manage(cur, s["course_id"], user)
         else:
-            get_course_for_view(cur, s["course_id"], user)
-            if s["status"] != "published":
+            course = get_course_for_view(cur, s["course_id"], user)
+            if s["status"] != "published" or "sql" not in course["practice_areas"]:
                 raise _err(404, "practice_not_found", "找不到這個練習")
     except HTTPException as e:
         if e.status_code == 404:
@@ -133,8 +140,10 @@ def _check_one(schema_sql: str, answer_sql: str) -> tuple[str | None, sb.Result 
 @router.get("/courses/{course_id}/practice")
 def list_sets(course_id: int, user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        get_course_for_view(cur, course_id, user)
+        course = get_course_for_view(cur, course_id, user)
         manager = _is_manager(user)
+        if not manager and "sql" not in course["practice_areas"]:
+            return {"sets": [], "enabled": sb.enabled()}          # 老師沒開 SQL 練習：學生看不到（v0.17）
         cur.execute(
             f"""SELECT {SET_LIST_COLUMNS},
                        (SELECT count(*) FROM practice_problems p WHERE p.set_id = s.set_id
@@ -211,6 +220,7 @@ def ai_draft(course_id: int, body: DraftBody, user: CurrentUser):
                     (course_id, str(d.get("title") or body.focus).strip()[:100] or body.focus,
                      str(d.get("description") or "").strip()[:4000], schema_sql, user["user_id"]))
         set_id = cur.fetchone()["set_id"]
+        enable_area(cur, course_id, "sql")
         cur.executemany(
             """INSERT INTO practice_problems (set_id, position, title, prompt, answer_sql, order_matters, hint,
                                               ai_generated, sources) VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE, %s)""",
@@ -241,6 +251,7 @@ def create_set(course_id: int, body: SetBody, user: CurrentUser):
                        VALUES (%s, %s, %s, %s, %s) RETURNING set_id""",
                     (course_id, body.title, body.description, body.schema_sql, user["user_id"]))
         set_id = cur.fetchone()["set_id"]
+        enable_area(cur, course_id, "sql")
     return get_set(set_id, user)
 
 

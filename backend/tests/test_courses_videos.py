@@ -211,7 +211,7 @@ def test_speech_language_upload_change_and_mixed_segments(client, auth, sql, sam
     assert client.patch(f"/api/videos/{vid}", json={"speech_language": "xx"}, headers=t1).status_code == 400
     assert client.patch(f"/api/videos/{vid}", json={"speech_language": "en"}, headers=t2).status_code == 404
     r = client.patch(f"/api/videos/{vid}", json={"speech_language": "en"}, headers=t1)
-    assert r.json() == {"status": "queued", "speech_language": "en"}
+    assert r.json() == {"status": "queued", "speech_language": "en", "transcript_mode": "auto"}
     assert sql("SELECT count(*) FROM segments") == [(0,)]
     run()
     assert seen == ["mixed", "en"]

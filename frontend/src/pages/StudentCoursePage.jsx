@@ -6,6 +6,7 @@ import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconPlay, IconPl
 import { CourseCover, SectionTitle } from '../ui.jsx'
 import ClipPlayer from './ClipPlayer.jsx'
 import { AskPanel, VideoPlayer } from './AskPage.jsx'
+import { AssignmentList } from './TeachPage.jsx'
 import { Layout } from './Dashboard.jsx'
 
 // 學生課程頁：課程資訊、原地播放影片（可在旁邊開 AI 提問，邊看邊問）、學習功能入口、影片清單與自己的觀看狀態
@@ -14,6 +15,8 @@ export default function StudentCoursePage() {
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState(null)
   const [hasPractice, setHasPractice] = useState(false)
+  const [quizCount, setQuizCount] = useState(0)
+  const [assignments, setAssignments] = useState([])   // 老師出的「教 AI 學弟」題目（v0.16）
   const [error, setError] = useState('')
   const [more, setMore] = useState(false)
   const [playing, setPlaying] = useState(null)      // 正在播放 { id, start, n }；null＝顯示封面
@@ -31,6 +34,8 @@ export default function StudentCoursePage() {
       else setError(errorMessage(v))
     })
     api(`/api/courses/${courseId}/practice`).then((r) => setHasPractice(r.ok && r.data.sets.length > 0))
+    api(`/api/courses/${courseId}/quiz`).then((r) => setQuizCount(r.ok ? r.data.questions.length : 0))
+    api(`/api/courses/${courseId}/teach/assignments`).then((r) => setAssignments(r.ok ? r.data.assignments : []))
   }, [courseId])
 
   if (error) return <Layout><p className="error">{error}</p><p><Link to="/student">回到我的課程</Link></p></Layout>
@@ -84,6 +89,7 @@ export default function StudentCoursePage() {
       ? { onClick: openAsk, icon: <IconChat size={30} />, title: 'AI 提問', desc: '在播放器旁邊開啟，邊看邊問' }
       : { to: `/courses/${courseId}/ask`, icon: <IconChat size={30} />, title: 'AI 提問', desc: '依上課內容回答，附影片時間點' },
     { to: `/courses/${courseId}/teach`, icon: <IconTeach size={30} />, title: '教 AI 學弟', desc: '用自己的話講一遍，看懂了沒' },
+    quizCount > 0 && { to: `/courses/${courseId}/quiz`, icon: <IconCheck size={30} />, title: '觀念測驗', desc: `${quizCount} 題，答錯可回去看影片` },
     hasPractice && { to: `/courses/${courseId}/practice`, icon: <IconCode size={30} />, title: 'SQL 練習', desc: '寫 SQL、自動批改' },
   ].filter(Boolean)
 
@@ -176,6 +182,13 @@ export default function StudentCoursePage() {
         <div><IconCheck /><span><small>我的進度</small>看完 {done}／{videos.length}</span></div>
         <div><IconChat /><span><small>學習輔助</small>AI 依上課內容回答</span></div>
       </section>
+
+      {assignments.length > 0 && (
+        <section className="panel assign-card">
+          <SectionTitle as="h3" title="老師出的題目" sub="用自己的話講給 AI 學弟聽；完成後老師看得到你的分數與回饋" />
+          <AssignmentList courseId={courseId} items={assignments} />
+        </section>
+      )}
 
       <SectionTitle title="學習工具" sub="看完影片後，用提問和練習確認自己懂了" />
       <div className="tool-grid">

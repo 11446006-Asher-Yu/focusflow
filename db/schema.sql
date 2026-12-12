@@ -1,6 +1,6 @@
 -- =====================================================================
 -- FocusFlow（個人實作版）PostgreSQL 資料庫綱要  v0.1 草稿
--- 狀態：v0.14，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
+-- 狀態：v0.17，已在 PostgreSQL 16＋pgvector 0.6 實際建立（2026-12-03）；變更紀錄見 db/migrations/
 -- 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合）改寫為關聯式設計，
 --       範圍為方案 C（核心問答＋LINE Bot＋YouTube 上傳＋通知／儀表板），
 --       另加問題回報（v0.8）；不含短影音、頭貼、視覺片段、上層片段。
@@ -58,7 +58,9 @@ CREATE TABLE courses (
                  CHECK (status IN ('draft', 'published', 'archived')),
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    teach_topics JSONB         -- 教 AI 學弟的建議主題快取；影片內容改變時清除（v0.13）
+    teach_topics JSONB,        -- 教 AI 學弟的建議主題快取；影片內容改變時清除（v0.13）
+    practice_areas VARCHAR(10)[] NOT NULL DEFAULT '{}'   -- v0.17 開啟的練習區：sql、quiz
+                 CHECK (practice_areas <@ ARRAY['sql', 'quiz']::VARCHAR(10)[])
 );
 CREATE INDEX idx_courses_teacher ON courses(teacher_id);
 
@@ -105,6 +107,9 @@ CREATE TABLE videos (
     -- 投影片文字擷取（v0.12）：NULL＝尚未擷取、done、none＝沒有投影片文字、failed（不影響影片完成）
     slides_status     VARCHAR(6)   CHECK (slides_status IN ('done', 'none', 'failed')),
     slides_error      TEXT,
+    transcript_mode   VARCHAR(6)   NOT NULL DEFAULT 'auto' CHECK (transcript_mode IN ('auto', 'speech')),  -- v0.15 auto＝有字幕先用字幕
+    transcript_source VARCHAR(6)   CHECK (transcript_source IN ('speech', 'track', 'file', 'burned')),     -- v0.15 逐字稿實際來源
+    subtitle_path     TEXT,                                                                             -- v0.15 教師上傳的字幕檔
     created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CHECK (   (source_type = 'upload'  AND file_path IS NOT NULL)
@@ -323,7 +328,7 @@ CREATE INDEX idx_line_bind_tokens_user ON line_bind_tokens(user_id);
 CREATE TABLE notifications (
     notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     recipient_id     BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement')),
+    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement', 'teach_assignment')),  -- teach_assignment：v0.16
     title            VARCHAR(120)  NOT NULL,
     content          VARCHAR(2000) NOT NULL,
     course_id        BIGINT REFERENCES courses(course_id) ON DELETE CASCADE,
@@ -406,6 +411,7 @@ CREATE TABLE teach_sessions (
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
     finished_at         TIMESTAMPTZ,
+    assignment_id       BIGINT,         -- v0.16 回答的是哪一題老師出的題目（外鍵在 teach_assignments 建立後加上）
     CHECK ((status = 'finished') = (finished_at IS NOT NULL)),
     CHECK (shared_at IS NULL OR status = 'finished')          -- 只有完成的練習能交給老師
 );
@@ -413,6 +419,24 @@ CREATE INDEX teach_sessions_user_course ON teach_sessions (user_id, course_id, c
 CREATE INDEX teach_sessions_shared ON teach_sessions (course_id, shared_at DESC) WHERE shared_at IS NOT NULL;
 
 -- 對話回合：student＝學生的解釋、junior＝AI 學弟的提問
+-- v0.16 老師出的「教 AI 學弟」題目
+CREATE TABLE teach_assignments (
+    assignment_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id      BIGINT       NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    topic          VARCHAR(60)  NOT NULL,
+    instructions   VARCHAR(500) NOT NULL DEFAULT '',
+    due_at         TIMESTAMPTZ,                 -- NULL＝沒有截止時間；過了仍可作答，標示遲交
+    created_by     BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    closed_at      TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX teach_assignments_course ON teach_assignments (course_id, created_at DESC);
+
+ALTER TABLE teach_sessions ADD CONSTRAINT teach_sessions_assignment_id_fkey
+    FOREIGN KEY (assignment_id) REFERENCES teach_assignments(assignment_id) ON DELETE SET NULL;
+CREATE INDEX teach_sessions_assignment ON teach_sessions (assignment_id, user_id) WHERE assignment_id IS NOT NULL;
+
 CREATE TABLE teach_turns (
     session_id  BIGINT      NOT NULL REFERENCES teach_sessions(session_id) ON DELETE CASCADE,
     seq         SMALLINT    NOT NULL CHECK (seq >= 1),
@@ -485,6 +509,52 @@ CREATE TABLE practice_attempts (
 );
 CREATE INDEX practice_attempts_problem_user ON practice_attempts (problem_id, user_id);
 CREATE INDEX practice_attempts_user_time ON practice_attempts (user_id, created_at);
+
+-- v0.17 觀念測驗練習區
+CREATE TABLE quiz_questions (
+    question_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id         BIGINT        NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    position          INTEGER       NOT NULL CHECK (position >= 1),
+    qtype             VARCHAR(10)   NOT NULL CHECK (qtype IN ('choice', 'truefalse', 'fill', 'short')),
+    prompt            VARCHAR(2000) NOT NULL,
+    options           JSONB,
+    correct_option    SMALLINT,
+    correct_bool      BOOLEAN,
+    accepted_answers  TEXT[],
+    numeric_answer    NUMERIC,
+    tolerance         NUMERIC       CHECK (tolerance IS NULL OR tolerance >= 0),
+    reference_answer  VARCHAR(2000),
+    rubric            VARCHAR(1000),
+    explanation       VARCHAR(2000) NOT NULL DEFAULT '',
+    video_id          BIGINT REFERENCES videos(video_id) ON DELETE SET NULL,
+    start_sec         NUMERIC(10,3) CHECK (start_sec IS NULL OR start_sec >= 0),
+    status            VARCHAR(10)   NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    ai_generated      BOOLEAN       NOT NULL DEFAULT FALSE,
+    created_by        BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CHECK (qtype <> 'choice' OR (jsonb_typeof(options) = 'array' AND jsonb_array_length(options) BETWEEN 2 AND 6
+                                 AND correct_option >= 0 AND correct_option < jsonb_array_length(options))),
+    CHECK (qtype <> 'truefalse' OR correct_bool IS NOT NULL),
+    CHECK (qtype <> 'fill' OR cardinality(accepted_answers) > 0 OR numeric_answer IS NOT NULL),
+    CHECK (qtype <> 'short' OR (reference_answer IS NOT NULL AND reference_answer <> ''))
+);
+CREATE INDEX quiz_questions_course ON quiz_questions (course_id, position);
+
+CREATE TABLE quiz_attempts (
+    attempt_id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    question_id    BIGINT        NOT NULL REFERENCES quiz_questions(question_id) ON DELETE CASCADE,
+    user_id        BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    answer         VARCHAR(2000) NOT NULL,
+    is_correct     BOOLEAN       NOT NULL,
+    score          SMALLINT      CHECK (score BETWEEN 0 AND 100),   -- 簡答題才有
+    feedback       VARCHAR(2000),                                    -- 簡答題 AI 評語
+    prompt_tokens  INTEGER       NOT NULL DEFAULT 0,
+    output_tokens  INTEGER       NOT NULL DEFAULT 0,
+    created_at     TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE INDEX quiz_attempts_question_user ON quiz_attempts (question_id, user_id);
+CREATE INDEX quiz_attempts_user_time ON quiz_attempts (user_id, created_at);
 
 -- ---------------------------------------------------------------------
 -- 8. 檢視表（衍生資料用查詢算出，不另存欄位）

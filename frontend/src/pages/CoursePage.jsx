@@ -10,10 +10,15 @@ import ClipPlayer from './ClipPlayer.jsx'
 import BatchPanel from './BatchPanel.jsx'
 import CourseStatsPanel from './CourseStatsPanel.jsx'
 import RosterPanel from './RosterPanel.jsx'
-import { TeachReviewPanel } from './TeachPage.jsx'
+import { TeachAssignmentsPanel, TeachReviewPanel } from './TeachPage.jsx'
+import { QuizManagePanel } from './QuizPage.jsx'
 import { PracticePanel } from './PracticePage.jsx'
 
 const MAX_MB = 500
+// 逐字稿來源（v0.15）：有字幕就直接用字幕，不做語音辨識
+const TRANSCRIPT_SOURCE = {
+  speech: '語音辨識', track: '影片字幕軌', file: '上傳的字幕檔', burned: '畫面字幕',
+}
 const MAX_FILES = 10
 const POLL_MS = 5000
 
@@ -22,7 +27,8 @@ const TABS = [
   { key: 'overview', label: '總覽' },
   { key: 'videos', label: '影片' },
   { key: 'students', label: '學生' },
-  { key: 'practice', label: 'SQL 練習' },
+  { key: 'practice', label: 'SQL 練習', area: 'sql' },     // 老師在「設定」開啟才顯示（v0.17）
+  { key: 'quiz', label: '觀念測驗', area: 'quiz' },
   { key: 'teach', label: '教 AI 學弟' },
   { key: 'settings', label: '設定' },
 ]
@@ -76,7 +82,8 @@ export default function CoursePage() {
   if (!course) return <Layout><p className="muted">載入中…</p></Layout>
 
   // 沒指定分頁時：還沒有影片先到「影片」（第一件事是上傳），否則到「總覽」
-  const tab = TABS.some((t) => t.key === tabParam) ? tabParam : (videos.length === 0 ? 'videos' : 'overview')
+  const tabs = TABS.filter((t) => !t.area || (course.practice_areas ?? []).includes(t.area))
+  const tab = tabs.some((t) => t.key === tabParam) ? tabParam : (videos.length === 0 ? 'videos' : 'overview')
   const base = `/teacher/courses/${courseId}`
   const processing = videos.filter((v) => v.status === 'queued' || v.status === 'processing').length
 
@@ -95,7 +102,7 @@ export default function CoursePage() {
       {course.description && <p className="muted course-desc">{course.description}</p>}
 
       <nav className="course-tabs" role="tablist" aria-label="課程管理">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <NavLink key={t.key} to={`${base}/${t.key}`} role="tab" aria-selected={tab === t.key}
                    className={tab === t.key ? 'on' : ''} replace={false}>
             {t.label}
@@ -138,14 +145,58 @@ export default function CoursePage() {
 
         {tab === 'students' && <RosterPanel courseId={courseId} />}
         {tab === 'practice' && <PracticePanel courseId={courseId} />}
-        {tab === 'teach' && <TeachReviewPanel courseId={courseId} />}
+        {tab === 'quiz' && <QuizManagePanel courseId={courseId} videos={videos} />}
+        {tab === 'teach' && <><TeachAssignmentsPanel courseId={courseId} /><TeachReviewPanel courseId={courseId} /></>}
 
         {tab === 'settings' && <>
           <CourseStatusPanel course={course} onStatus={setStatus} />
+          <PracticeAreasPanel course={course} onSaved={setCourse} />
           <DeleteCoursePanel course={course} />
         </>}
       </div>
     </Layout>
+  )
+}
+
+// 練習區設定（v0.17）：依課程性質開啟需要的練習區，沒開的在學生課程頁與這裡的分頁都不顯示
+const PRACTICE_AREAS = [
+  { key: 'quiz', label: '觀念測驗', desc: '單選、是非、填空（可設數值誤差，適合計算題）與簡答（AI 依你的參考答案評分）。任何科系都適用，可以請 AI 依影片內容出題。' },
+  { key: 'sql', label: 'SQL 練習', desc: '學生在瀏覽器寫 SQL 查詢、系統自動比對結果。適合資料庫相關課程。' },
+]
+
+function PracticeAreasPanel({ course, onSaved }) {
+  const [areas, setAreas] = useState(course.practice_areas ?? [])
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState(null)
+  const changed = [...areas].sort().join() !== [...(course.practice_areas ?? [])].sort().join()
+
+  async function save() {
+    const turningOff = (course.practice_areas ?? []).filter((a) => !areas.includes(a))
+    if (turningOff.length && !window.confirm(`關閉${turningOff.map((a) => `「${PRACTICE_AREAS.find((x) => x.key === a).label}」`).join('、')}？學生將看不到這個練習區；題目與作答紀錄都保留，之後重新開啟就會回來。`)) return
+    setBusy(true)
+    setMessage(null)
+    const res = await api(`/api/courses/${course.course_id}`, { method: 'PATCH', body: { practice_areas: areas } })
+    setBusy(false)
+    if (res.ok) { onSaved(res.data.course); setMessage({ error: false, text: '已儲存，上方分頁已更新。' }) }
+    else setMessage({ error: true, text: errorMessage(res) })
+  }
+
+  return (
+    <section className="panel">
+      <h3>練習區</h3>
+      <p className="muted small">選這門課要給學生用的練習區。開啟後上方會多一個分頁讓你出題；學生在課程頁看得到已上架的題目。</p>
+      <div className="area-options">
+        {PRACTICE_AREAS.map((a) => (
+          <label key={a.key} className="area-option">
+            <input type="checkbox" checked={areas.includes(a.key)} disabled={busy}
+                   onChange={(e) => setAreas(e.target.checked ? [...areas, a.key] : areas.filter((x) => x !== a.key))} />
+            <span><strong>{a.label}</strong><span className="muted small-inline">{a.desc}</span></span>
+          </label>
+        ))}
+      </div>
+      <div className="row-actions"><button onClick={save} disabled={busy || !changed}>{busy ? '儲存中…' : '儲存'}</button></div>
+      {message && <p className={message.error ? 'error' : 'ok'}>{message.text}</p>}
+    </section>
   )
 }
 
@@ -239,6 +290,8 @@ function UploadPanel({ courseId, onUploaded }) {
   const [files, setFiles] = useState([])
   const [title, setTitle] = useState('')
   const [youtubeUrl, setYoutubeUrl] = useState('')
+  const [subtitle, setSubtitle] = useState(null)      // 選填的字幕檔（.srt／.vtt）
+  const subRef = useRef(null)
   const [language, setLanguage] = useState('zh')
   const [progress, setProgress] = useState(null)        // { index, total, ratio }
   const [message, setMessage] = useState(null)
@@ -264,7 +317,9 @@ function UploadPanel({ courseId, onUploaded }) {
     setFiles([])
     setTitle('')
     setYoutubeUrl('')
+    setSubtitle(null)
     if (fileRef.current) fileRef.current.value = ''
+    if (subRef.current) subRef.current.value = ''
   }
 
   async function submitOne() {
@@ -273,13 +328,15 @@ function UploadPanel({ courseId, onUploaded }) {
     fd.append('title', title)
     fd.append('speech_language', language)
     if (youtubeUrl.trim()) fd.append('youtube_url', youtubeUrl.trim())
+    if (subtitle) fd.append('subtitle', subtitle)
     setProgress({ index: 0, total: 1, ratio: 0 })
     const res = await upload(`/api/courses/${courseId}/videos`, fd, (ratio) => setProgress({ index: 0, total: 1, ratio }))
     setProgress(null)
     if (res.ok) {
       setMessage({ error: false, text: res.data.duplicate
           ? '這支影片之前上傳過，已直接加入本課程，不會重新處理（語言沿用之前的設定，可在影片列表更改）。'
-          : youtubeUrl.trim() ? '上傳完成，已排入處理；網站會用你提供的 YouTube 影片播放。' : '上傳完成，已排入處理。' })
+          : (youtubeUrl.trim() ? '上傳完成，已排入處理；網站會用你提供的 YouTube 影片播放。' : '上傳完成，已排入處理。')
+            + (subtitle ? '逐字稿會直接使用你附的字幕檔，不做語音辨識。' : '') })
       reset()
       onUploaded()
     } else {
@@ -340,6 +397,13 @@ function UploadPanel({ courseId, onUploaded }) {
               <span className="muted small">
                 這支影片已經放在 YouTube 時填入：網站改用 YouTube 播放、不再另外上傳；語音辨識仍使用上面選的檔案，
                 請確認兩者是同一支影片。只能填自己的或有權使用的影片，私人影片無法嵌入播放。
+              </span>
+            </label>
+            <label>字幕檔（選填，.srt 或 .vtt）
+              <input ref={subRef} type="file" accept=".srt,.vtt" onChange={(e) => setSubtitle(e.target.files[0] || null)} disabled={busy} />
+              <span className="muted small">
+                有字幕檔就直接當逐字稿，不做語音辨識。沒附也沒關係：影片內有字幕軌、或字幕燒在畫面上時，系統會自動讀取；
+                都沒有才做語音辨識。YouTube 上的 CC 字幕不在影片檔裡，自己頻道的影片可以從 YouTube 工作室下載字幕檔後附在這裡。
               </span>
             </label>
           </>
@@ -468,12 +532,20 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
 
   // 重新辨識：可選同一種語言（套用新的辨識設定），也可改語言（上傳時選錯）
   async function retranscribe(e) {
-    const lang = e.target.value
+    const value = e.target.value
     e.target.value = ''
-    if (!lang) return
-    const what = lang === v.speech_language ? `以「${SPEECH_LANGUAGE[lang]}」重新辨識` : `改成「${SPEECH_LANGUAGE[lang]}」並重新辨識`
+    if (!value) return
+    let body, what
+    if (value.startsWith('mode:')) {
+      const mode = value.slice(5)
+      body = { transcript_mode: mode }
+      what = mode === 'speech' ? '不用字幕，改用語音辨識重新產生逐字稿' : '改成有字幕先用字幕，並重新產生逐字稿'
+    } else {
+      body = { speech_language: value }
+      what = value === v.speech_language ? `以「${SPEECH_LANGUAGE[value]}」重新產生逐字稿` : `改成「${SPEECH_LANGUAGE[value]}」並重新產生逐字稿`
+    }
     if (!window.confirm(`${what}？目前的逐字稿會被刪除。`)) return
-    const res = await api(`/api/videos/${v.video_id}`, { method: 'PATCH', body: { speech_language: lang } })
+    const res = await api(`/api/videos/${v.video_id}`, { method: 'PATCH', body })
     if (res.ok) { setSegments(null); setOpen(false); setError(''); onChanged() }
     else setError(errorMessage(res))
   }
@@ -516,6 +588,9 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
         <strong>{v.title}</strong>
         <span className={`badge ${v.status}`}>{VIDEO_STATUS[v.status]}</span>
         {v.duration_sec && <span className="muted small-inline">{fmtTime(v.duration_sec)}</span>}
+        {v.transcript_source && (
+          <span className="tag" title="逐字稿的來源">{TRANSCRIPT_SOURCE[v.transcript_source]}</span>
+        )}
         <span className="muted small-inline">
           {SPEECH_LANGUAGE[v.speech_language]}
           {v.detected_languages?.length > 0 && `（辨識出：${v.detected_languages.map((l) => SEGMENT_LANGUAGE[l]).join('、')}）`}
@@ -527,6 +602,9 @@ function VideoRow({ video: v, courseId, onChanged, ytReady, player, playAt, onCl
             {Object.entries(SPEECH_LANGUAGE).map(([k, label]) => (
               <option key={k} value={k}>{k === v.speech_language ? `以${label}重新辨識（目前）` : `改為${label}`}</option>
             ))}
+            {v.transcript_mode === 'speech'
+              ? <option value="mode:auto">改回有字幕先用字幕</option>
+              : <option value="mode:speech">不用字幕，改用語音辨識</option>}
           </select>
         )}
         {v.status === 'completed' && v.source_type === 'upload' && (

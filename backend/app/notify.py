@@ -160,3 +160,37 @@ def announce(cur, admin_id: int, title: str, content: str) -> int:
         (title, content, admin_id),
     )
     return cur.rowcount
+
+
+def teach_assignment(cur, assignment_id: int, remind: bool = False) -> int:
+    """老師出「教 AI 學弟」題目時通知（v0.16）：已發布課程的有效修課學生。回傳建立的通知數。
+
+    remind=True：老師按「提醒還沒做的學生」，只通知還沒完成這題的學生（每次提醒都會發）。
+    草稿課程不通知（學生看不到課程）；只發網站通知，不推 LINE（使用者 2026-12-12 決定）。
+    """
+    cur.execute(
+        """INSERT INTO notifications (recipient_id, type, title, content, course_id, created_by, dedupe_key)
+           SELECT e.student_id, 'teach_assignment',
+                  left(CASE WHEN %(remind)s THEN '提醒：' ELSE '老師出題：' END || a.topic, 120),
+                  left('「' || c.title || '」' ||
+                       CASE WHEN %(remind)s THEN '的「教 AI 學弟」題目你還沒完成：' ELSE '老師出了一題「教 AI 學弟」：' END ||
+                       a.topic ||
+                       COALESCE('（' || to_char(a.due_at AT TIME ZONE 'Asia/Taipei', 'FMMM/FMDD') || ' 截止）', '') ||
+                       '。用自己的話講給 AI 學弟聽，完成後老師看得到你的分數與回饋。' ||
+                       CASE WHEN a.instructions <> '' THEN '老師說明：' || a.instructions ELSE '' END, 2000),
+                  c.course_id, a.created_by,
+                  CASE WHEN %(remind)s
+                       THEN 'teach_remind:' || a.assignment_id || ':' || (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint
+                       ELSE 'teach_assignment:' || a.assignment_id END
+           FROM teach_assignments a
+           JOIN courses c     ON c.course_id = a.course_id AND c.status = 'published'
+           JOIN enrollments e ON e.course_id = c.course_id AND e.status = 'active'
+           JOIN users u       ON u.user_id = e.student_id AND u.is_active AND u.role = 'student'
+           WHERE a.assignment_id = %(aid)s AND a.closed_at IS NULL
+             AND (NOT %(remind)s OR NOT EXISTS (
+                  SELECT 1 FROM teach_sessions s WHERE s.assignment_id = a.assignment_id
+                    AND s.user_id = e.student_id AND s.status = 'finished'))
+           ON CONFLICT (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING""",
+        {"aid": assignment_id, "remind": remind},
+    )
+    return cur.rowcount

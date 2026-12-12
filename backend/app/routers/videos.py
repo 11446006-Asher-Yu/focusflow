@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from .. import qa, youtube, youtube_link
+from ..pipeline import PipelineError, subtitles
 from ..config import resolve_path, settings
 from ..db import pool
 from ..deps import CurrentUser, require_roles
@@ -41,7 +42,8 @@ VIDEO_COLUMNS = """v.video_id, v.title, v.source_type, v.youtube_video_id, v.dur
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id) AS segment_count,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
                                                      AND s.source = 'slide') AS slide_count,
-                   v.slides_status, v.slides_error,
+                   v.slides_status, v.slides_error, v.transcript_mode, v.transcript_source,
+                   (v.subtitle_path IS NOT NULL) AS has_subtitle_file,
                    (SELECT count(*) FROM segments s WHERE s.video_id = v.video_id
                                                      AND s.embedding IS NOT NULL) AS embedded_count,
                    (SELECT array_agg(DISTINCT s.language ORDER BY s.language) FROM segments s
@@ -90,10 +92,17 @@ def probe(path: Path) -> dict:
 @router.post("/courses/{course_id}/videos", status_code=status.HTTP_201_CREATED)
 def upload_video(course_id: int, request: Request, user: ManageUser,
                  file: Annotated[UploadFile, File()], title: Annotated[str, Form()] = "",
-                 speech_language: Annotated[str, Form()] = "zh", youtube_url: Annotated[str, Form()] = ""):
-    """上傳影片檔；可另附 YouTube 連結（手冊 FR-08）：辨識用上傳的檔案，播放改用 YouTube，不再自動上傳。"""
+                 speech_language: Annotated[str, Form()] = "zh", youtube_url: Annotated[str, Form()] = "",
+                 subtitle: Annotated[UploadFile | None, File()] = None):
+    """上傳影片檔；可另附 YouTube 連結（手冊 FR-08）：辨識用上傳的檔案，播放改用 YouTube，不再自動上傳。
+    可另附字幕檔（.srt／.vtt，v0.15）：有字幕就直接當逐字稿，不做語音辨識。"""
     check_content_length(request)
     youtube_id, youtube_title = None, None
+    try:
+        subtitle_file = read_subtitle_upload(subtitle)
+    except HTTPException:
+        file.file.close()
+        raise
     try:
         with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             get_course_for_manage(cur, course_id, user)
@@ -109,8 +118,33 @@ def upload_video(course_id: int, request: Request, user: ManageUser,
         file.file.close()
         raise
     result = store_upload(course_id, user, file, title, speech_language,
-                          youtube_id=youtube_id, fallback_title=youtube_title)
+                          youtube_id=youtube_id, fallback_title=youtube_title, subtitle_file=subtitle_file)
     return {"video": result["video"], "duplicate": result["duplicate"]}
+
+
+def read_subtitle_upload(subtitle: UploadFile | None) -> tuple[str, bytes] | None:
+    """檢查教師附的字幕檔：.srt／.vtt、2 MB 以內、至少有一句帶時間的字幕。回傳（副檔名, 內容）。"""
+    if subtitle is None or not (subtitle.filename or "").strip():
+        return None
+    try:
+        ext = Path(subtitle.filename).suffix.lower()
+        if ext not in subtitles.SUBTITLE_EXT:
+            raise _err(400, "subtitle_invalid", "字幕檔只接受 .srt 或 .vtt")
+        data = subtitle.file.read(subtitles.MAX_SUBTITLE_BYTES + 1)
+        if len(data) > subtitles.MAX_SUBTITLE_BYTES:
+            raise _err(400, "subtitle_invalid", "字幕檔超過 2 MB")
+        tmp = Path(storage_dirs()[1]) / f"{uuid.uuid4().hex}{ext}"
+        try:
+            tmp.write_bytes(data)
+            if not subtitles.read_subtitle_file(tmp):
+                raise _err(400, "subtitle_invalid", "字幕檔裡沒有讀到帶時間的字幕")
+        except PipelineError as e:
+            raise _err(400, "subtitle_invalid", e.message)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return ext, data
+    finally:
+        subtitle.file.close()
 
 
 def check_youtube_unused(cur, course_id: int, youtube_id: str) -> None:
@@ -135,7 +169,8 @@ def check_content_length(request: Request) -> None:
 
 
 def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speech_language: str,
-                 youtube_id: str | None = None, fallback_title: str | None = None) -> dict:
+                 youtube_id: str | None = None, fallback_title: str | None = None,
+                 subtitle_file: tuple[str, bytes] | None = None) -> dict:
     """接收一個影片檔、檢查、存檔並掛到課程（單檔上傳與批次上傳共用）。不合格時丟出 HTTPException。
 
     youtube_id：教師附上的 YouTube 影片（已確認存在、未被其他影片使用）；fallback_title：沒填標題時使用。
@@ -206,6 +241,12 @@ def store_upload(course_id: int, user: dict, file: UploadFile, title: str, speec
                 else:
                     video_id = row["video_id"]
                     os.replace(tmp_path, final_path)
+                    if subtitle_file:
+                        # 字幕檔跟影片檔放在一起；重複上傳同一支影片時沿用既有影片，不更換字幕
+                        sub_path = videos_dir / f"{file_hash}{subtitle_file[0]}"
+                        sub_path.write_bytes(subtitle_file[1])
+                        cur.execute("UPDATE videos SET subtitle_path = %s WHERE video_id = %s",
+                                    (str(sub_path), video_id))
                     cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))  # commit 時才送出
 
                 cur.execute(
@@ -283,34 +324,40 @@ def retry_video(video_id: int, user: ManageUser):
 
 
 class VideoUpdate(BaseModel):
-    speech_language: str
+    speech_language: str | None = None
+    transcript_mode: str | None = None      # auto＝有字幕先用字幕；speech＝一律語音辨識（v0.15）
 
 
 @router.patch("/videos/{video_id}")
 def update_video(video_id: int, body: VideoUpdate, user: ManageUser):
-    """更改影片語言並重新辨識：刪除舊逐字稿，放回佇列（選錯語言時用；重複上傳無法重新選）。"""
-    if body.speech_language not in SPEECH_LANGUAGES:
+    """更改影片語言或逐字稿來源並重新產生逐字稿：刪除舊逐字稿，放回佇列（選錯語言、字幕品質不好時用）。"""
+    if body.speech_language is not None and body.speech_language not in SPEECH_LANGUAGES:
         raise _err(400, "invalid_language", "影片語言只能是中文、英文或中英混合")
+    if body.transcript_mode is not None and body.transcript_mode not in ("auto", "speech"):
+        raise _err(400, "invalid_mode", "逐字稿來源只能是 auto 或 speech")
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         video = get_video_for_manage(cur, video_id, user)
+        lang = body.speech_language or video["speech_language"]
+        mode = body.transcript_mode or video["transcript_mode"]
         if video["status"] in ("queued", "processing"):
             raise _err(409, "video_busy", "影片處理中，完成或失敗後才能更改語言")
         if video["source_type"] == "upload" and not Path(video["file_path"]).exists():
             raise _err(409, "source_missing", "原始影片檔已不存在，請重新上傳")
         # 先以條件式 UPDATE 改狀態（同時鎖住這筆），確定沒被 worker 搶走才刪舊逐字稿
         cur.execute(
-            """UPDATE videos SET speech_language = %s, status = 'queued', queued_at = now(), error_code = NULL,
+            """UPDATE videos SET speech_language = %s, transcript_mode = %s, transcript_source = NULL,
+                                 status = 'queued', queued_at = now(), error_code = NULL,
                                  error_message = NULL, failed_at = NULL, completed_at = NULL, updated_at = now(),
                                  slides_status = NULL, slides_error = NULL
                WHERE video_id = %s AND status IN ('completed', 'failed')""",
-            (body.speech_language, video_id),
+            (lang, mode, video_id),
         )
         if cur.rowcount == 0:
             raise _err(409, "video_busy", "影片處理中，完成或失敗後才能更改語言")
         cur.execute("DELETE FROM segments WHERE video_id = %s", (video_id,))
         qa.clear_faqs_for_video(cur, video_id)
         cur.execute("SELECT pg_notify(%s, %s)", (NOTIFY_CHANNEL, str(video_id)))
-    return {"status": "queued", "speech_language": body.speech_language}
+    return {"status": "queued", "speech_language": lang, "transcript_mode": mode}
 
 
 # ---------------------------------------------------------------- 掛載、解除掛載、刪除（FR-11）
@@ -406,11 +453,12 @@ def delete_video(video_id: int, user: ManageUser):
         youtube_queued = youtube.queue_deletion(cur, video, user["user_id"])
         cur.execute("DELETE FROM videos WHERE video_id = %s", (video_id,))
     # 交易已提交才刪本機檔案；同一個檔案只會對應一支影片（file_hash 唯一）
-    if video["source_type"] == "upload" and video["file_path"]:
-        try:
-            resolve_path(video["file_path"]).unlink(missing_ok=True)
-        except OSError:
-            pass
+    for path in (video["file_path"] if video["source_type"] == "upload" else None, video.get("subtitle_path")):
+        if path:
+            try:
+                resolve_path(path).unlink(missing_ok=True)
+            except OSError:
+                pass
     return {"ok": True, "youtube_deletion_queued": youtube_queued}
 
 

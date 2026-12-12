@@ -41,7 +41,7 @@ def claim(conn) -> dict | None:
                WHERE video_id = (SELECT video_id FROM videos WHERE status = 'queued'
                                  ORDER BY queued_at FOR UPDATE SKIP LOCKED LIMIT 1)
                RETURNING video_id, title, source_type, file_path, duration_sec, speech_language, attempt_count,
-                         slides_status, completed_at"""
+                         slides_status, completed_at, transcript_mode, subtitle_path"""
         )
         return cur.fetchone()
 
@@ -61,6 +61,37 @@ def fail(conn, video_id: int, code: str, message: str) -> None:
         log.exception("video %s: failure email error", video_id)
 
 
+def subtitle_sentences(video: dict, src: Path, workdir: Path) -> tuple[list, str | None]:
+    """字幕優先（v0.15）：依序試教師上傳的字幕檔、影片內的字幕軌、燒在畫面上的字幕。
+    回傳（句子, 來源）；都沒有可用的字幕時回傳（[], None），改做語音辨識。字幕失敗不讓影片失敗。"""
+    from .pipeline import burned, subtitles
+
+    vid = video["video_id"]
+    if video.get("transcript_mode", "auto") != "auto":
+        return [], None
+    sub_path = Path(video["subtitle_path"]) if video.get("subtitle_path") else None
+    if sub_path and sub_path.exists():
+        try:
+            found = subtitles.finalize(subtitles.read_subtitle_file(sub_path))
+            if subtitles.usable(found):
+                return found, "file"
+            log.warning("video %s: uploaded subtitle file has too little text", vid)
+        except PipelineError as e:
+            log.warning("video %s: subtitle file unusable %s", vid, e.message)
+    found = subtitles.finalize(subtitles.from_tracks(src, workdir, video["speech_language"]))
+    if subtitles.usable(found):
+        return found, "track"
+    if settings.burned_subtitles_enabled:
+        try:
+            log.info("video %s: checking for burned-in subtitles", vid)
+            found = subtitles.finalize(burned.extract_burned(src, workdir, float(video["duration_sec"] or 0)))
+            if subtitles.usable(found):
+                return found, "burned"
+        except PipelineError as e:
+            log.warning("video %s: burned subtitles failed %s - %s", vid, e.code, e.message)
+    return [], None
+
+
 def transcribe_to_segments(conn, video: dict) -> int:
     from .pipeline import stt   # faster-whisper 只在需要時載入
 
@@ -71,11 +102,16 @@ def transcribe_to_segments(conn, video: dict) -> int:
         raise PipelineError("source_missing", "原始影片檔已不存在，請重新上傳")
 
     with tempfile.TemporaryDirectory(prefix="ff-") as tmp:
-        wav = Path(tmp) / "audio.wav"
-        log.info("video %s: extracting audio", video["video_id"])
-        stt.extract_audio(src, wav, float(video["duration_sec"] or 0))
-        log.info("video %s: transcribing (%s)", video["video_id"], video["speech_language"])
-        sentences = stt.transcribe(wav, video["speech_language"])
+        sentences, source = subtitle_sentences(video, src, Path(tmp))
+        if source:
+            log.info("video %s: using %s subtitles (%d sentences), skipping speech recognition",
+                     video["video_id"], source, len(sentences))
+        else:
+            wav = Path(tmp) / "audio.wav"
+            log.info("video %s: extracting audio", video["video_id"])
+            stt.extract_audio(src, wav, float(video["duration_sec"] or 0))
+            log.info("video %s: transcribing (%s)", video["video_id"], video["speech_language"])
+            sentences, source = stt.transcribe(wav, video["speech_language"]), "speech"
 
     chunks = chunk_sentences(sentences, settings.chunk_max_chars, settings.chunk_max_sentences,
                              settings.chunk_max_seconds)
@@ -85,8 +121,8 @@ def transcribe_to_segments(conn, video: dict) -> int:
     with conn.transaction():
         # 重新辨識時投影片片段也一併清掉、重新擷取（seq 接在逐字稿後面）
         conn.execute("DELETE FROM segments WHERE video_id = %s", (video["video_id"],))
-        conn.execute("UPDATE videos SET slides_status = NULL, slides_error = NULL WHERE video_id = %s",
-                     (video["video_id"],))
+        conn.execute("UPDATE videos SET slides_status = NULL, slides_error = NULL, transcript_source = %s "
+                     "WHERE video_id = %s", (source, video["video_id"]))
         with conn.cursor() as cur:
             cur.executemany(
                 """INSERT INTO segments (video_id, seq, start_sec, end_sec, text, language)

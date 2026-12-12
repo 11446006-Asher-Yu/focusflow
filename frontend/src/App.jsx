@@ -16,6 +16,7 @@ import Register from './pages/Register.jsx'
 import StudentCoursePage from './pages/StudentCoursePage.jsx'
 import TeachHome, { TeachSession } from './pages/TeachPage.jsx'
 import PracticeHome, { PracticeSetPage } from './pages/PracticePage.jsx'
+import QuizHome from './pages/QuizPage.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
 
 // 只允許特定角色進入；未登入導回登入頁，角色不符導回自己的首頁
@@ -82,6 +83,7 @@ export default function App() {
           <Route path="/teach/:sessionId" element={<RequireAuth><TeachSession /></RequireAuth>} />
           <Route path="/courses/:courseId/practice" element={<RequireAuth><PracticeHome /></RequireAuth>} />
           <Route path="/practice/:setId" element={<RequireAuth><PracticeSetPage /></RequireAuth>} />
+          <Route path="/courses/:courseId/quiz" element={<RequireAuth><QuizHome /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

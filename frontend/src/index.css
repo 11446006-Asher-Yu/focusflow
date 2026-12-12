@@ -594,3 +594,36 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 .watch-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .watch-split.with-ask .ask-dock { min-height: 440px; }
 @media (max-width: 900px) { .watch-split.with-ask .ask-dock { min-height: 0; } }
+
+/* v0.16 老師出的「教 AI 學弟」題目 */
+.assign-card { border-left: 4px solid var(--primary); }
+.assign-list li { flex-wrap: wrap; gap: 8px; }
+.assign-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.assign-row { display: block !important; }
+.assign-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.assign-detail { margin-top: 10px; padding: 10px 12px; background: var(--primary-soft); border-radius: 8px; }
+
+/* v0.17 練習區設定、觀念測驗 */
+.area-options { display: grid; gap: 10px; margin: 8px 0; }
+.area-option { display: flex !important; flex-direction: row !important; gap: 10px; align-items: flex-start;
+  padding: 10px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; cursor: pointer; }
+.area-option input { margin-top: 4px; width: auto; }
+.area-option > span { display: flex; flex-direction: column; gap: 2px; }
+.quiz-q { padding: 14px 0; border-top: 1px solid var(--border, #e5e7eb); }
+.quiz-q:first-of-type { border-top: 0; }
+.quiz-q .prompt { white-space: pre-wrap; margin: 4px 0 8px; }
+.quiz-options { display: grid; gap: 6px; margin: 6px 0; }
+.quiz-options label { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; cursor: pointer; }
+.quiz-options label.right { border-color: #16a34a; background: #f0fdf4; }
+.quiz-options label.wrong { border-color: #dc2626; background: #fef2f2; }
+.quiz-options input { width: auto; margin: 0; }
+.quiz-result { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: var(--primary-soft); }
+.quiz-result.ok-box { background: #f0fdf4; }
+.quiz-edit { display: grid; gap: 8px; padding: 12px; margin: 8px 0; border-radius: 8px; background: var(--primary-soft); }
+.quiz-edit .opt-row { display: flex; gap: 8px; align-items: center; }
+.quiz-edit .opt-row input[type=text] { flex: 1; }
+.quiz-edit .opt-row input[type=radio] { width: auto; }
+.chip-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 4px;
+  padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.9em; cursor: pointer; }
+.chip-check input { width: auto; margin: 0; }
