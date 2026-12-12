@@ -14,32 +14,45 @@
   background: none;
   box-shadow: none;
 }
-.avatar-head .avatar-eye { top: 44%; width: 24%; height: 25%; }
-.avatar-head[data-eyes="wide"] .avatar-eye { top: 42%; width: 27%; height: 30%; }
-.avatar-head[data-eyes="sleepy"] .avatar-eye { top: 51%; height: 13%; }
-.avatar-head[data-eyes="soft"] .avatar-eye { top: 47%; height: 20%; }
-.character-figure:is([data-facing="left"],[data-facing="right"]) .avatar-eye { width: 27%; }
+.avatar-head .avatar-eye { top: 43%; width: 25%; height: 23%; }
+.avatar-head[data-eyes="wide"] .avatar-eye { top: 40%; width: 28%; height: 27%; }
+.avatar-head[data-eyes="sleepy"] .avatar-eye { top: 49%; height: 14%; }
+.avatar-head[data-eyes="soft"] .avatar-eye { top: 46%; height: 18%; }
 .avatar-eye::after { content: none; }
 .avatar-eye-open, .avatar-eye-closed { inset: 0; }
 .avatar-eye-open {
-  inset: 4% 8% 2%;
-  border-radius: 49% 49% 48% 48% / 46% 46% 52% 52%;
-  background: url('./parts/iris-painted.png') center / 108% 103% no-repeat;
-  box-shadow: inset 0 1px #422b30ac;
+  overflow: hidden;
+  border-radius: 47% 48% 41% 44% / 60% 59% 46% 44%;
+  background: linear-gradient(170deg, #dccebf, #fff3e3 58%, #f7e9d9);
+  border-top: 1px solid #513742;
+  box-shadow: inset 0 -1px #b3988f45;
+  transform-origin: 50% 84%;
 }
-.avatar-eye-open::after {
+.avatar-iris {
+  top: -10%;
+  left: calc(18% + var(--avatar-look, 0%));
+  width: 64%;
+  height: 105%;
+  border-radius: 49% 49% 48% 48%;
+  background:
+    radial-gradient(ellipse at 49% 45%, #30242c 0 26%, transparent 34%),
+    linear-gradient(155deg, color-mix(in srgb, var(--avatar-iris), #241825 37%),
+                    var(--avatar-iris) 67%, color-mix(in srgb, var(--avatar-iris), #efbf9a 28%));
+}
+.avatar-iris::after {
   content: "";
   position: absolute;
-  inset: 3% 14% 4%;
+  top: 30%;
+  left: 30%;
+  width: 17%;
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--avatar-iris);
-  opacity: .9;
-  mix-blend-mode: color;
-  mask-image: radial-gradient(ellipse 51% 51% at 50% 55%, #000 0 79%, transparent 99%);
+  background: #fff6e4b0;
 }
 .avatar-eye-closed {
-  inset: 30% 2% 13%;
-  background: url('./parts/eye-closed.png') center / 100% 100% no-repeat;
+  inset: 38% 7% 16%;
+  border-bottom: 1px solid color-mix(in srgb, var(--avatar-hair-color), #68454b 50%);
+  border-radius: 0 0 60% 60%;
   opacity: 0;
 }
 .avatar-head[data-eyes="wink"] .avatar-eye-right,
@@ -52,6 +65,23 @@
 .avatar-head[data-eyes="smile"] .avatar-eye-open { display: none; }
 .avatar-head[data-eyes="wink"] .avatar-eye-right .avatar-eye-closed,
 .avatar-head[data-eyes="smile"] .avatar-eye-closed { opacity: 1; animation: none; scale: 1 -1; }
+
+.avatar-head[data-mouth="smile"] .avatar-mouth {
+  top: 78%;
+  height: 7%;
+  border-radius: 12% 12% 60% 60% / 18% 18% 100% 100%;
+  background: #93535e;
+}
+.avatar-head[data-mouth="neutral"] .avatar-mouth {
+  top: 80%;
+  height: 3%;
+  background: #986267;
+}
+.avatar-head[data-mouth="grin"] .avatar-mouth {
+  top: 76%;
+  height: 11%;
+  background: linear-gradient(#fbecd8 0 28%, #925261 32% 100%);
+}
 
 .avatar-hair-front::before, .avatar-hair-back > .avatar-hair-art {
   content: "";
@@ -131,6 +161,82 @@
 .character-figure[data-facing="up"]
   .avatar-head:is([data-hair="crop"], [data-hair="swept"], [data-hair="bob"], [data-hair="waves"]) .avatar-face {
   inset: 49% 30% 26%;
+}
+
+.character-figure[data-facing="left"] {
+  --profile-start: 11%;
+  --profile-end: 27%;
+  --profile-cheek: 34% 55% 46% 55% / 42% 46% 52% 62%;
+  --left-eye: 8%;
+  --right-eye: 37%;
+  --nose-x: 28%;
+  --mouth-x: 28%;
+  --avatar-look: -7%;
+}
+.character-figure[data-facing="right"] {
+  --profile-start: 27%;
+  --profile-end: 11%;
+  --profile-cheek: 55% 34% 55% 46% / 46% 42% 62% 52%;
+  --left-eye: 37%;
+  --right-eye: 8%;
+  --nose-x: 66%;
+  --mouth-x: 57%;
+  --avatar-look: 7%;
+}
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-face {
+  inset: 27% var(--profile-end) 13% var(--profile-start);
+  border-radius: var(--profile-cheek);
+}
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-head[data-face="long"] .avatar-face { bottom: 8%; }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-head[data-face="round"] .avatar-face { border-radius: 45% 45% 47% 47%; }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-head[data-face="square"] .avatar-face { border-end-start-radius: 30%; border-end-end-radius: 30%; }
+.character-figure:is([data-facing="left"], [data-facing="right"]) :is(.avatar-eye-left, .avatar-brow-left) { left: var(--left-eye); }
+.character-figure:is([data-facing="left"], [data-facing="right"]) :is(.avatar-eye-right, .avatar-brow-right) { right: var(--right-eye); }
+.character-figure[data-facing="left"] :is(.avatar-eye-left, .avatar-brow-left),
+.character-figure[data-facing="right"] :is(.avatar-eye-right, .avatar-brow-right) { scale: .64 .8; }
+.character-figure[data-facing="left"] .avatar-ear-left,
+.character-figure[data-facing="right"] .avatar-ear-right { visibility: hidden; }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-nose { left: var(--nose-x); }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-mouth { left: var(--mouth-x); }
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-facewear { inset-inline: 11%; }
+
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-head[data-hair="waves"] {
+  --painted-hair: url('./parts/hair-waves-side.png');
+  --painted-hair-inset: 4% 8% -17% -1%;
+}
+.character-figure[data-facing="left"] .avatar-head[data-hair="waves"] {
+  --painted-hair-inset: 4% -1% -17% 8%;
+}
+.character-figure[data-facing="left"] .avatar-head[data-hair="waves"] .avatar-hair-front { transform: scaleX(-1); }
+.character-figure[data-facing="right"] .avatar-head[data-hair="waves"] .avatar-hair-front { transform: none; }
+.character-figure[data-facing="up"] .avatar-head[data-hair="waves"] {
+  --painted-hair: url('./parts/hair-waves-rear.png');
+  --painted-hair-inset: 2% 0 -19%;
+}
+.character-figure[data-facing="up"] .avatar-head[data-hair="waves"] .avatar-hair-front {
+  mask: var(--painted-hair) center / 100% 100% no-repeat;
+}
+
+.character-portrait .avatar-head[data-headwear="beret"] { inset-block-start: 7%; }
+.avatar-head[data-headwear="beret"] .avatar-hat {
+  inset: -6% 10% 64%;
+  border-radius: 0;
+  transform: none;
+  background: url('./parts/beret-front.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 .65px .6px #42212c66);
+}
+.character-figure[data-facing="up"] .avatar-head[data-headwear="beret"] .avatar-hat {
+  inset: -6% 12% 64%;
+  background-image: url('./parts/beret-rear.png');
+}
+.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-head[data-headwear="beret"] .avatar-hat {
+  background-image: url('./parts/beret-side.png');
+}
+.character-figure[data-facing="right"] .avatar-head[data-headwear="beret"] .avatar-hat { inset: -5% 14% 62% 7%; }
+.character-figure[data-facing="left"] .avatar-head[data-headwear="beret"] .avatar-hat {
+  inset: -5% 7% 62% 14%;
+  transform: scaleX(-1);
 }
 
 .character-figure:is([data-top="cardigan"], [data-top="sweater"]) :is(.avatar-top, .avatar-arm)::after {

@@ -80,6 +80,14 @@ const GRID_NEIGHBORS = [[0, -1], [-1, 0], [0, 1], [1, 0], [-1, -1], [1, -1], [-1
 const gridKey = ({ x, y }) => y * 100 + x
 const mapDistance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ASPECT)
 
+export function mapTravel(from, to) {
+  const distance = mapDistance(from, to)
+  return distance ? {
+    distance,
+    direction: { x: (to.x - from.x) / distance, y: (to.y - from.y) / (distance * ASPECT) },
+  } : null
+}
+
 function gridAnchor(position) {
   const x = Math.round(position.x)
   const y = Math.round(position.y)
@@ -200,6 +208,10 @@ export function residentPose(scene, seconds, phase = 0) {
     y: scene.npc.y + from.y + (to.y - from.y) * progress,
     facing: progress > 0 ? to.facing : from.facing,
     walking: progress > 0,
+    travel: mapTravel(scene.npc, {
+      x: scene.npc.x + (to.x - from.x) * progress,
+      y: scene.npc.y + (to.y - from.y) * progress,
+    }),
   }
   return walkable(target) ? target : { ...scene.npc, facing: 'down', walking: false }
 }

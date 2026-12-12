@@ -169,8 +169,6 @@
 .character-figure[data-bottom="flared"] .avatar-legs { clip-path: polygon(10% 0,90% 0,100% 100%,56% 100%,50% 21%,44% 100%,0 100%); }
 
 .avatar-foot { top: 86%; width: 24%; height: 10%; border-radius: 33% 38% 16% 22%; background: var(--avatar-shoe-color); }
-.avatar-foot-left { left: 21%; }
-.avatar-foot-right { right: 21%; }
 .character-figure[data-shoes="sneakers"] .avatar-foot { box-shadow: inset 0 -3px #f3e8c9; }
 .character-figure[data-shoes="boots"] .avatar-foot, .character-figure[data-shoes="high"] .avatar-foot { top: 81%; height: 15%; border-radius: 14% 18% 17% 20%; }
 .character-figure[data-shoes="high"] .avatar-foot { background: repeating-linear-gradient(180deg,var(--avatar-shoe-color) 0 32%,#f3e8c9 32% 40%); }
@@ -398,12 +396,7 @@
 
 .character-figure[data-facing="left"] { --avatar-turn: -1; }
 .character-figure[data-facing="right"] { --avatar-turn: 1; }
-.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-face { transform: translateX(calc(16% * var(--avatar-turn))) scaleX(.82); }
 .character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-hair-front { transform: translateX(calc(8% * var(--avatar-turn))) scaleX(.91); }
-.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-nose,
-.character-figure:is([data-facing="left"], [data-facing="right"]) .avatar-mouth { transform: translateX(calc(108% * var(--avatar-turn))); }
-.character-figure[data-facing="left"] :is(.avatar-eye-right, .avatar-brow-right, .avatar-ear-left),
-.character-figure[data-facing="right"] :is(.avatar-eye-left, .avatar-brow-left, .avatar-ear-right) { visibility: hidden; }
 .character-figure[data-facing="left"] .avatar-arm-left, .character-figure[data-facing="right"] .avatar-arm-right { opacity: .7; }
 .character-figure[data-facing="up"] .avatar-face { inset: 28% 25% 8%; background: var(--skin-shadow); }
 .character-figure[data-facing="up"] .avatar-face > :not(.avatar-ear) { visibility: hidden; }

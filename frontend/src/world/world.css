@@ -120,8 +120,6 @@
   filter: saturate(.87) drop-shadow(0 .8px rgba(55, 44, 26, .35));
 }
 
-.world-resident { transition: left .09s linear, top .09s linear; }
-
 .world-player-marker::before, .world-actor-motion::before {
   content: "";
   position: absolute;
@@ -160,8 +158,6 @@
 .world-speed { display: grid; gap: 2px; font-size: 12px; color: var(--world-muted); }
 .world-speed select { min-width: 0; width: 100%; padding: 4px 7px; font-size: 14px; }
 .world-walk-notice:not(:empty) { padding: 5px 9px; color: var(--world-ink); font-size: 13px; }
-.world-player-marker[data-pace="gentle"] .character-figure { --stride-duration: .92s; }
-.world-player-marker[data-pace="slow"] .character-figure { --stride-duration: .78s; }
 .world-controls-info { display: grid; gap: 2px; color: var(--world-muted); }
 .world-location { display: inline-flex; gap: 5px; align-items: center; color: var(--world-ink); font-size: 14px; }
 .world-talk { background: var(--world-leaf); color: #fffdf1; padding: 7px 10px; font-size: 14px; }
@@ -179,10 +175,6 @@
 .world-preview-label { display: inline-block; margin-top: 5px; }
 .course-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .course-campus-link { display: inline-flex; align-items: center; gap: 5px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .world-resident { transition: none; }
-}
 
 .world-scene { display: grid; gap: 12px; padding: 16px; }
 .world-scene h2 { margin: 0; color: var(--world-ink); font-size: 22px; scroll-margin-top: 96px; }

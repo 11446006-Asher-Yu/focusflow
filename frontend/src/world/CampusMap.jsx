@@ -4,14 +4,21 @@ import { CharacterFigure } from '../character/CharacterPortrait.jsx'
 import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
 import {
-  advanceTo, DEFAULT_PACE, fitMapCamera, movementKey, nearbyScene, pointOnMap, residentPose,
+  advanceTo, DEFAULT_PACE, fitMapCamera, mapTravel, movementKey, nearbyScene, pointOnMap, residentPose,
   routeTo, spawnAt, WALK_SPEEDS, walk, walkable,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 
+const groundScale = (y) => .72 + .004 * y
+
 function markerStyle({ x, y }) {
-  return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': .72 + .004 * y, zIndex: Math.floor(y) }
+  return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(y) }
+}
+
+function gaitOnMap(travel, mapWidth, actorWidth, y) {
+  if (!travel || !mapWidth || !actorWidth) return null
+  return { ...travel, distance: travel.distance * mapWidth / (100 * actorWidth * groundScale(y)) }
 }
 
 function arrivalAt(scene, previous, visitKey) {
@@ -22,7 +29,7 @@ function arrivalAt(scene, previous, visitKey) {
   return spawnAt(scene)
 }
 
-const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
+const ResidentAvatars = memo(function ResidentAvatars({ cast, mapWidth, actorWidth }) {
   const [elapsed, setElapsed] = useState(0)
 
   useEffect(() => {
@@ -31,7 +38,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
     const start = performance.now()
     const interval = window.setInterval(() => {
       if (!document.hidden) setElapsed((performance.now() - start) / 1000)
-    }, 75)
+    }, 32)
     return () => window.clearInterval(interval)
   }, [])
 
@@ -41,7 +48,8 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
       <span key={place.id} className="world-resident" style={markerStyle(pose)} aria-hidden="true">
         <span className="world-actor-motion">
           <CharacterFigure appearance={cast[place.host].appearance} facing={pose.facing}
-            walking={pose.walking} blinkPhase={index + 1.3} animated />
+            walking={pose.walking} gait={gaitOnMap(pose.travel, mapWidth, actorWidth, pose.y)}
+            blinkPhase={index + 1.3} animated />
         </span>
       </span>
     )
@@ -53,6 +61,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
   const [walking, setWalking] = useState(false)
+  const [travel, setTravel] = useState(null)
   const [overview, setOverview] = useState(false)
   const [pace, setPace] = useState(() => {
     const saved = recallCampus(paceKey).pace
@@ -67,20 +76,25 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
   const lastSaved = useRef(0)
   const viewport = useRef(null)
   const plane = useRef(null)
+  const playerMarker = useRef(null)
   const [size, setSize] = useState(null)
   const interaction = nearbyScene(position, SCENES)
   const camera = size && fitMapCamera(position, size, overview)
 
   useLayoutEffect(() => {
     const node = viewport.current
+    const figure = playerMarker.current.firstElementChild
     function measure() {
       const { width, height } = node.getBoundingClientRect()
-      if (!width || !height) return
-      setSize((current) => current?.width === width && current.height === height ? current : { width, height })
+      const actorWidth = Number.parseFloat(window.getComputedStyle(figure).width)
+      if (!width || !height || !actorWidth) return
+      setSize((current) => current?.width === width && current.height === height && current.actorWidth === actorWidth
+        ? current : { width, height, actorWidth })
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
+    observer.observe(figure)
     return () => observer.disconnect()
   }, [expanded])
 
@@ -91,8 +105,15 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
   }, [])
 
   const updatePosition = useCallback((next) => {
-    const moving = next.x !== player.current.x || next.y !== player.current.y
-    if (next.x !== player.current.x || next.y !== player.current.y || next.facing !== player.current.facing) {
+    const step = mapTravel(player.current, next)
+    const moving = Boolean(step)
+    if (step) {
+      setTravel((current) => {
+        const alignment = current && (current.direction.x * step.direction.x + current.direction.y * step.direction.y)
+        return { direction: step.direction, distance: (alignment > .88 ? current.distance : 0) + step.distance }
+      })
+    }
+    if (moving || next.facing !== player.current.facing) {
       player.current = next
       setPosition(next)
       if (Date.now() - lastSaved.current > 200) {
@@ -103,6 +124,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
     if (moving !== motion.current) {
       motion.current = moving
       setWalking(moving)
+      if (!moving) setTravel(null)
     }
   }, [visitKey, scene.id])
 
@@ -167,6 +189,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
       } else if (motion.current) {
         motion.current = false
         setWalking(false)
+        setTravel(null)
       }
       previous = now
       frame = requestAnimationFrame(animate)
@@ -231,10 +254,11 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, paceKey, e
           ))}
         </nav>
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
-        <ResidentAvatars cast={cast} />
-        <span className="world-player-marker" data-facing={position.facing} data-walking={walking} data-pace={pace}
+        <ResidentAvatars cast={cast} mapWidth={camera?.width} actorWidth={size?.actorWidth} />
+        <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
-          <CharacterFigure appearance={cast.player.appearance} facing={position.facing} walking={walking} animated />
+          <CharacterFigure appearance={cast.player.appearance} facing={position.facing} walking={walking}
+            gait={gaitOnMap(travel, camera?.width, size?.actorWidth, position.y)} animated />
           <span className="world-player-label">你</span>
         </span>
         </div>

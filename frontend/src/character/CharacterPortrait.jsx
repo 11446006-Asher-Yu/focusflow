@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { FACING_VECTOR, walkingPose, walkingStyle } from './avatarGait.js'
 import { appearanceColors, normalizeAppearance } from './appearance.js'
 import './character.css'
 import './avatar-layers.css'
@@ -26,7 +28,7 @@ function AvatarHead({ item }) {
         <span className="avatar-ear avatar-ear-right" />
         {['left', 'right'].map((side) => (
           <span className={`avatar-eye avatar-eye-${side}`} key={side}>
-            <span className="avatar-eye-open" />
+            <span className="avatar-eye-open"><span className="avatar-iris" /></span>
             <span className="avatar-eye-closed" />
           </span>
         ))}
@@ -57,32 +59,57 @@ export default function CharacterPortrait({ appearance, preview = false }) {
   )
 }
 
-export function CharacterFigure({ appearance, facing = 'down', walking = false, animated = false, blinkPhase = 0 }) {
+function usePreviewDistance(active) {
+  const [distance, setDistance] = useState(0)
+  useEffect(() => {
+    if (!active || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let frame
+    const start = performance.now()
+    function advance(now) {
+      setDistance((now - start) / 1000 * .7)
+      frame = requestAnimationFrame(advance)
+    }
+    frame = requestAnimationFrame(advance)
+    return () => cancelAnimationFrame(frame)
+  }, [active])
+  return distance
+}
+
+export function CharacterFigure({
+  appearance, facing = 'down', walking = false, animated = false, blinkPhase = 0, gait = null, speaking = false,
+}) {
   const item = normalizeAppearance(appearance)
+  const previewDistance = usePreviewDistance(walking && animated && !gait)
+  const pose = walking && animated && walkingPose(gait?.distance ?? previewDistance, gait?.direction ?? FACING_VECTOR[facing])
   return (
     <span
       className="character-figure"
       data-facing={facing}
       data-walking={walking}
       data-animated={animated}
+      data-speaking={speaking}
       data-top={item.top}
       data-bottom={item.bottom}
       data-shoes={item.shoes}
       data-accessory={item.accessory}
-      style={{ ...appearanceColors(item), '--blink-phase': `${-blinkPhase}s` }}
+      style={{ ...appearanceColors(item), ...pose && walkingStyle(pose), '--blink-phase': `${-blinkPhase}s` }}
       aria-hidden="true"
     >
-      <span className="avatar-backpack" />
+      {['left', 'right'].map((side) => (
+        <span className={`avatar-step avatar-step-${side}`} key={side}>
+          <span className="avatar-shin" />
+          <span className="avatar-foot" />
+        </span>
+      ))}
       <span className="avatar-legs" />
-      <span className="avatar-shin avatar-shin-left" />
-      <span className="avatar-shin avatar-shin-right" />
-      <span className="avatar-foot avatar-foot-left" />
-      <span className="avatar-foot avatar-foot-right" />
-      <span className="avatar-arm avatar-arm-left" />
-      <span className="avatar-arm avatar-arm-right" />
-      <span className="avatar-top"><span className="avatar-top-detail" /></span>
-      <span className="avatar-chest-accessory" />
-      <AvatarHead item={item} />
+      <span className="avatar-torso">
+        <span className="avatar-backpack" />
+        <span className="avatar-arm avatar-arm-left" />
+        <span className="avatar-arm avatar-arm-right" />
+        <span className="avatar-top"><span className="avatar-top-detail" /></span>
+        <span className="avatar-chest-accessory" />
+        <AvatarHead item={item} />
+      </span>
     </span>
   )
 }
