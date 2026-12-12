@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
@@ -47,7 +47,7 @@ function CastMember({ person, speaking }) {
   )
 }
 
-function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity }) {
+function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose }) {
   const title = useRef(null)
   useEffect(() => {
     if (!focusOnEntry) return
@@ -60,7 +60,10 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
   return (
     <section className="world-scene" aria-labelledby="world-scene-title">
-      <h2 id="world-scene-title" ref={title} tabIndex={-1}>{scene.title}</h2>
+      <div className="world-activity-header">
+        <h2 id="world-scene-title" ref={title} tabIndex={-1}>{scene.title}</h2>
+        {onClose && <button type="button" className="ghost" onClick={onClose}>關閉對話</button>}
+      </div>
       <ul className="world-cast" aria-label="在場人物">
         <CastMember person={cast.player} speaking={line.speaker === 'player'} />
         <CastMember person={cast[scene.host]} speaking={line.speaker === scene.host} />
@@ -98,52 +101,25 @@ const OPEN_CAMPUS = {
   resources: {},
 }
 
-function useCampusFullscreen() {
-  const screen = useRef(null)
-  const [expanded, setExpanded] = useState(false)
-
-  useEffect(() => {
-    function sync() { setExpanded(screen.current?.contains(document.fullscreenElement) ?? false) }
-    function onEscape(event) {
-      if (event.key === 'Escape' && !document.fullscreenElement) setExpanded(false)
-    }
-    document.addEventListener('fullscreenchange', sync)
-    window.addEventListener('keydown', onEscape)
-    return () => {
-      document.removeEventListener('fullscreenchange', sync)
-      window.removeEventListener('keydown', onEscape)
-    }
-  }, [])
-
-  async function toggle() {
-    if (document.fullscreenElement === screen.current) {
-      await document.exitFullscreen()
-      return
-    }
-    if (expanded) {
-      setExpanded(false)
-      return
-    }
-    try {
-      if (screen.current.requestFullscreen) {
-        await screen.current.requestFullscreen()
-        return
-      }
-    } catch {
-      // A window-filling view is also available on browsers without native fullscreen.
-    }
-    setExpanded(true)
-  }
-
-  return { screen, expanded, toggle }
-}
-
 function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listError }) {
   const { user } = useAuth()
   const [params] = useSearchParams()
   const [response, setResponse] = useState(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const { screen, expanded, toggle } = useCampusFullscreen()
+  const [expanded, setExpanded] = useState(true)
+  const fullscreenButton = useRef(null)
+
+  useEffect(() => {
+    if (!expanded) return
+    function onEscape(event) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.fullscreenElement) {
+        setExpanded(false)
+        fullscreenButton.current?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [expanded])
 
   useEffect(() => {
     if (!courseId) return
@@ -170,40 +146,42 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
   useEffect(() => { rememberCampus(visitKey, { scene: scene.id, step: step ?? null }) }, [visitKey, scene.id, step])
 
   return (
-    <Layout>
-      <div className={`course-world${expanded ? ' is-expanded' : ''}`} ref={screen}>
-        <nav className="world-back" aria-label="校園導覽">
-          <Link to={ROLE_HOME[user.role]}>← 我的課程</Link>
-          {back && world?.title && <Link to={back}>{world.title}</Link>}
-        </nav>
-        <header className="world-heading">
-          <div>
-            <h1>校園成果展</h1>
-            {preview && <span className="world-preview-label">教師預覽</span>}
-          </div>
-          <div className="world-heading-actions">
-            {courses?.length > 0 && (
-              <label>目前課程
-                <select value={selectedCourse} onChange={(event) => onSelectCourse(event.target.value)}>
-                  {courses.map(({ course_id, title }) => <option key={course_id} value={course_id}>{title}</option>)}
-                </select>
-              </label>
-            )}
-            <button type="button" className="ghost world-fullscreen" aria-pressed={expanded} onClick={toggle}>
-              {expanded ? '離開全螢幕' : '全螢幕'}
-            </button>
-          </div>
-        </header>
-        {listError && <p className="world-status" role="status">暫時無法載入課程，仍可在公共校園散步。</p>}
-        {result && !result.ok ? (
-          <div className="world-status">
-            <p className="error" role="alert">{errorMessage(result)}</p>
-            <button className="ghost" onClick={() => setLoadAttempt((count) => count + 1)}>重新載入</button>
-          </div>
-        ) : (
-          <WorldView key={courseId ?? 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
-            scene={scene} line={line} focusOnEntry={params.has('scene')} />
-        )}
+    <Layout hideNavigation={expanded}>
+      <div className={`course-world${expanded ? ' is-expanded' : ''}`}>
+        <div className="world-chrome">
+          <nav className="world-back" aria-label="校園導覽">
+            <Link to={ROLE_HOME[user.role]}>← 我的課程</Link>
+            {back && world?.title && <Link className="world-course-link" to={back}>{world.title}</Link>}
+          </nav>
+          <header className="world-heading">
+            <div>
+              <h1>校園成果展</h1>
+              {preview && <span className="world-preview-label">教師預覽</span>}
+            </div>
+            <div className="world-heading-actions">
+              {courses?.length > 0 && (
+                <label>目前課程
+                  <select value={selectedCourse} onChange={(event) => onSelectCourse(event.target.value)}>
+                    {courses.map(({ course_id, title }) => <option key={course_id} value={course_id}>{title}</option>)}
+                  </select>
+                </label>
+              )}
+              <button type="button" className="ghost world-fullscreen" ref={fullscreenButton}
+                aria-pressed={expanded} onClick={() => setExpanded((current) => !current)}>
+                {expanded ? '離開全螢幕' : '全螢幕地圖'}
+              </button>
+            </div>
+          </header>
+          {listError && <p className="world-status" role="status">暫時無法載入課程，仍可在公共校園散步。</p>}
+          {result && !result.ok && (
+            <div className="world-status">
+              <p className="error" role="alert">{errorMessage(result)}</p>
+              <button className="ghost" onClick={() => setLoadAttempt((count) => count + 1)}>重新載入</button>
+            </div>
+          )}
+        </div>
+        <WorldView key={courseId ?? 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
+          scene={scene} line={line} expanded={expanded} focusOnEntry={params.has('scene')} />
       </div>
     </Layout>
   )
@@ -243,13 +221,31 @@ export function CampusLandingPage() {
   )
 }
 
-function WorldView({ courseId, visitKey, user, world, scene, line, focusOnEntry }) {
+function WorldView({ courseId, visitKey, user, world, scene, line, expanded, focusOnEntry }) {
   const location = useLocation()
   const [active, setActive] = useState(null)
   const [opened, setOpened] = useState([])
+  const [dialogueOpen, setDialogueOpen] = useState(focusOnEntry)
+  const [menuOpen, setMenuOpen] = useState(false)
   const dialogue = useRef(null)
   const toolbar = useRef(null)
+  const menuButton = useRef(null)
+  const talkButton = useRef(null)
   const activities = activitiesFor(world.resources)
+  const available = Object.values(activities).filter(Boolean)
+  const showDialogue = !expanded || dialogueOpen
+  const showMenu = !expanded || menuOpen
+  const showActivityMenu = available.length > 0 && (!expanded || !active)
+
+  const openDialogue = useCallback(() => {
+    setMenuOpen(false)
+    setDialogueOpen(true)
+  }, [])
+
+  function closeDialogue() {
+    setDialogueOpen(false)
+    talkButton.current?.focus({ preventScroll: true })
+  }
 
   function open(id) {
     setOpened((current) => current.includes(id) ? current : [...current, id])
@@ -259,8 +255,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, focusOnEntry 
   function close() {
     setActive(null)
     requestAnimationFrame(() => {
-      const trigger = dialogue.current?.querySelector(`[data-trigger="${active}"]`)
-        ?? toolbar.current?.querySelector(`[data-trigger="${active}"]`)
+      const trigger = (showDialogue && dialogue.current?.querySelector(`[data-trigger="${active}"]`))
+        || (showMenu && toolbar.current?.querySelector(`[data-trigger="${active}"]`))
+        || menuButton.current
       trigger?.focus({ preventScroll: true })
     })
   }
@@ -272,17 +269,30 @@ function WorldView({ courseId, visitKey, user, world, scene, line, focusOnEntry 
   }
   return (
     <div className={`world-grid${active ? ' has-activity' : ''}`}>
-      <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink} visitKey={visitKey} />
+      <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
+        visitKey={visitKey} onTalk={openDialogue} talkButton={talkButton} />
       <div className="world-side">
-        {Object.values(activities).some(Boolean) && (
-          <nav className="world-activity-nav" ref={toolbar} aria-label="地圖中的學習活動">
-            {Object.values(activities).filter(Boolean).map(({ id, label }) => (
-              <button key={id} type="button" className="ghost" data-trigger={id} aria-pressed={active === id} onClick={() => open(id)}>{label}</button>
-            ))}
-          </nav>
+        {showActivityMenu && (
+          <div className="world-activity-menu">
+            {expanded && (
+              <button type="button" className="ghost world-menu-button" ref={menuButton}
+                aria-expanded={menuOpen} aria-controls="world-activity-nav" onClick={() => setMenuOpen((current) => !current)}>
+                學習活動
+              </button>
+            )}
+            <div hidden={!showMenu}>
+              <nav id="world-activity-nav" className="world-activity-nav" ref={toolbar} aria-label="地圖中的學習活動">
+                {available.map(({ id, label }) => (
+                  <button key={id} type="button" className="ghost" data-trigger={id} aria-pressed={active === id} onClick={() => open(id)}>{label}</button>
+                ))}
+              </nav>
+            </div>
+          </div>
         )}
-        <div hidden={Boolean(active)} ref={dialogue}>
-          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities} focusOnEntry={focusOnEntry && !active} onActivity={open} />
+        <div className="world-dialogue-panel" hidden={!showDialogue || Boolean(active)} ref={dialogue}>
+          <SceneDialogue scene={scene} line={line} cast={cast} activities={activities}
+            focusOnEntry={showDialogue && !active && (expanded || focusOnEntry)}
+            onActivity={open} onClose={expanded ? closeDialogue : undefined} />
         </div>
         {courseId && <WorldActivities active={active} opened={opened} courseId={courseId} firstVideo={world.resources.video}
           visitKey={visitKey} onClose={close} />}

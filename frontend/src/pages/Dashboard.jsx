@@ -20,7 +20,7 @@ export function useUnread() {
 const POLL_MS = 60_000
 
 // 共用外框：頂部列（身分、通知、姓名、登出）
-export function Layout({ children }) {
+export function Layout({ children, hideNavigation = false }) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -46,7 +46,7 @@ export function Layout({ children }) {
 
   return (
     <>
-      <header className="topbar">
+      {!hideNavigation && <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand-link" to="/"><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
           {user.role === 'student' && <TopSearch />}
@@ -56,7 +56,7 @@ export function Layout({ children }) {
           </Link>
           <UserMenu user={user} from={location.pathname} onLogout={logout} />
         </div>
-      </header>
+      </header>}
       <main>
         {user.must_change_password && (
           <p className="notice">

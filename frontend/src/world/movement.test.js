@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { followCamera, nearbyScene, movementKey, residentPose, spawnAt, walk, walkable } from './movement.js'
+import { fitMapCamera, nearbyScene, movementKey, residentPose, spawnAt, walk, walkable } from './movement.js'
 import { SCENES } from './story.js'
 
 test('every map entrance and resident can be reached on the floor', () => {
@@ -49,10 +49,36 @@ test('characters cannot cross buildings or jump past an obstacle after a stalled
   assert(right.x <= 95)
 })
 
-test('the follow camera centers the player where possible and clamps to the map edges', () => {
-  assert.deepEqual(followCamera({ x: 50, y: 50 }), { zoom: 2, left: -50, top: -50 })
-  assert.deepEqual(followCamera({ x: 5, y: 95 }), { zoom: 2, left: 0, top: -100 })
-  assert.deepEqual(followCamera({ x: 38, y: 61 }, true), { zoom: 1, left: 0, top: 0 })
+test('the follow camera fills portrait and wide viewports and clamps to the map edges', () => {
+  const aspect = 1672 / 941
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1920, height: 900 }]) {
+    const center = fitMapCamera({ x: 50, y: 50 }, viewport)
+    const width = center.width * center.zoom
+    const height = (center.width / aspect) * center.zoom
+    assert(width >= viewport.width)
+    assert(height >= viewport.height)
+    assert(Math.abs(center.left - (viewport.width - width) / 2) < 1e-7)
+    assert(Math.abs(center.top - (viewport.height - height) / 2) < 1e-7)
+
+    const start = fitMapCamera({ x: 0, y: 0 }, viewport)
+    assert.equal(start.left, 0)
+    assert.equal(start.top, 0)
+    const end = fitMapCamera({ x: 100, y: 100 }, viewport)
+    assert.equal(end.left, viewport.width - width)
+    assert.equal(end.top, viewport.height - height)
+  }
+})
+
+test('the overview fits the entire illustration without stretching it', () => {
+  const portrait = fitMapCamera({ x: 5, y: 95 }, { width: 390, height: 844 }, true)
+  assert.equal(portrait.width, 390)
+  assert.equal(portrait.zoom, 1)
+  assert.equal(portrait.left, 0)
+  assert(portrait.top > 0)
+
+  const wide = fitMapCamera({ x: 95, y: 5 }, { width: 1920, height: 900 }, true)
+  assert(wide.left > 0)
+  assert.equal(wide.top, 0)
 })
 
 test('resident motion pauses between footsteps and turns on walkable ground', () => {

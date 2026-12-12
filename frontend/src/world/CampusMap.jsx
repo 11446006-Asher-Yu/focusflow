@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CharacterFigure } from '../character/CharacterPortrait.jsx'
 import { IconMap } from '../icons.jsx'
 import campusMap from './campus-map.jpg'
-import { DIRECTIONS, followCamera, movementKey, nearbyScene, residentPose, spawnAt, walk, walkable } from './movement.js'
+import { DIRECTIONS, fitMapCamera, movementKey, nearbyScene, residentPose, spawnAt, walk, walkable } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 
@@ -45,7 +45,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ cast }) {
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, onTalk, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
@@ -55,8 +55,23 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey }) {
   const held = useRef(new Map())
   const motion = useRef(false)
   const lastSaved = useRef(0)
+  const viewport = useRef(null)
+  const [size, setSize] = useState(null)
   const interaction = nearbyScene(position, SCENES)
-  const camera = followCamera(position, overview)
+  const camera = size && fitMapCamera(position, size, overview)
+
+  useLayoutEffect(() => {
+    const node = viewport.current
+    function measure() {
+      const { width, height } = node.getBoundingClientRect()
+      if (!width || !height) return
+      setSize((current) => current?.width === width && current.height === height ? current : { width, height })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
 
   const move = useCallback((directions, seconds) => {
     const next = walk(player.current, directions, seconds)
@@ -84,8 +99,9 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey }) {
   const talk = useCallback((target = nearbyScene(player.current, SCENES)) => {
     if (!target) return
     held.current.clear()
-    navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
-  }, [navigate, sceneLink])
+    onTalk()
+    if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
+  }, [navigate, onTalk, scene.id, sceneLink])
 
   useEffect(() => {
     let frame
@@ -133,14 +149,19 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey }) {
 
   return (
     <section className="world-map-card" aria-label="校園地圖">
-      <div className="world-map" data-camera={overview ? 'overview' : 'follow'}>
-        <div className="world-map-plane" style={{ '--camera-zoom': camera.zoom, '--camera-left': `${camera.left}%`, '--camera-top': `${camera.top}%` }}>
+      <div className="world-map" ref={viewport} data-camera={overview ? 'overview' : 'follow'}>
+        <div className="world-map-plane" style={camera ? {
+          '--camera-width': `${camera.width}px`,
+          '--camera-zoom': camera.zoom,
+          '--camera-left': `${camera.left}px`,
+          '--camera-top': `${camera.top}px`,
+        } : undefined}>
         <img src={campusMap} alt="" width="1672" height="941" draggable="false" />
         <nav aria-label="校園地點捷徑">
           {SCENES.map((place) => (
             <Link
               key={place.id}
-              to={sceneLink(place.id)} state={{ campusShortcut: true }}
+              to={sceneLink(place.id)} state={{ campusShortcut: true }} onClick={onTalk}
               className="world-map-marker" tabIndex={overview ? 0 : -1}
               style={markerStyle(place.marker)}
               aria-current={interaction?.id === place.id ? 'location' : undefined}
@@ -183,7 +204,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey }) {
           <span className="world-location"><IconMap size={17} /> <strong>{interaction?.title ?? '校園步道'}</strong></span>
           <small>方向鍵 / WASD 移動 · 靠近後按 E 對話</small>
         </div>
-        <button type="button" className="world-talk" disabled={!interaction} onClick={() => talk(interaction)}>
+        <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
           對話{interaction ? ` · ${cast[interaction.host].name}` : ''}
         </button>
       </div>

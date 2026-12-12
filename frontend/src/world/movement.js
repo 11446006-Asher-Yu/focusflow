@@ -73,11 +73,18 @@ export function spawnAt(scene) {
   return { ...scene.spawn, facing: 'up' }
 }
 
-// Maps the sprite's physical position to a viewport. At map edges the view stops before revealing empty space.
-export function followCamera({ x, y }, overview = false) {
+// Fit the illustration to the viewport, then clamp the camera to its edges.
+export function fitMapCamera({ x, y }, { width, height }, overview = false) {
+  const fit = overview ? Math.min : Math.max
+  const planeWidth = fit(width, height * ASPECT)
+  const planeHeight = planeWidth / ASPECT
   const zoom = overview ? 1 : 2
-  const offset = (axis) => Math.min(0, Math.max(100 - 100 * zoom, 50 - axis * zoom))
-  return { zoom, left: offset(x), top: offset(y) }
+  const offset = (viewSize, planeSize, position) => {
+    const size = planeSize * zoom
+    if (size <= viewSize) return (viewSize - size) / 2
+    return Math.min(0, Math.max(viewSize - size, viewSize / 2 - size * position / 100))
+  }
+  return { width: planeWidth, zoom, left: offset(width, planeWidth, x), top: offset(height, planeHeight, y) }
 }
 
 // A resident waits at each corner before turning, and keeps all footsteps on the terrain.

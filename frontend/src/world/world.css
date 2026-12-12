@@ -45,9 +45,21 @@
   box-shadow: 0 3px 18px #213b2010;
 }
 
-.world-map { position: relative; isolation: isolate; background: #e8e4c9; }
-.world-map { overflow: hidden; overflow: clip; }
-.world-map-plane { position: relative; transform-origin: left top; transform: translate(var(--camera-left), var(--camera-top)) scale(var(--camera-zoom)); }
+.world-map {
+  position: relative;
+  aspect-ratio: 1672 / 941;
+  isolation: isolate;
+  overflow: hidden;
+  overflow: clip;
+  background: #e8e4c9;
+}
+.world-map-plane {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--camera-width, 100%);
+  transform-origin: left top;
+  transform: translate(var(--camera-left, 0), var(--camera-top, 0)) scale(var(--camera-zoom, 1));
+}
 .world-map-plane > img { display: block; width: 100%; height: auto; }
 .world-map-marker, .world-player-marker, .world-resident {
   position: absolute;
@@ -159,26 +171,6 @@
 .world-heading-actions select { width: 100%; min-width: 0; padding: 6px 8px; font-size: 14px; }
 .world-fullscreen { white-space: nowrap; padding: 7px 10px; }
 .world-preview-label { display: inline-block; margin-top: 5px; }
-.course-world.is-expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 300;
-  width: 100%;
-  height: 100%;
-  padding: clamp(12px, 2vw, 28px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: #f1f2e9;
-}
-
-.course-world.is-expanded > * { max-width: 1740px; margin-inline: auto; }
-.course-world.is-expanded .world-heading { margin-bottom: 12px; }
-.course-world.is-expanded .world-back { margin-bottom: 5px; }
-.course-world.is-expanded .world-map {
-  width: min(100%, calc(max(240px, 100dvh - 308px) * 1.777));
-  margin-inline: auto;
-}
-
 .course-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .course-campus-link { display: inline-flex; align-items: center; gap: 5px; }
 
@@ -277,4 +269,167 @@
 @media (max-width: 850px) {
   .world-grid.has-activity { grid-template-columns: minmax(0, 1fr); }
   .world-activity { max-height: none; }
+}
+
+body:has(.course-world.is-expanded) { overflow: hidden; }
+
+.course-world.is-expanded {
+  --world-hud-inset: clamp(8px, 1.7vw, 22px);
+  --world-hud-top: max(var(--world-hud-inset), env(safe-area-inset-top));
+  --world-hud-bottom: max(var(--world-hud-inset), env(safe-area-inset-bottom));
+  --world-hud-left: max(var(--world-hud-inset), env(safe-area-inset-left));
+  --world-hud-right: max(var(--world-hud-inset), env(safe-area-inset-right));
+  --world-hud-surface: #fffaf0f5;
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  overflow: hidden;
+  background: #e8e4c9;
+}
+
+.is-expanded .world-grid, .is-expanded .world-map-card, .is-expanded .world-map {
+  position: absolute;
+  inset: 0;
+}
+
+.is-expanded .world-grid { display: block; }
+.is-expanded .world-map-card { border: 0; border-radius: 0; }
+.is-expanded .world-map { aspect-ratio: auto; }
+.is-expanded .world-map[data-camera="overview"] { background: #303e33; }
+
+.is-expanded .world-chrome {
+  position: absolute;
+  inset: var(--world-hud-top) var(--world-hud-right) auto var(--world-hud-left);
+  z-index: 3;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  pointer-events: none;
+}
+
+.is-expanded .world-chrome :is(a, select, button, .world-status) { pointer-events: auto; }
+.is-expanded .world-back, .is-expanded .world-heading { margin: 0; min-width: 0; }
+.is-expanded .world-back { gap: 6px; }
+.is-expanded .world-back a, .is-expanded .world-map-footer a, .is-expanded .world-location {
+  max-width: 22ch;
+  padding: 6px 9px;
+  border: 1px solid var(--world-line);
+  border-radius: 8px;
+  background: var(--world-hud-surface);
+  box-shadow: 0 2px 8px #1e35222c;
+  line-height: 1.35;
+}
+
+.is-expanded .world-course-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-expanded .world-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.is-expanded .world-heading-actions { align-items: center; gap: 5px; }
+.is-expanded .world-heading-actions label { flex: 0 1 auto; width: min(30vw, 230px); font-size: 0; }
+.is-expanded .world-heading-actions select { background: var(--world-hud-surface); }
+.is-expanded .world-preview-label { margin: 0; font-size: 11px; }
+
+.is-expanded .world-heading h1, .is-expanded .world-controls-info small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.is-expanded .world-status {
+  background: var(--world-hud-surface);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.is-expanded .world-status .error { margin: 0; }
+.is-expanded .world-status button { margin: 4px 0 0; }
+
+.is-expanded .world-controls {
+  position: absolute;
+  inset: auto var(--world-hud-right) var(--world-hud-bottom) var(--world-hud-left);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 4px;
+  padding: 0;
+  pointer-events: none;
+}
+.is-expanded .world-controls :is(button, .world-location) { pointer-events: auto; }
+.is-expanded .world-talk { justify-self: end; white-space: nowrap; }
+.is-expanded .world-location { white-space: nowrap; }
+.is-expanded .world-location svg { flex: none; }
+.is-expanded .world-location strong { overflow: hidden; text-overflow: ellipsis; }
+
+.is-expanded .world-map-footer {
+  position: absolute;
+  inset: auto auto calc(var(--world-hud-bottom) + 38px) 50%;
+  padding: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.is-expanded .world-map-footer a { padding: 5px 8px; }
+.is-expanded .world-grid .ghost, .is-expanded .world-fullscreen { background: var(--world-hud-surface); }
+.is-expanded .world-grid .ghost:hover, .is-expanded .world-fullscreen:hover { background: #edf3e8; }
+.is-expanded .world-side {
+  position: absolute;
+  z-index: 2;
+  inset: calc(var(--world-hud-top) + 48px) var(--world-hud-right) calc(var(--world-hud-bottom) + 78px) auto;
+  width: min(400px, calc(100% - var(--world-hud-right) - var(--world-hud-left)));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  pointer-events: none;
+}
+.is-expanded .world-side > :not([hidden]) { pointer-events: auto; }
+.is-expanded .world-side > .world-activity-menu { display: grid; gap: 6px; pointer-events: none; }
+.is-expanded .world-activity-menu :is(button, nav) { pointer-events: auto; }
+.is-expanded .world-menu-button { justify-self: end; padding: 7px 10px; }
+.is-expanded .world-activity-nav {
+  justify-content: end;
+  padding: 7px;
+  border: 1px solid var(--world-line);
+  border-radius: 10px;
+  background: var(--world-hud-surface);
+}
+.is-expanded :is(.world-dialogue-panel, .world-activity) {
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+}
+
+@media (max-width: 650px) {
+  .is-expanded .world-side {
+    inset: auto var(--world-hud-right) calc(var(--world-hud-bottom) + 79px) var(--world-hud-left);
+    width: auto;
+    max-height: min(51dvh, calc(100dvh - var(--world-hud-top) - var(--world-hud-bottom) - 180px));
+  }
+  .is-expanded .world-course-link { display: none; }
+  .is-expanded .world-heading-actions label { width: min(35vw, 160px); }
+  .is-expanded .world-controls-info { min-width: 0; }
+  .is-expanded .world-location { max-width: 25vw; font-size: 12px; }
+  .is-expanded .world-talk { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .is-expanded .world-map-footer {
+    inset: auto var(--world-hud-right) calc(var(--world-hud-bottom) + 44px) auto;
+    transform: none;
+  }
+  .is-expanded .world-dpad { grid-template-columns: repeat(3, 33px); }
+  .is-expanded .world-direction { height: 32px; }
+  .is-expanded .world-player-marker, .is-expanded .world-resident { --actor-width: clamp(34px, 9cqw, 48px); }
 }

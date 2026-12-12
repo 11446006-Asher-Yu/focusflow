@@ -113,7 +113,7 @@ export default function WorldActivities({ active, opened, courseId, firstVideo, 
     <section className="world-scene world-activity" hidden={!active} data-campus-activity aria-labelledby="campus-activity-title">
       <div className="world-activity-header">
         <h2 id="campus-activity-title" ref={title} tabIndex={-1}>{ACTIVITY_NAMES[active]}</h2>
-        <button type="button" className="ghost" onClick={close}>回到地圖對話</button>
+        <button type="button" className="ghost" onClick={close}>關閉活動</button>
       </div>
       {citation && (
         <div className="world-citation">
