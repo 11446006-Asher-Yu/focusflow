@@ -143,7 +143,7 @@ export default function StudioPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
   const [reload, setReload] = useState(0)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const fullscreenButton = useRef(null)
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
@@ -240,7 +240,7 @@ export default function StudioPage() {
   }
 
   return (
-    <main className={`studio-page${expanded ? ' is-expanded' : ''}`}>
+    <main className={`studio-page${expanded ? ' is-expanded' : ''}`} data-owner={editable ? 'true' : undefined}>
       <header className="studio-header">
         <div><Link to={back}>← 回校園</Link><h1>{editable ? '我的工作室' : `${room.name}的工作室`}</h1></div>
         <div className="studio-tools">
