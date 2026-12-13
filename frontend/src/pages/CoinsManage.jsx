@@ -3,6 +3,7 @@ import { api, errorMessage, upload } from '../api.js'
 import { ITEM_TYPE, ITEM_TYPES, newRequestId } from '../coins.js'
 import { fmtDateTime } from '../labels.js'
 import { FileInput } from '../ui.jsx'
+import { AdminCoinsCenter } from './AdminCoins.jsx'
 import { AuthImage } from './CoinsPage.jsx'
 import '../coins.css'
 
@@ -20,20 +21,25 @@ export function CourseCoinsPanel({ courseId }) {
     <>
       <StudentCoins courseId={courseId} version={version} onChanged={changed} />
       <RulesEditor base={`/api/courses/${courseId}/reward-rules`} canReset />
-      <ShopManager courseId={Number(courseId)} />
+      <ShopManager courseId={Number(courseId)} onChanged={changed} />
       <Ledger courseId={courseId} version={version} onChanged={changed} />
     </>
   )
 }
 
-// 管理員首頁：全站獎勵預設值與全站商品
+// 管理員首頁：全站總覽（統計、帳目核對、學生錢包、全站紀錄）、全站獎勵預設值與全站商品
 export function AdminCoinsPanel() {
   return (
     <section className="panel">
       <h3>學分幣</h3>
-      <p className="muted small">這裡改的是全站預設值；老師可以在自己的課程另外調整。全站商品所有學生都看得到。</p>
-      <RulesEditor base="/api/reward-rules" embedded />
-      <ShopManager courseId={null} embedded />
+      <AdminCoinsCenter />
+      <div className="admin-coins-block">
+        <p className="muted small">下面改的是全站預設值；老師可以在自己的課程另外調整。全站商品所有學生都看得到。</p>
+        <RulesEditor base="/api/reward-rules" embedded />
+      </div>
+      <div className="admin-coins-block">
+        <ShopManager courseId={null} embedded />
+      </div>
     </section>
   )
 }
@@ -266,6 +272,7 @@ function Ledger({ courseId, version, onChanged }) {
 
 // ---------------------------------------------------------------- 商品上架
 
+const IMAGE_TYPES = ['cg', 'furniture']   // 可上傳圖片的商品類型（上架前必須有圖）
 const EMPTY = { item_type: 'furniture', asset_key: '', title: '', description: '', price: '', story: '' }
 
 function parseStory(text) {
@@ -275,8 +282,9 @@ function parseStory(text) {
   })
 }
 
-function ShopManager({ courseId, embedded = false }) {
+function ShopManager({ courseId, embedded = false, onChanged }) {
   const [items, setItems] = useState(null)
+  const [removing, setRemoving] = useState(null)   // 等待確認刪除的商品
   const [form, setForm] = useState(null)        // 新增或編輯中的商品；item_id 有值＝編輯
   const [message, setMessage] = useState(null)
 
@@ -306,6 +314,16 @@ function ShopManager({ courseId, embedded = false }) {
     setMessage({ text: form.item_id ? '已儲存。' : '已建立草稿，確認內容後按「上架」學生才看得到。' })
     setForm(null)
     load()
+  }
+
+  async function remove(item) {
+    const res = await api(`/api/shop/items/${item.item_id}`, { method: 'DELETE' })
+    setRemoving(null)
+    if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
+    const refunded = res.data.refunded
+    setMessage({ text: `已刪除「${item.title}」${refunded ? `，並退款給 ${refunded} 位學生` : ''}。` })
+    load()
+    onChanged?.()
   }
 
   async function setStatus(item, status) {
@@ -367,7 +385,13 @@ function ShopManager({ courseId, embedded = false }) {
                     })}>編輯</button>
                     {i.status !== 'published' && <button className="ghost" onClick={() => setStatus(i, 'published')}>上架</button>}
                     {i.status === 'published' && <button className="ghost" onClick={() => setStatus(i, 'retired')}>下架</button>}
-                    {i.item_type === 'cg' && <CgUpload item={i} onDone={(text, error) => { setMessage({ text, error }); if (!error) load() }} />}
+                    {IMAGE_TYPES.includes(i.item_type) && <CgUpload item={i} onDone={(text, error) => { setMessage({ text, error }); if (!error) load() }} />}
+                    {removing !== i.item_id && <button className="linkish" onClick={() => setRemoving(i.item_id)}>刪除</button>}
+                    {removing === i.item_id && <span className="row-actions">
+                      <span className="small">{Number(i.owners) > 0 ? `會先退款給 ${i.owners} 位擁有的學生，確定刪除？` : '確定刪除？'}</span>
+                      <button className="danger" onClick={() => remove(i)}>確定刪除</button>
+                      <button className="ghost" onClick={() => setRemoving(null)}>取消</button>
+                    </span>}
                   </td>
                 </tr>
               ))}
@@ -379,7 +403,7 @@ function ShopManager({ courseId, embedded = false }) {
   )
 }
 
-// CG 圖片：每個商品自己的檔案欄（JPEG、PNG、WebP，最大 2 MB）
+// CG、家具圖片：每個商品自己的檔案欄（JPEG、PNG、WebP，最大 2 MB；家具建議去背 PNG）
 function CgUpload({ item, onDone }) {
   const ref = useRef(null)
   const [file, setFile] = useState(null)

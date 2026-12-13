@@ -168,3 +168,7 @@
 .campus-visit-list { list-style: none; display: grid; padding: 0; gap: 5px; }
 .campus-visit-list a { background: #f1ebda; color: #294e3f; }
 @media (prefers-reduced-motion: reduce) { .campus-peer { transition: none; } }
+
+/* 商店買的家具（上架時上傳的圖片） */
+.studio-object[data-kind="item"] { --object-size: 12%; }
+.studio-item-loading { display: block; aspect-ratio: 1; }

@@ -15,7 +15,7 @@ from .feedback import sniff_image
 router = APIRouter(prefix="/api/campus", tags=["campus"])
 Member = Annotated[dict, Depends(require_roles("student", "teacher"))]
 Visibility = Literal["private", "course", "invited"]
-Kind = Literal["desk", "chair", "plant", "shelf", "rug", "frame"]
+Kind = Literal["desk", "chair", "plant", "shelf", "rug", "frame", "item"]   # item＝在商店買的家具
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Caption = Annotated[str, StringConstraints(strip_whitespace=True, max_length=800)]
 MAX_ART_BYTES = 256 * 1024
@@ -55,9 +55,13 @@ class PlacedObject(BaseModel):
     x: Annotated[float, Field(ge=0, le=100)]
     y: Annotated[float, Field(ge=0, le=100)]
     work: Annotated[int, Field(gt=0)] | None = None
+    item: Annotated[int, Field(gt=0)] | None = None
+    title: Annotated[str | None, Field(max_length=80, exclude=True)] = None   # 讀取時附上的商品名稱，儲存時不存
 
     @model_validator(mode="after")
     def within_zone(self):
+        if (self.kind == "item") != (self.item is not None):
+            raise ValueError("商店家具必須指定商品")
         if self.kind == "frame":
             valid = 18 <= self.x <= 59 and 20 <= self.y <= 35
         elif self.kind == "plant" and self.y >= 88:
@@ -144,9 +148,21 @@ def artwork_list(cur, owner, own):
     return cur.fetchall()
 
 
+def owned_furniture(cur, owner) -> dict[int, str]:
+    cur.execute("""SELECT i.item_id, i.title FROM user_items ui JOIN shop_items i ON i.item_id = ui.item_id
+                   WHERE ui.user_id = %s AND i.item_type = 'furniture'""", (owner,))
+    return {row["item_id"]: row["title"] for row in cur.fetchall()}
+
+
 def studio_response(cur, room, own):
     arts = artwork_list(cur, room["owner_id"], own)
     layout = room["layout"]
+    furniture = owned_furniture(cur, room["owner_id"])
+    # 退款或刪除的家具不顯示；有擁有的附上名稱給前端當替代文字
+    layout = {**layout, "objects": [
+        {**obj, "title": furniture[obj["item"]]} if obj.get("item") else obj
+        for obj in layout["objects"] if not obj.get("item") or obj["item"] in furniture
+    ]}
     if not own:
         public_ids = {a["artwork_id"] for a in arts}
         layout = {**layout, "objects": [
@@ -193,6 +209,9 @@ def save_studio(body: SaveStudio, user: Member):
                         (owner, list(work_ids)))
             if len(cur.fetchall()) != len(work_ids):
                 raise fail(422, "invalid_artwork", "請選擇自己的作品")
+        # 只能擺自己擁有的商店家具；已退款的直接略過（避免舊畫面儲存時失敗）
+        furniture = owned_furniture(cur, owner)
+        body.layout.objects = [obj for obj in body.layout.objects if obj.item is None or obj.item in furniture]
         cur.execute(
             """UPDATE studio_rooms SET layout = %s, visibility = %s, invitees = %s, revision = revision + 1
                WHERE owner_id = %s AND revision = %s RETURNING revision""",

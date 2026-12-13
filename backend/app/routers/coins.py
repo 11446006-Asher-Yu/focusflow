@@ -19,6 +19,7 @@ Student = Annotated[dict, Depends(require_roles("student"))]
 ItemType = Literal["animation", "cg", "story", "furniture", "map", "outfit"]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 MAX_CG_BYTES = 2 * 1024 * 1024
+IMAGE_TYPES = {"cg": "CG ", "furniture": "家具"}   # 可上傳圖片、上架前必須有圖片的類型
 ITEM_COLUMNS = """i.item_id, i.item_type, i.asset_key, i.title, i.description, i.price, i.course_id, i.status,
                   (a.item_id IS NOT NULL) AS has_image, c.title AS course_title"""
 ITEM_FROM = """shop_items i LEFT JOIN shop_item_assets a ON a.item_id = i.item_id
@@ -47,7 +48,7 @@ def my_transactions(user: CurrentUser, before: Annotated[int | None, Query(gt=0)
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
             """SELECT t.txn_id, t.amount, t.source_type, t.balance_after, t.reason, t.created_at,
-                      c.title AS course_title, i.title AS item_title, a.name AS actor_name
+                      c.title AS course_title, COALESCE(i.title, t.item_title) AS item_title, a.name AS actor_name
                FROM coin_transactions t
                LEFT JOIN courses c ON c.course_id = t.course_id
                LEFT JOIN shop_items i ON i.item_id = t.item_id
@@ -57,7 +58,7 @@ def my_transactions(user: CurrentUser, before: Annotated[int | None, Query(gt=0)
             (user["user_id"], before, before, limit),
         ).fetchall()
     for row in rows:
-        row["label"] = coins.REWARD_LABELS[row["source_type"]]
+        row["label"] = txn_label(row)
     return {"transactions": rows, "next_before": rows[-1]["txn_id"] if len(rows) == limit else None}
 
 
@@ -126,7 +127,8 @@ def _can_manage_item(cur, item: dict, user: dict) -> bool:
 
 @router.get("/shop/items/{item_id}/image")
 def item_image(item_id: int, user: CurrentUser):
-    """CG 圖片：已發布且看得到的商品可預覽（購買前先看）；管理者可看草稿。"""
+    """商品圖片（CG、家具）：已發布且看得到的商品可預覽（購買前先看）；管理者可看草稿；
+    擁有者永遠看得到；家具擺在工作室裡，參觀的人也要看得到，所以有人擁有的家具圖片對登入者開放。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = cur.execute("SELECT item_id, course_id, status FROM shop_items WHERE item_id = %s", (item_id,)).fetchone()
         if item is None:
@@ -135,7 +137,13 @@ def item_image(item_id: int, user: CurrentUser):
         visible = cur.execute(f"SELECT 1 FROM shop_items i WHERE i.item_id = %(id)s AND {where}",
                               {**params, "id": item_id}).fetchone()
         if not visible and not _can_manage_item(cur, item, user):
-            raise fail(404, "item_not_found", "找不到這件商品")
+            placed = cur.execute(
+                """SELECT 1 FROM user_items ui JOIN shop_items i ON i.item_id = ui.item_id
+                   WHERE ui.item_id = %s AND (ui.user_id = %s OR i.item_type = 'furniture') LIMIT 1""",
+                (item_id, user["user_id"]),
+            ).fetchone()
+            if not placed:
+                raise fail(404, "item_not_found", "找不到這件商品")
         asset = cur.execute("SELECT image, mime_type FROM shop_item_assets WHERE item_id = %s", (item_id,)).fetchone()
     if asset is None:
         raise fail(404, "image_not_found", "這件商品沒有圖片")
@@ -238,9 +246,9 @@ def set_item_status(item_id: int, body: StatusIn, user: Staff):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = _load_item(cur, item_id, user)
         if body.status == "published":
-            if item["item_type"] == "cg" and not cur.execute(
+            if item["item_type"] in IMAGE_TYPES and not cur.execute(
                     "SELECT 1 FROM shop_item_assets WHERE item_id = %s", (item_id,)).fetchone():
-                raise fail(409, "image_required", "CG 商品要先上傳圖片才能上架")
+                raise fail(409, "image_required", f"{IMAGE_TYPES[item['item_type']]}商品要先上傳圖片才能上架")
             if item["item_type"] == "story" and not (item["content"] or {}).get("lines"):
                 raise fail(409, "story_required", "劇情商品需要至少一句對話才能上架")
         cur.execute("UPDATE shop_items SET status = %s, updated_at = now() WHERE item_id = %s", (body.status, item_id))
@@ -257,13 +265,22 @@ def upload_item_image(item_id: int, user: Staff, file: UploadFile = File(...)):
         raise fail(400, "image_type", "只接受 JPEG、PNG、WebP 圖片")
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = _load_item(cur, item_id, user)
-        if item["item_type"] != "cg":
-            raise fail(400, "not_cg", "只有 CG 商品可以上傳圖片")
+        if item["item_type"] not in IMAGE_TYPES:
+            raise fail(400, "image_not_allowed", "只有 CG 與家具商品可以上傳圖片")
         cur.execute("""INSERT INTO shop_item_assets (item_id, image, mime_type) VALUES (%s, %s, %s)
                        ON CONFLICT (item_id) DO UPDATE SET image = EXCLUDED.image, mime_type = EXCLUDED.mime_type""",
                     (item_id, data, mime))
         cur.execute("UPDATE shop_items SET updated_at = now() WHERE item_id = %s", (item_id,))
     return {"item_id": item_id, "has_image": True}
+
+
+@router.delete("/shop/items/{item_id}")
+def delete_item(item_id: int, user: Staff):
+    """刪除商品。已有學生買過時先自動退款（帳本寫反向紀錄、保留商品名稱），並從工作室移除。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        item = _load_item(cur, item_id, user)
+        refunded = coins.delete_item(cur, user["user_id"], item_id, item["title"])
+    return {"item_id": item_id, "deleted": True, "refunded": refunded}
 
 
 class RefundIn(BaseModel):
@@ -375,12 +392,13 @@ def course_coin_students(course_id: int, user: Staff):
         rows = cur.execute(
             """SELECT u.user_id, u.name, COALESCE(w.balance, 0) AS balance,
                       COALESCE((SELECT SUM(t.amount) FROM coin_transactions t
-                                WHERE t.user_id = u.user_id AND t.course_id = %(c)s AND t.amount > 0), 0) AS course_earned
+                                WHERE t.user_id = u.user_id AND t.course_id = %(c)s AND t.amount > 0
+                                  AND t.source_type = ANY(%(earn)s)), 0) AS course_earned
                FROM enrollments e JOIN users u ON u.user_id = e.student_id
                LEFT JOIN wallets w ON w.user_id = u.user_id
                WHERE e.course_id = %(c)s AND e.status = 'active'
                ORDER BY u.name, u.user_id""",
-            {"c": course_id},
+            {"c": course_id, "earn": list(coins.REWARD_SOURCES) + ["teacher_grant"]},
         ).fetchall()
     return {"students": rows}
 
@@ -422,7 +440,7 @@ def course_transactions(course_id: int, user: Staff, student_id: int | None = No
         get_course_for_manage(cur, course_id, user)
         rows = cur.execute(
             """SELECT t.txn_id, t.user_id, u.name AS student_name, t.amount, t.source_type, t.balance_after,
-                      t.reason, t.created_at, i.title AS item_title, a.name AS actor_name,
+                      t.reason, t.created_at, COALESCE(i.title, t.item_title) AS item_title, a.name AS actor_name,
                       EXISTS (SELECT 1 FROM coin_transactions r WHERE r.reverses_txn_id = t.txn_id) AS reversed
                FROM coin_transactions t JOIN users u ON u.user_id = t.user_id
                LEFT JOIN shop_items i ON i.item_id = t.item_id
@@ -434,4 +452,124 @@ def course_transactions(course_id: int, user: Staff, student_id: int | None = No
         ).fetchall()
     for row in rows:
         row["label"] = coins.REWARD_LABELS[row["source_type"]]
+    return {"transactions": rows, "next_before": rows[-1]["txn_id"] if len(rows) == limit else None}
+
+
+# ---------------------------------------------------------------- 管理員：全站學分幣總覽
+
+SOURCE_TYPES = tuple(coins.REWARD_LABELS)
+
+
+def txn_label(row) -> str:
+    """管理員在課程外發放、扣回時（沒有課程）顯示「管理員」而不是「老師」。"""
+    label = coins.REWARD_LABELS[row["source_type"]]
+    if row["source_type"] in ("teacher_grant", "teacher_revoke") and not row.get("course_title"):
+        label = label.replace("老師", "管理員")
+    return label
+
+
+@router.get("/admin/coins/overview")
+def admin_overview(user: Admin):
+    """全站總量、各來源統計、帳目核對（v_wallet_audit 應為空）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        by_source = cur.execute(
+            """SELECT source_type, count(*) AS count, COALESCE(SUM(amount), 0) AS total
+               FROM coin_transactions GROUP BY source_type ORDER BY source_type""").fetchall()
+        wallets = cur.execute(
+            """SELECT count(*) AS wallets, COALESCE(SUM(balance), 0) AS circulating,
+                      COALESCE(SUM(lifetime_earned), 0) AS lifetime_earned FROM wallets""").fetchone()
+        ledger_total = cur.execute("SELECT COALESCE(SUM(amount), 0) AS n FROM coin_transactions").fetchone()["n"]
+        audit = cur.execute(
+            """SELECT v.user_id, u.name, v.balance, v.ledger_total FROM v_wallet_audit v
+               JOIN users u ON u.user_id = v.user_id ORDER BY v.user_id""").fetchall()
+    sums = {row["source_type"]: int(row["total"]) for row in by_source}
+    for row in by_source:
+        row["label"] = coins.REWARD_LABELS[row["source_type"]]
+    return {
+        "totals": {
+            "rewards": sum(sums.get(s, 0) for s in coins.REWARD_SOURCES),
+            "granted": sums.get("teacher_grant", 0),
+            "revoked": -(sums.get("teacher_revoke", 0) + sums.get("reward_reversal", 0)),
+            "spent": -sums.get("purchase", 0),
+            "refunded": sums.get("refund", 0),
+            "circulating": int(wallets["circulating"]),
+            "ledger_total": int(ledger_total),
+            "wallets": wallets["wallets"],
+        },
+        "by_source": by_source,
+        "audit": audit,
+    }
+
+
+@router.get("/admin/coins/wallets")
+def admin_wallets(user: Admin, q: Annotated[str | None, Query(max_length=80)] = None):
+    """所有學生的錢包（沒有錢包的學生餘額為 0）。q 依姓名或 Email 搜尋。"""
+    pattern = f"%{q.strip()}%" if q and q.strip() else None
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            """SELECT u.user_id, u.name, u.email, u.is_active, COALESCE(w.balance, 0) AS balance,
+                      COALESCE(w.lifetime_earned, 0) AS lifetime_earned,
+                      (SELECT max(t.created_at) FROM coin_transactions t WHERE t.user_id = u.user_id) AS last_activity
+               FROM users u LEFT JOIN wallets w ON w.user_id = u.user_id
+               WHERE u.role = 'student' AND (%(p)s::text IS NULL OR u.name ILIKE %(p)s OR u.email ILIKE %(p)s)
+               ORDER BY COALESCE(w.balance, 0) DESC, u.name, u.user_id LIMIT 200""",
+            {"p": pattern},
+        ).fetchall()
+    return {"students": rows}
+
+
+@router.post("/admin/coins/adjust")
+def admin_adjust(body: AdjustIn, user: Admin):
+    """管理員發放或扣回（不屬於任何課程，course_id 為 NULL）。"""
+    if body.amount == 0:
+        raise fail(400, "invalid_amount", "請輸入發放或扣回的數量")
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        if not cur.execute("SELECT 1 FROM users WHERE user_id = %s AND role = 'student'", (body.student_id,)).fetchone():
+            raise fail(404, "student_not_found", "找不到這位學生")
+        try:
+            txn = coins.teacher_adjust(cur, user["user_id"], body.student_id, None, body.amount, body.reason, body.request_id)
+        except coins.CoinError as error:
+            conn.rollback()
+            raise coin_error(error)
+        if not txn.get("duplicate"):
+            verb = "發放" if txn["amount"] > 0 else "扣回"
+            cur.execute(
+                """INSERT INTO notifications (recipient_id, type, title, content, created_by, dedupe_key)
+                   VALUES (%s, 'coins', %s, %s, %s, %s)""",
+                (body.student_id, f"管理員{verb}了 {abs(txn['amount'])} 學分幣", body.reason, user["user_id"],
+                 f"coins:{txn['txn_id']}"),
+            )
+    return txn
+
+
+@router.get("/admin/coins/transactions")
+def admin_transactions(user: Admin, student_id: Annotated[int | None, Query(gt=0)] = None,
+                       source_type: Annotated[str | None, Query(max_length=24)] = None,
+                       date_from: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+                       date_to: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+                       before: Annotated[int | None, Query(gt=0)] = None,
+                       limit: Annotated[int, Query(ge=1, le=200)] = 50):
+    """全站帳本（跨課程）。日期以台北時間計，date_to 含當天。"""
+    if source_type is not None and source_type not in SOURCE_TYPES:
+        raise fail(400, "invalid_source", "沒有這個類型")
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            """SELECT t.txn_id, t.user_id, u.name AS student_name, t.amount, t.source_type, t.balance_after,
+                      t.reason, t.created_at, c.title AS course_title, COALESCE(i.title, t.item_title) AS item_title,
+                      a.name AS actor_name,
+                      EXISTS (SELECT 1 FROM coin_transactions r WHERE r.reverses_txn_id = t.txn_id) AS reversed
+               FROM coin_transactions t JOIN users u ON u.user_id = t.user_id
+               LEFT JOIN courses c ON c.course_id = t.course_id
+               LEFT JOIN shop_items i ON i.item_id = t.item_id
+               LEFT JOIN users a ON a.user_id = t.actor_id
+               WHERE (%(s)s::bigint IS NULL OR t.user_id = %(s)s)
+                 AND (%(type)s::text IS NULL OR t.source_type = %(type)s)
+                 AND (%(from)s::date IS NULL OR t.created_at >= (%(from)s::date)::timestamp AT TIME ZONE 'Asia/Taipei')
+                 AND (%(to)s::date IS NULL OR t.created_at < (%(to)s::date + 1)::timestamp AT TIME ZONE 'Asia/Taipei')
+                 AND (%(before)s::bigint IS NULL OR t.txn_id < %(before)s)
+               ORDER BY t.txn_id DESC LIMIT %(limit)s""",
+            {"s": student_id, "type": source_type, "from": date_from, "to": date_to, "before": before, "limit": limit},
+        ).fetchall()
+    for row in rows:
+        row["label"] = txn_label(row)
     return {"transactions": rows, "next_before": rows[-1]["txn_id"] if len(rows) == limit else None}

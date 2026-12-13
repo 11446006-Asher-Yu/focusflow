@@ -763,3 +763,21 @@ SELECT w.user_id, w.balance, COALESCE(t.total, 0) AS ledger_total
 FROM wallets w
 LEFT JOIN (SELECT user_id, SUM(amount) AS total FROM coin_transactions GROUP BY user_id) t USING (user_id)
 WHERE w.balance <> COALESCE(t.total, 0);
+
+-- ===== 021：家具商品圖片、刪除商品（帳本商品名稱快照） =====
+ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS item_title VARCHAR(80);
+
+ALTER TABLE coin_transactions DISABLE TRIGGER coin_transactions_no_change;
+UPDATE coin_transactions t SET item_title = i.title
+  FROM shop_items i WHERE i.item_id = t.item_id AND t.item_title IS NULL;
+ALTER TABLE coin_transactions ENABLE TRIGGER coin_transactions_no_change;
+
+CREATE OR REPLACE FUNCTION coin_transactions_append_only() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.item_id IS NOT NULL AND NEW.item_id IS NULL
+       AND (to_jsonb(NEW) - 'item_id') = (to_jsonb(OLD) - 'item_id') THEN
+        RETURN NEW;   -- 商品刪除時 ON DELETE SET NULL；名稱已在 item_title 留存
+    END IF;
+    RAISE EXCEPTION 'coin_transactions 只能新增，不能修改或刪除';
+END;
+$$ LANGUAGE plpgsql;

@@ -67,18 +67,18 @@ def _lock_wallet(cur, user_id: int) -> int:
 
 
 def _write(cur, user_id: int, amount: int, source_type: str, source_ref: str, balance: int, *,
-           course_id=None, item_id=None, actor_id=None, reason=None, reverses=None) -> dict | None:
+           course_id=None, item_id=None, item_title=None, actor_id=None, reason=None, reverses=None) -> dict | None:
     """寫一筆帳本並更新餘額；同一件事已寫過時回傳 None（不重複）。"""
     after = balance + amount
     if after < 0:
         raise CoinError("insufficient_balance", "學分幣不足")
     row = cur.execute(
-        """INSERT INTO coin_transactions (user_id, amount, source_type, source_ref, course_id, item_id, actor_id,
-                                          reason, balance_after, reverses_txn_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """INSERT INTO coin_transactions (user_id, amount, source_type, source_ref, course_id, item_id, item_title,
+                                          actor_id, reason, balance_after, reverses_txn_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
            ON CONFLICT (user_id, source_type, source_ref) DO NOTHING
            RETURNING txn_id""",
-        (user_id, amount, source_type, source_ref, course_id, item_id, actor_id, reason, after, reverses),
+        (user_id, amount, source_type, source_ref, course_id, item_id, item_title, actor_id, reason, after, reverses),
     ).fetchone()
     if row is None:
         return None
@@ -195,7 +195,7 @@ def purchase(cur, user_id: int, item_id: int) -> dict:
                         (user_id, item_id)).fetchone()
     times = times["n"] if isinstance(times, dict) else times[0]
     txn = _write(cur, user_id, -item["price"], "purchase", f"item:{item_id}:{times + 1}", balance,
-                 course_id=item["course_id"], item_id=item_id)
+                 course_id=item["course_id"], item_id=item_id, item_title=item["title"])
     if txn is None:
         raise CoinError("already_owned", "你已經擁有這件商品", 409)
     cur.execute("INSERT INTO user_items (user_id, item_id, txn_id) VALUES (%s, %s, %s)", (user_id, item_id, txn["txn_id"]))
@@ -226,19 +226,44 @@ def teacher_adjust(cur, actor_id: int, user_id: int, course_id: int | None, amou
 def refund(cur, actor_id: int, txn_id: int, reason: str) -> dict:
     """退款：寫一筆反向交易並移除收藏。"""
     row = cur.execute(
-        """SELECT txn_id, user_id, amount, item_id, course_id FROM coin_transactions
+        """SELECT txn_id, user_id, amount, item_id, item_title, course_id FROM coin_transactions
            WHERE txn_id = %s AND source_type = 'purchase'""", (txn_id,),
     ).fetchone()
     if row is None:
         raise CoinError("transaction_not_found", "找不到這筆購買紀錄", 404)
-    row = row if isinstance(row, dict) else dict(zip(("txn_id", "user_id", "amount", "item_id", "course_id"), row))
+    row = row if isinstance(row, dict) else dict(zip(("txn_id", "user_id", "amount", "item_id", "item_title", "course_id"), row))
     balance = _lock_wallet(cur, row["user_id"])
     txn = _write(cur, row["user_id"], -row["amount"], "refund", f"refund:{txn_id}", balance,
-                 course_id=row["course_id"], item_id=row["item_id"], actor_id=actor_id, reason=reason, reverses=txn_id)
+                 course_id=row["course_id"], item_id=row["item_id"], item_title=row["item_title"],
+                 actor_id=actor_id, reason=reason, reverses=txn_id)
     if txn is None:
         raise CoinError("already_refunded", "這筆購買已經退款", 409)
     cur.execute("DELETE FROM user_items WHERE user_id = %s AND txn_id = %s", (row["user_id"], txn_id))
+    remove_from_studios(cur, row["item_id"], row["user_id"])
     return txn
+
+
+def remove_from_studios(cur, item_id: int, user_id: int | None = None) -> None:
+    """把已退款或刪除的家具從工作室拿掉（user_id 為 None 時處理所有人的工作室）。"""
+    cur.execute(
+        """UPDATE studio_rooms SET layout = jsonb_set(layout, '{objects}', COALESCE((
+                  SELECT jsonb_agg(o) FROM jsonb_array_elements(layout->'objects') o
+                  WHERE COALESCE((o->>'item')::bigint, 0) <> %(item)s), '[]'::jsonb))
+           WHERE (%(user)s::bigint IS NULL OR owner_id = %(user)s)
+             AND layout->'objects' @> jsonb_build_array(jsonb_build_object('item', %(item)s))""",
+        {"item": item_id, "user": user_id},
+    )
+
+
+def delete_item(cur, actor_id: int, item_id: int, title: str) -> int:
+    """刪除商品：先退款給目前擁有的學生（寫反向紀錄），再從工作室移除，最後刪除商品。回傳退款人數。"""
+    owned = cur.execute("SELECT txn_id FROM user_items WHERE item_id = %s ORDER BY txn_id", (item_id,)).fetchall()
+    for row in owned:
+        txn_id = row["txn_id"] if isinstance(row, dict) else row[0]
+        refund(cur, actor_id, txn_id, f"商品已刪除：{title}")
+    remove_from_studios(cur, item_id)
+    cur.execute("DELETE FROM shop_items WHERE item_id = %s", (item_id,))
+    return len(owned)
 
 
 def reverse_reward(cur, actor_id: int | None, user_id: int, source_type: str, source_ref: str, reason: str) -> dict | None:

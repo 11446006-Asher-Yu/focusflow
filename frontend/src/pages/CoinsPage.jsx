@@ -79,7 +79,8 @@ export default function WalletPage() {
                   </button>
                 )}
                 {i.item_type === 'story' && open === i.item_id && <Story lines={i.content?.lines ?? []} />}
-                {['furniture', 'outfit', 'animation', 'map'].includes(i.item_type) && (
+                {i.item_type === 'furniture' && <Link className="small" to="/studio">到個人工作室擺放</Link>}
+                {['outfit', 'animation', 'map'].includes(i.item_type) && (
                   <span className="muted small">素材代碼 {i.asset_key}：{USE_HINT[i.item_type]}</span>
                 )}
               </article>
@@ -111,14 +112,14 @@ export default function WalletPage() {
   )
 }
 
-// 家具、服裝、動畫、地圖目前只記錄「已解鎖」；網頁版與 Unity 版放上對應素材後才會出現在世界裡
+// 家具可在個人工作室擺放（用上架時上傳的圖片）；服裝、動畫、地圖目前只記錄「已解鎖」
 const USE_HINT = {
-  furniture: '已解鎖，素材上線後可在個人工作室佈置', outfit: '已解鎖，素材上線後可在「我的人物」換裝',
+  outfit: '已解鎖，素材上線後可在「我的人物」換裝',
   animation: '已解鎖，素材上線後可在校園地圖播放', map: '已解鎖，地圖上線後可從校園地圖前往',
 }
 
 function ItemThumb({ item }) {
-  if (item.item_type === 'cg' && item.has_image) return <AuthImage className="shop-thumb" src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
+  if (['cg', 'furniture'].includes(item.item_type) && item.has_image) return <AuthImage className="shop-thumb" src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
   return <div className="shop-thumb" aria-hidden="true"><span>{ITEM_TYPE[item.item_type]}</span></div>
 }
 

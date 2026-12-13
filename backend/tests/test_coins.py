@@ -22,6 +22,9 @@ def watch(client, sql, c, ago_sec=600):
                        headers=c["s"]).json()
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
 def audit(sql):
     return sql("SELECT * FROM v_wallet_audit")
 
@@ -142,7 +145,11 @@ def shop(client, auth, sql, course):
                                              "price": 30}, headers=admin)
     assert r.status_code == 201
     item = r.json()["item_id"]
-    client.post(f"/api/shop/items/{item}/status", json={"status": "published"}, headers=admin)
+    # 家具要先有圖片才能上架
+    assert client.post(f"/api/shop/items/{item}/status", json={"status": "published"}, headers=admin).status_code == 409
+    assert client.post(f"/api/shop/items/{item}/image", files={"file": ("a.png", PNG, "image/png")},
+                       headers=admin).status_code == 200
+    assert client.post(f"/api/shop/items/{item}/status", json={"status": "published"}, headers=admin).status_code == 200
     return {**course, "admin": admin, "item": item}
 
 
@@ -328,3 +335,127 @@ def test_ledger_is_append_only_and_balance_never_negative(client, sql, shop):
     with pytest.raises(psycopg.errors.UniqueViolation):
         sql("""INSERT INTO coin_transactions (user_id, amount, source_type, source_ref, balance_after)
                SELECT user_id, 1, 'teacher_grant', source_ref, 21 FROM coin_transactions LIMIT 1""")
+
+
+# ---------------------------------------------------------------- 刪除商品、工作室擺放家具（021）
+
+ROOM = "/api/campus/studios/me"
+
+
+def place(client, headers, objects, revision=None):
+    if revision is None:
+        revision = client.get(ROOM, headers=headers).json()["room"]["revision"]
+    return client.put(ROOM, headers=headers, json={"revision": revision, "visibility": "course", "invitees": [],
+                                                   "layout": {"wall": "cream", "floor": "oak", "objects": objects}})
+
+
+def test_only_cg_and_furniture_take_images(client, sql, shop):
+    c = shop
+    hat = client.post("/api/shop/items", json={"item_type": "outfit", "asset_key": "hat", "title": "帽子", "price": 60},
+                      headers=c["admin"]).json()["item_id"]
+    r = client.post(f"/api/shop/items/{hat}/image", files={"file": ("a.png", PNG, "image/png")}, headers=c["admin"])
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "image_not_allowed"
+
+
+def test_place_owned_furniture_in_studio(client, sql, shop):
+    c = shop
+    sofa = {"id": "s1", "kind": "item", "item": c["item"], "x": 50, "y": 66}
+    # 還沒買：儲存時略過
+    r = place(client, c["s"], [sofa])
+    assert r.status_code == 200 and r.json()["room"]["layout"]["objects"] == []
+    # 沒指定商品的 item 物件不合法
+    assert place(client, c["s"], [{"id": "s2", "kind": "item", "x": 50, "y": 66}]).status_code == 422
+    grant(client, c, 50)
+    client.post(f"/api/shop/items/{c['item']}/purchase", headers=c["s"])
+    r = place(client, c["s"], [sofa])
+    objects = r.json()["room"]["layout"]["objects"]
+    assert r.status_code == 200 and objects[0]["item"] == c["item"] and objects[0]["title"] == "紅沙發"
+    # 把讀回來的版面（含 title）原封不動存回去也可以
+    assert place(client, c["s"], objects).status_code == 200
+    # 修同一門課的老師參觀時看得到，也拿得到圖片
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+    visit = client.get(f"/api/campus/studios/{sid}", headers=c["t"])
+    assert visit.status_code == 200 and visit.json()["room"]["layout"]["objects"][0]["item"] == c["item"]
+    assert client.get(f"/api/shop/items/{c['item']}/image", headers=c["o"]).status_code == 200
+
+
+def test_delete_item_refunds_owners_and_keeps_ledger(client, sql, shop):
+    c = shop
+    grant(client, c, 50)
+    client.post(f"/api/shop/items/{c['item']}/purchase", headers=c["s"])
+    place(client, c["s"], [{"id": "s1", "kind": "item", "item": c["item"], "x": 50, "y": 66},
+                           {"id": "c1", "kind": "chair", "x": 43, "y": 65}])
+    assert balance(client, c["s"]) == 20
+    # 教師不能刪全站商品
+    assert client.delete(f"/api/shop/items/{c['item']}", headers=c["t"]).status_code == 404
+    r = client.delete(f"/api/shop/items/{c['item']}", headers=c["admin"])
+    assert r.status_code == 200 and r.json()["refunded"] == 1
+    assert balance(client, c["s"]) == 50
+    # 退款不算「在本課獲得」
+    students = client.get(f"/api/courses/{c['cid']}/coins/students", headers=c["t"]).json()["students"]
+    assert students[0]["course_earned"] == 50
+    assert client.get("/api/me/items", headers=c["s"]).json()["items"] == []
+    assert sql("SELECT count(*) FROM shop_items WHERE item_id = %s", (c["item"],))[0][0] == 0
+    # 帳本保留：購買與退款兩筆都在、看得出商品名稱
+    txns = client.get("/api/wallet/transactions", headers=c["s"]).json()["transactions"]
+    assert [(t["source_type"], t["item_title"]) for t in txns[:2]] == [("refund", "紅沙發"), ("purchase", "紅沙發")]
+    assert "商品已刪除" in txns[0]["reason"]
+    # 工作室的沙發被拿掉，椅子還在
+    stored = sql("SELECT layout FROM studio_rooms r JOIN users u ON u.user_id = r.owner_id WHERE u.email = 's@example.com'")
+    assert [o["kind"] for o in stored[0][0]["objects"]] == ["chair"]
+    assert audit(sql) == []
+    # 帳本其他欄位仍然不能改
+    with pytest.raises(psycopg.errors.RaiseException):
+        sql("UPDATE coin_transactions SET item_title = 'x'")
+
+
+def test_delete_unsold_item(client, sql, shop):
+    c = shop
+    item = client.post("/api/shop/items", json={"item_type": "furniture", "asset_key": "lamp", "title": "檯燈",
+                                                "price": 20, "course_id": c["cid"]}, headers=c["t"]).json()["item_id"]
+    assert client.delete(f"/api/shop/items/{item}", headers=c["t2"]).status_code == 404
+    r = client.delete(f"/api/shop/items/{item}", headers=c["t"])
+    assert r.status_code == 200 and r.json()["refunded"] == 0
+
+
+# ---------------------------------------------------------------- 管理員全站總覽
+
+def test_admin_overview_wallets_ledger_and_adjust(client, sql, shop):
+    c = shop
+    grant(client, c, 50)
+    client.post(f"/api/shop/items/{c['item']}/purchase", headers=c["s"])        # -30
+    for path in ("/api/admin/coins/overview", "/api/admin/coins/wallets", "/api/admin/coins/transactions"):
+        assert client.get(path, headers=c["t"]).status_code == 403
+        assert client.get(path, headers=c["s"]).status_code == 403
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+    # 全站發放：不屬於任何課程、學生看到「管理員發放」並收到通知
+    r = client.post("/api/admin/coins/adjust", headers=c["admin"],
+                    json={"student_id": sid, "amount": 25, "reason": "活動獎勵", "request_id": uuid.uuid4().hex})
+    assert r.status_code == 200 and r.json()["balance"] == 45
+    assert client.post("/api/admin/coins/adjust", headers=c["t"],
+                       json={"student_id": sid, "amount": 5, "reason": "x", "request_id": uuid.uuid4().hex}).status_code == 403
+    mine = client.get("/api/wallet/transactions", headers=c["s"]).json()["transactions"]
+    assert mine[0]["label"] == "管理員發放" and mine[0]["course_title"] is None
+    assert sql("SELECT title FROM notifications WHERE type = 'coins' ORDER BY notification_id DESC LIMIT 1")[0][0] \
+        == "管理員發放了 25 學分幣"
+    # 總覽
+    o = client.get("/api/admin/coins/overview", headers=c["admin"]).json()
+    t = o["totals"]
+    assert (t["granted"], t["spent"], t["circulating"], t["ledger_total"]) == (75, 30, 45, 45)
+    assert o["audit"] == [] and {r["source_type"] for r in o["by_source"]} == {"teacher_grant", "purchase"}
+    # 錢包列表與搜尋（沒有錢包的學生也列出，餘額 0）
+    w = client.get("/api/admin/coins/wallets", headers=c["admin"]).json()["students"]
+    assert w[0]["user_id"] == sid and w[0]["balance"] == 45 and any(s["balance"] == 0 for s in w)
+    assert [s["user_id"] for s in client.get("/api/admin/coins/wallets?q=s@ex", headers=c["admin"]).json()["students"]] == [sid]
+    # 全站帳本篩選
+    led = client.get("/api/admin/coins/transactions", headers=c["admin"]).json()["transactions"]
+    assert len(led) == 3 and led[1]["item_title"] == "紅沙發"
+    only = client.get("/api/admin/coins/transactions?source_type=purchase", headers=c["admin"]).json()["transactions"]
+    assert [x["source_type"] for x in only] == ["purchase"]
+    assert client.get("/api/admin/coins/transactions?source_type=bogus", headers=c["admin"]).status_code == 400
+    assert client.get("/api/admin/coins/transactions?date_from=2000-01-01&date_to=2000-01-02",
+                      headers=c["admin"]).json()["transactions"] == []
+    # 帳目不符時會被列出
+    sql("UPDATE wallets SET balance = balance + 1 WHERE user_id = %s", (sid,))
+    bad = client.get("/api/admin/coins/overview", headers=c["admin"]).json()["audit"]
+    assert [(b["user_id"], b["balance"], b["ledger_total"]) for b in bad] == [(sid, 46, 45)]

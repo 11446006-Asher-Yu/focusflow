@@ -8,6 +8,7 @@ import { tapThrough } from './joystickTap.js'
 import { clampStudioZoom, studioPan, studioZoomRange } from './studioCamera.js'
 import { ArtworkCard } from './StudioArtwork.jsx'
 import { artworkFile } from './artworkFile.js'
+import { useOwnedFurniture } from './shopFurniture.jsx'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
 import './studio.css'
 import './studio-adjust.css'
@@ -28,7 +29,7 @@ function Appearance({ draft, onChange }) {
   )
 }
 
-function Furniture({ selected, onAdd, onMove, onRemove }) {
+function Furniture({ selected, owned, onAdd, onMove, onRemove }) {
   return (
     <>
       <p className="studio-palette-title" id="studio-palette-title">新增家具</p>
@@ -37,6 +38,13 @@ function Furniture({ selected, onAdd, onMove, onRemove }) {
           onClick={() => onAdd(kind)}>{item.label}</button>)}
         <button className="ghost" type="button" onClick={() => onAdd('plant', null, true)}>門口盆栽</button>
       </div>
+      {owned.length > 0 && <>
+        <p className="studio-palette-title" id="studio-owned-title">我的收藏（商店買的家具）</p>
+        <div className="studio-palette" aria-labelledby="studio-owned-title">
+          {owned.map((item) => <button className="ghost" type="button" key={item.item_id}
+            onClick={() => onAdd('item', null, false, item)}>{item.title}</button>)}
+        </div>
+      </>}
       {selected && <div className="studio-tools" aria-label="移動選取的家具">
         {Object.entries({ 左: [-2, 0], 右: [2, 0], 上: [0, -2], 下: [0, 2] }).map(([label, [x, y]]) =>
           <button className="ghost" type="button" key={label} aria-label={`向${label}微調`}
@@ -160,6 +168,7 @@ export default function StudioPage() {
   const [expanded, setExpanded] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const fullscreenButton = useRef(null)
+  const ownedFurniture = useOwnedFurniture(!ownerId && user?.role === 'student')   // 只有自己的工作室需要
   const grid = useRef(null)
   const stick = useRef(null)
   const pinch = useRef(null)
@@ -332,13 +341,14 @@ export default function StudioPage() {
     setNotice(null)
   }
 
-  function add(kind, work = null, porch = false) {
+  function add(kind, work = null, porch = false, shopItem = null) {
     if (draft.layout.objects.length >= 30) {
       setNotice({ error: true, text: '工作室最多可放置 30 件物件。' })
       return
     }
-    const pos = porch ? { x: 34, y: 90 } : FURNITURE[kind]
-    const next = { id: crypto.randomUUID(), kind, work, ...furniturePosition(kind, pos, porch) }
+    const pos = porch ? { x: 34, y: 90 } : FURNITURE[kind] ?? { x: 50, y: 66 }
+    const extra = shopItem ? { item: shopItem.item_id, title: shopItem.title } : {}
+    const next = { id: crypto.randomUUID(), kind, work, ...extra, ...furniturePosition(kind, pos, porch) }
     updateLayout({ objects: [...draft.layout.objects, next] })
     setSelected(next.id)
     setEdit(true)
@@ -415,7 +425,7 @@ export default function StudioPage() {
                 <div className="studio-panel">
                   <h2 className="studio-panel-heading">佈置房間</h2>
                   <Appearance draft={draft.layout} onChange={updateLayout} />
-                  <Furniture selected={choice} onAdd={add} onMove={move} onRemove={(id) => {
+                  <Furniture selected={choice} owned={ownedFurniture} onAdd={add} onMove={move} onRemove={(id) => {
                     updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== id) })
                     setSelected(null)
                   }} />

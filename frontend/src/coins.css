@@ -66,3 +66,17 @@
 .shop-filter .chip { cursor: pointer; }
 .shop-filter .chip.on { background: var(--primary); border-color: var(--primary-dark); color: #fff; }
 .shop-thumb.cg-mini { width: 64px; height: 44px; }
+
+/* 管理員：全站學分幣總覽 */
+.admin-coins-block { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+.admin-coins-block:first-of-type { border-top: 0; margin-top: 4px; padding-top: 0; }
+.audit-box { padding: 10px 14px; border-radius: 10px; font-size: 14px; margin: 8px 0 14px; }
+.audit-box.good { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.audit-box.bad { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.audit-box ul { margin: 6px 0 0; padding-left: 20px; }
+.source-bars { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 6px; }
+.source-bars li { display: grid; grid-template-columns: 9em 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.source-track { height: 10px; background: #f1f5f9; border-radius: 99px; overflow: hidden; }
+.source-fill { display: block; height: 100%; background: #f59e0b; border-radius: 99px; }
+.source-num { color: #475569; white-space: nowrap; }
+@media (max-width: 560px) { .source-bars li { grid-template-columns: 1fr auto; } .source-track { grid-column: 1 / -1; } }

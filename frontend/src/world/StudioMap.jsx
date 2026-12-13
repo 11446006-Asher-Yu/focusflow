@@ -3,6 +3,7 @@ import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
 import { movementKey, pointOnMap } from './movement.js'
 import { ArtworkImage } from './StudioArtwork.jsx'
+import { ShopFurnitureImage } from './shopFurniture.jsx'
 import { FURNITURE, ROOM_START, studioFloor } from './studioLayout.js'
 import studioPicture from './maps/studio-hd.webp'
 
@@ -137,11 +138,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
           <button type="button" key={item.id} className="studio-object" data-kind={item.kind}
             data-selected={item.id === selected} style={{ left: item.x + '%', top: item.y + '%',
               zIndex: item.kind === 'rug' ? 2 : Math.round(item.y) }}
-            aria-label={work?.title ?? FURNITURE[item.kind].label} onPointerDown={(event) => grab(event, item)}
+            aria-label={work?.title ?? item.title ?? FURNITURE[item.kind]?.label ?? '家具'} onPointerDown={(event) => grab(event, item)}
             onPointerMove={pull} onLostPointerCapture={() => { drag.current = null }}
             onClick={() => { if (editable) onSelect(item.id); else if (work) onDetails(work) }}
             tabIndex={editable || work ? 0 : -1}>
-            <img src={sprites[`./maps/furniture/${item.kind}.webp`]} alt="" draggable={false} />
+            {item.kind === 'item' ? <ShopFurnitureImage itemId={item.item} />
+              : <img src={sprites[`./maps/furniture/${item.kind}.webp`]} alt="" draggable={false} />}
             {work && <span className="studio-frame-print"><ArtworkImage work={work} /></span>}
           </button>
         )
