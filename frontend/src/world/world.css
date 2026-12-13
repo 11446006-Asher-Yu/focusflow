@@ -839,7 +839,7 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 /* 手機全螢幕：「這裡走不過去」等提示改放在上方工具列正下方，避免被右下角按鈕欄與左下角搖桿擋住 */
 @media (max-width: 650px) {
   .is-expanded .world-walk-notice:not(:empty) {
-    top: calc(var(--world-hud-top) + 50px);
+    top: calc(var(--world-hud-top) + 96px);
     bottom: auto;
     z-index: 3;
     box-shadow: 0 2px 8px #1e35222c;
