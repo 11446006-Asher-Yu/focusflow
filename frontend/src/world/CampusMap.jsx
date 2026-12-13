@@ -76,43 +76,62 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
   })
 })
 
-// 手機虛擬搖桿（只在觸控裝置顯示）：拖動時回報方向，放開回報 null
-function TouchJoystick({ onSteer, onStart }) {
-  const base = useRef(null)
-  const pointer = useRef(null)
+// 手機虛擬搖桿（只在觸控裝置顯示）：左下角一整塊範圍都能按，搖桿以手指按下處為中心出現；
+// 拖動才算搖桿，只點一下就當成點地圖（穿透給底下的按鈕或地面）。沒在用時只留淡淡的提示圈。
+const STICK_RADIUS = 52
+const STICK_DEAD_ZONE = 10
+
+function TouchJoystick({ onSteer, onStart, onTap }) {
+  const zone = useRef(null)
+  const touch = useRef(null)
+  const [center, setCenter] = useState(null)
   const [knob, setKnob] = useState(null)
 
-  function steer(event) {
-    const rect = base.current.getBoundingClientRect()
-    const radius = rect.width / 2
-    let dx = event.clientX - (rect.left + radius)
-    let dy = event.clientY - (rect.top + radius)
-    const distance = Math.hypot(dx, dy)
-    if (distance > radius) { dx *= radius / distance; dy *= radius / distance }
-    setKnob({ x: dx, y: dy })
-    onSteer(distance > radius * .2 ? { x: dx, y: dy } : null)
-  }
-  function grab(event) {
+  function down(event) {
+    if (touch.current) return
     event.preventDefault()
     event.stopPropagation()
-    pointer.current = event.pointerId
-    try { base.current.setPointerCapture(event.pointerId) } catch { /* 無法捕捉時仍可在搖桿範圍內操作 */ }
-    onStart()
-    steer(event)
-  }
-  function drag(event) { if (event.pointerId === pointer.current) steer(event) }
-  function release(event) {
-    if (event.pointerId !== pointer.current) return
-    pointer.current = null
-    onSteer(null)
+    touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false }
+    try { zone.current.setPointerCapture(event.pointerId) } catch { /* 無法捕捉時仍可在範圍內操作 */ }
+    const rect = zone.current.getBoundingClientRect()
+    setCenter({ x: event.clientX - rect.left, y: event.clientY - rect.top })
     setKnob(null)
+  }
+  function move(event) {
+    const current = touch.current
+    if (!current || event.pointerId !== current.id) return
+    let dx = event.clientX - current.x
+    let dy = event.clientY - current.y
+    const distance = Math.hypot(dx, dy)
+    if (!current.active) {
+      if (distance < STICK_DEAD_ZONE) return
+      current.active = true
+      onStart()
+    }
+    if (distance > STICK_RADIUS) { dx *= STICK_RADIUS / distance; dy *= STICK_RADIUS / distance }
+    setKnob({ x: dx, y: dy })
+    onSteer({ x: dx, y: dy })
+  }
+  function up(event) {
+    const current = touch.current
+    if (!current || event.pointerId !== current.id) return
+    touch.current = null
+    setCenter(null)
+    setKnob(null)
+    if (current.active) onSteer(null)
+    else if (event.type === 'pointerup') onTap(event.clientX, event.clientY)
   }
 
   return (
-    <div className="world-joystick" ref={base} aria-hidden="true" data-active={knob ? 'true' : undefined}
-      onPointerDown={grab} onPointerMove={drag} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+    <div className="world-joystick-zone" ref={zone} aria-hidden="true"
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
       onClick={(event) => event.stopPropagation()} onContextMenu={(event) => event.preventDefault()}>
-      <span className="world-joystick-knob" style={knob ? { transform: `translate(${knob.x}px, ${knob.y}px)` } : undefined} />
+      {center ? (
+        <span className="world-joystick" data-active={knob ? 'true' : undefined}
+          style={{ left: center.x - STICK_RADIUS, top: center.y - STICK_RADIUS, width: 2 * STICK_RADIUS, height: 2 * STICK_RADIUS }}>
+          <span className="world-joystick-knob" style={knob ? { transform: `translate(${knob.x}px, ${knob.y}px)` } : undefined} />
+        </span>
+      ) : <span className="world-joystick-hint" />}
     </div>
   )
 }
@@ -211,8 +230,17 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     setNotice('')
   }, [cancelRoute])
 
+  // 搖桿範圍內只點一下：交給底下的按鈕／連結，否則當成點地面移動
+  function tapThrough(x, y) {
+    const under = document.elementsFromPoint(x, y).find((node) => !node.closest('.world-joystick-zone'))
+    const control = under?.closest('a, button')
+    if (control) { control.click(); return }
+    const target = pointOnMap({ x, y }, plane.current.getBoundingClientRect())
+    if (target) walkTo(target)
+  }
+
   function chooseDestination(event) {
-    if (event.target.closest('a, button, .world-joystick')) return
+    if (event.target.closest('a, button, .world-joystick-zone')) return
     const target = pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
     if (target) walkTo(target)
   }
@@ -325,12 +353,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           <span className="world-player-label">你</span>
         </span>
         </div>
-        <TouchJoystick onSteer={steer} onStart={grabStick} />
+        <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapThrough} />
       </div>
       <div className="world-controls">
         <div className="world-controls-info">
           <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 互動</small>
-          <small className="world-hint-touch">用左下角搖桿或點擊地面移動 · 靠近人物或地點即可互動</small>
+          <small className="world-hint-touch">在左下角拖動當搖桿，或點擊地面移動 · 靠近人物或地點即可互動</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
           {interaction?.icon ? `開啟 · ${interaction.title}` : `對話${interaction ? ` · ${cast[interaction.host].name}` : ''}`}
