@@ -1,0 +1,122 @@
+import { useEffect, useRef, useState } from 'react'
+import StoryActor from './StoryActor.jsx'
+import { animationAppearance } from './animationAppearance.js'
+import { movementKey, pointOnMap } from './movement.js'
+import { ArtworkImage } from './StudioArtwork.jsx'
+import { FURNITURE, ROOM_START, studioFloor } from './studioLayout.js'
+import studioPicture from './maps/studio-hd.webp'
+
+const sprites = import.meta.glob('./maps/furniture/*.webp', { eager: true, import: 'default', query: '?url' })
+const offsets = { left: [-5, 0], right: [5, 0], up: [0, -5], down: [0, 5] }
+
+export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails }) {
+  const plane = useRef(null)
+  const location = useRef(ROOM_START)
+  const destination = useRef(null)
+  const drag = useRef(null)
+  const [pose, setPose] = useState(ROOM_START)
+  const [walking, setWalking] = useState(false)
+  const motion = useRef(false)
+
+  useEffect(() => {
+    if (editable) return
+    let frame
+    let last = performance.now()
+    function move(now) {
+      const next = destination.current
+      const current = location.current
+      if (next) {
+        const dx = next.x - current.x
+        const dy = next.y - current.y
+        const distance = Math.hypot(dx, dy * .63)
+        const travel = 16 * Math.min(.05, (now - last) / 1000)
+        const fraction = Math.min(1, travel / Math.max(.01, distance))
+        const facing = Math.abs(dx) > Math.abs(dy * .63)
+          ? dx < 0 ? 'left' : 'right'
+          : dy < 0 ? 'up' : 'down'
+        const end = { x: current.x + dx * fraction, y: current.y + dy * fraction, facing }
+        location.current = end
+        setPose(end)
+        if (fraction === 1) destination.current = null
+      }
+      const moving = Boolean(destination.current)
+      if (moving !== motion.current) {
+        motion.current = moving
+        setWalking(moving)
+      }
+      last = now
+      frame = requestAnimationFrame(move)
+    }
+
+    frame = requestAnimationFrame(move)
+    return () => {
+      cancelAnimationFrame(frame)
+      destination.current = null
+      motion.current = false
+    }
+  }, [editable])
+
+  function getPoint(event) {
+    return pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
+  }
+
+  function ground(event) {
+    if (event.target.closest('button')) return
+    const point = getPoint(event)
+    if (!point) return
+    if (!editable) destination.current = studioFloor(point)
+    else if (selected) onMove(selected, point)
+  }
+
+  function grab(event, item) {
+    if (!editable || event.button !== 0) return
+    onSelect(item.id)
+    const point = getPoint(event)
+    if (!point) return
+    drag.current = { id: item.id, pointer: event.pointerId, dx: item.x - point.x, dy: item.y - point.y }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function pull(event) {
+    const held = drag.current
+    if (held?.pointer !== event.pointerId) return
+    const point = getPoint(event)
+    if (point) onMove(held.id, { x: point.x + held.dx, y: point.y + held.dy })
+  }
+
+  function keys(event) {
+    if (editable || event.target.closest('button')) return
+    const offset = offsets[movementKey(event.key)]
+    if (!offset) return
+    event.preventDefault()
+    const start = destination.current ?? location.current
+    destination.current = studioFloor({ x: start.x + offset[0], y: start.y + offset[1] })
+  }
+
+  return (
+    <div className="studio-map" data-wall={layout.wall} data-floor={layout.floor} data-editing={editable}
+      ref={plane} onClick={ground} onKeyDown={keys} tabIndex={0} aria-label="工作室地圖">
+      <img className="studio-landscape" src={studioPicture} width="3172" height="1984" alt="" draggable={false} />
+      <div className="studio-wall-tint" aria-hidden="true" />
+      <div className="studio-floor-tint" aria-hidden="true" />
+      {layout.objects.map((item) => {
+        const work = works.find((entry) => entry.artwork_id === item.work)
+        return (
+          <button type="button" key={item.id} className="studio-object" data-kind={item.kind}
+            data-selected={item.id === selected} style={{ left: item.x + '%', top: item.y + '%',
+              zIndex: item.kind === 'rug' ? 2 : Math.round(item.y) }}
+            aria-label={work?.title ?? FURNITURE[item.kind].label} onPointerDown={(event) => grab(event, item)}
+            onPointerMove={pull} onLostPointerCapture={() => { drag.current = null }}
+            onClick={() => { if (editable) onSelect(item.id); else if (work) onDetails(work) }}
+            tabIndex={editable || work ? 0 : -1}>
+            <img src={sprites[`./maps/furniture/${item.kind}.webp`]} alt="" draggable={false} />
+            {work && <span className="studio-frame-print"><ArtworkImage work={work} /></span>}
+          </button>
+        )
+      })}
+      <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y) }}>
+        <StoryActor motion="player" facing={pose.facing} walking={!editable && walking} outfit={animationAppearance(outfit)} preloadWalks />
+      </span>
+    </div>
+  )
+}

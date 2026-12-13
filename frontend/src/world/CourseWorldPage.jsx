@@ -8,6 +8,8 @@ import { SIGNATURE } from './storyMotion.js'
 import { IconChevron } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CampusMap from './CampusMap.jsx'
+import CampusPlaces, { PlaceIcon } from './CampusPlaces.jsx'
+import { CAMPUS_PLACES } from './campusPlaces.js'
 import WorldActivities from './WorldActivities.jsx'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 import { getScene, getStep } from './story.js'
@@ -296,6 +298,7 @@ export function CampusLandingPage() {
 function WorldView({ courseId, visitKey, user, world, scene, line, expanded, focusOnEntry, switchCourse }) {
   const location = useLocation()
   const [active, setActive] = useState(null)
+  const [place, setPlace] = useState(null)
   const [opened, setOpened] = useState([])
   const [dialogueOpen, setDialogueOpen] = useState(focusOnEntry)
   const [dialogueRequest, setDialogueRequest] = useState(0)
@@ -310,7 +313,15 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const showMenu = !expanded || menuOpen
   const showActivityMenu = available.length > 0
 
+  const openPlace = useCallback((next) => {
+    setActive(null)
+    setDialogueOpen(false)
+    setMenuOpen(false)
+    setPlace(next)
+  }, [])
+
   const openDialogue = useCallback(() => {
+    setPlace(null)
     setActive(null)
     setMenuOpen(false)
     setDialogueOpen(true)
@@ -319,11 +330,12 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
 
   // Esc：活動視窗開著先關活動；否則對話開著就關對話（都不連帶離開全螢幕）
   useEffect(() => {
-    if (!active && !dialogueOpen) return undefined
+    if (!place && !active && !dialogueOpen) return undefined
     function onEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
-      if (active) close()
+      if (place) setPlace(null)
+      else if (active) close()
       else closeDialogue()
     }
     window.addEventListener('keydown', onEscape, true)
@@ -362,7 +374,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
       <div className="world-map-stage">
         <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
           visitKey={visitKey}
-          expanded={expanded} onTalk={openDialogue} talkButton={talkButton} />
+          expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} />
         <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
           <SceneDialogue key={dialogueRequest} switchCourse={switchCourse} scene={scene} line={line} cast={cast} activities={activities}
             focusOnEntry={showDialogue && !active && (focusOnEntry || dialogueRequest > 0)}
@@ -370,6 +382,11 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         </div>
       </div>
       <div className="world-side">
+        <nav className="world-campus-actions" aria-label="校園地點">
+          {CAMPUS_PLACES.map((point) => <button type="button" className="ghost" key={point.id} onClick={() => openPlace(point)}>
+            <PlaceIcon name={point.icon} /><span>{point.title}</span>
+          </button>)}
+        </nav>
         {showActivityMenu && (
           <div className="world-activity-menu">
             {expanded && (
@@ -388,6 +405,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
           </div>
         )}
       </div>
+      {place && <CampusPlaces key={place.id} place={place} onClose={() => setPlace(null)}
+        campusPath={location.pathname + location.search} />}
       {/* 學習活動開在彈出視窗；關掉後內容保留（再開不用重載） */}
       <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
         <div className="world-modal-window" role="dialog" aria-modal="true" aria-labelledby="campus-activity-title">

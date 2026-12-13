@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api, errorMessage } from '../api.js'
+import { ArtworkCard } from './StudioArtwork.jsx'
+import './studio.css'
+
+const endpoints = {
+  notices: '/api/notifications?limit=50',
+  exhibit: '/api/campus/exhibition',
+  studios: '/api/campus/neighbors',
+}
+
+export function PlaceIcon({ name }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {name === 'notice' && <><path d="M5 4.5h14v12H5zM7 17v3m10-3v3M8 8h8m-8 4h5" /><path d="M3 4.5h18" /></>}
+      {name === 'gallery' && <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="m5 16 5-5 3 3 2-2 4 4" /><path d="M15.5 8.5h.1" /></>}
+      {name === 'door' && <><path d="M5 20h14M7 20V9a5 5 0 0 1 10 0v11M13.5 13h.1" /></>}
+    </svg>
+  )
+}
+
+function NoticeList({ list }) {
+  if (!list.length) return <p>目前沒有新公告。</p>
+  return (
+    <div className="campus-notices">
+      {list.map((item) => <article key={item.notification_id}>
+        <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</time>
+        <h3>{item.title}</h3>
+        <p>{item.content}</p>
+      </article>)}
+    </div>
+  )
+}
+
+export default function CampusPlaces({ place, onClose, campusPath }) {
+  const ref = useRef(null)
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    const window = ref.current
+    if (!window.open) window.showModal()
+    let current = true
+    api(endpoints[place.id]).then((response) => { if (current) setResult(response) })
+    return () => { current = false }
+  }, [place.id])
+
+  const data = result?.data
+  const visitors = place.id === 'studios' ? data?.neighbors?.filter((person) => person.can_visit) : null
+  return (
+    <dialog ref={ref} className="studio-campus-window" aria-labelledby="campus-place-heading" data-campus-activity
+      onCancel={(event) => { event.preventDefault(); onClose() }}>
+      <header>
+        <h2 id="campus-place-heading"><PlaceIcon name={place.icon} />{place.title}</h2>
+        <button type="button" className="ghost" onClick={onClose}>關閉</button>
+      </header>
+      {place.id === 'studios' && <Link className="campus-my-studio" to="/studio" state={{ campus: campusPath }}>進入我的工作室</Link>}
+      {!result && <p role="status">載入中…</p>}
+      {result && !result.ok && <p role="alert">{errorMessage(result)}</p>}
+      {result?.ok && place.id === 'notices' && <NoticeList list={data.notifications.filter((item) => item.type === 'announcement')} />}
+      {result?.ok && place.id === 'exhibit' && <>
+        <p className="campus-exhibit-date">{data.week.replaceAll('-', '/')} 起展出</p>
+        {data.artwork.length ? <div className="studio-art-wall">
+          {data.artwork.map((work) => <ArtworkCard key={work.artwork_id} work={work} />)}
+        </div> : <p>本週尚無展出作品。可以在自己的工作室選擇作品投稿。</p>}
+      </>}
+      {result?.ok && place.id === 'studios' && <>
+        <h3>可參觀的工作室</h3>
+        {visitors.length ? <ul className="campus-visit-list">{visitors.map((person) =>
+          <li key={person.user_id}><Link to={`/studio/${person.user_id}`} state={{ campus: campusPath }}>
+            {person.name}的工作室
+          </Link></li>
+        )}</ul> : <p>目前沒有開放給你參觀的工作室。</p>}
+      </>}
+    </dialog>
+  )
+}

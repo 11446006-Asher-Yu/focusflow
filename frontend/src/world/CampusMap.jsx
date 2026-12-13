@@ -1,13 +1,18 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import StoryActor from './StoryActor.jsx'
-import campusMap from './campus-map.jpg'
+import CampusPresence from './CampusPresence.jsx'
+import { PlaceIcon } from './CampusPlaces.jsx'
+import { CAMPUS_PLACES } from './campusPlaces.js'
+import campusMap from './maps/campus-hd.webp'
 import {
   advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
   nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
+
+const POINTS = [...SCENES, ...CAMPUS_PLACES]
 
 function markerStyle({ x, y }) {
   return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(y) }
@@ -112,7 +117,7 @@ function TouchJoystick({ onSteer, onStart }) {
   )
 }
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, talkButton }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, onPlace, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
@@ -125,13 +130,14 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const held = useRef(new Map())
   const stick = useRef(null)
   const route = useRef([])
+  const placeOnArrival = useRef(null)
   const motion = useRef(false)
   const lastSaved = useRef(0)
   const viewport = useRef(null)
   const plane = useRef(null)
   const playerMarker = useRef(null)
   const [size, setSize] = useState(null)
-  const interaction = nearbyScene(position, SCENES)
+  const interaction = nearbyScene(position, POINTS)
   const followCamera = size && fitMapCamera(position, size)
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
@@ -155,6 +161,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   }, [expanded])
 
   const cancelRoute = useCallback(() => {
+    placeOnArrival.current = null
     if (!route.current.length) return
     route.current = []
     setDestination(null)
@@ -184,14 +191,18 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     updatePosition(walk(player.current, [...new Set(held.current.values())], .035, pace))
   }, [cancelRoute, pace, updatePosition])
 
-  const talk = useCallback((target = nearbyScene(player.current, SCENES)) => {
+  const talk = useCallback((target = nearbyScene(player.current, POINTS)) => {
     if (!target) return
     held.current.clear()
     cancelRoute()
     setNotice('')
+    if (target.icon) {
+      onPlace(target)
+      return
+    }
     onTalk()
     if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
-  }, [cancelRoute, navigate, onTalk, scene.id, sceneLink])
+  }, [cancelRoute, navigate, onPlace, onTalk, scene.id, sceneLink])
 
   const steer = useCallback((vector) => { stick.current = vector }, [])
   const grabStick = useCallback(() => {
@@ -201,10 +212,14 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   }, [cancelRoute])
 
   function chooseDestination(event) {
-    if (event.target.closest('a, .world-joystick')) return
+    if (event.target.closest('a, button, .world-joystick')) return
     const target = pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
-    if (!target) return
+    if (target) walkTo(target)
+  }
+
+  function walkTo(target, place = null) {
     held.current.clear()
+    stick.current = null
     const path = routeTo(player.current, target)
     if (!path.length) {
       cancelRoute()
@@ -212,6 +227,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       return
     }
     route.current = path
+    placeOnArrival.current = place
     setDestination(target)
     setNotice('')
   }
@@ -234,6 +250,9 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           if (!route.current.length) {
             setDestination(null)
             storePosition()
+            const place = placeOnArrival.current
+            placeOnArrival.current = null
+            if (place) talk(place)
           }
         }
       } else if (motion.current) {
@@ -247,8 +266,9 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target instanceof Element ? event.target : null
       if (target?.closest('input, textarea, select, [contenteditable], [role="menu"], video, audio, iframe')) return
+      if (target?.closest('[data-campus-activity]')) return
       const direction = movementKey(event.key)
-      if (direction && !target?.closest('[data-campus-activity]')) {
+      if (direction) {
         event.preventDefault()
         start(event.code || event.key, direction)
       } else if (!event.repeat && event.key.toLowerCase() === 'e') {
@@ -290,7 +310,13 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           '--camera-left': `${camera.left}px`,
           '--camera-top': `${camera.top}px`,
         } : undefined}>
-        <img src={campusMap} alt="" width="1672" height="941" draggable="false" />
+        <img src={campusMap} alt="" width="3344" height="1882" draggable="false" />
+        {CAMPUS_PLACES.map((place) => <button key={place.id} className="campus-map-sign" type="button"
+          data-icon={place.icon} style={markerStyle(place.npc)}
+          onClick={() => nearbyScene(player.current, [place]) ? talk(place) : walkTo(place.npc, place)}>
+          <PlaceIcon name={place.icon} />{place.title}
+        </button>)}
+        <CampusPresence player={player} moving={motion} />
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
         <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
@@ -303,11 +329,11 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       </div>
       <div className="world-controls">
         <div className="world-controls-info">
-          <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
-          <small className="world-hint-touch">用左下角搖桿或點擊地面移動 · 靠近人物按「對話」</small>
+          <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 互動</small>
+          <small className="world-hint-touch">用左下角搖桿或點擊地面移動 · 靠近人物或地點即可互動</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
-          對話{interaction ? ` · ${cast[interaction.host].name}` : ''}
+          {interaction?.icon ? `開啟 · ${interaction.title}` : `對話${interaction ? ` · ${cast[interaction.host].name}` : ''}`}
         </button>
       </div>
       <div className="world-walk-notice" role="status">{notice}</div>

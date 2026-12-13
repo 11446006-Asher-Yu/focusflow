@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, ROLE_HOME, ROLE_LANDING, useAuth } from './auth.jsx'
 import AdminEntry from './pages/AdminEntry.jsx'
@@ -20,6 +21,8 @@ import TeachHome, { TeachSession } from './pages/TeachPage.jsx'
 import PracticeHome, { PracticeSetPage } from './pages/PracticePage.jsx'
 import QuizHome from './pages/QuizPage.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
+
+const StudioPage = lazy(() => import('./world/StudioPage.jsx'))
 
 // 只允許特定角色進入；未登入導回登入頁，角色不符導回自己的首頁
 // 未登入時記下原本要去的頁面，登入後回到那裡（例如從 LINE 回答點進影片連結）
@@ -77,6 +80,8 @@ export default function App() {
           <Route path="/line" element={<RequireRole role="student"><LinePage /></RequireRole>} />
           <Route path="/videos/:videoId" element={<RequireAuth><WatchPage /></RequireAuth>} />
           <Route path="/campus" element={<RequireAuth><CampusLandingPage /></RequireAuth>} />
+          <Route path="/studio" element={<RequireAuth><Suspense fallback={<Loading />}><StudioPage /></Suspense></RequireAuth>} />
+          <Route path="/studio/:ownerId" element={<RequireAuth><Suspense fallback={<Loading />}><StudioPage /></Suspense></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
           <Route path="/character" element={<RequireAuth><CharacterPage /></RequireAuth>} />
           <Route path="/feedback" element={<RequireAuth><FeedbackPage /></RequireAuth>} />
