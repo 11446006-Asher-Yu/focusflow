@@ -5,7 +5,7 @@ import { ROLE_HOME, ROLE_HOME_LABEL, useAuth } from '../auth.jsx'
 import { fmtDateTime } from '../labels.js'
 import { Layout, useUnread } from './Dashboard.jsx'
 
-const TYPE = { video_completed: '影片處理完成', announcement: '系統公告', teach_assignment: '老師出題' }
+const TYPE = { video_completed: '影片處理完成', announcement: '系統公告', teach_assignment: '老師出題', coins: '學分幣', peer: '交流信箱', exhibit: '展覽留言' }
 const STUDENT_TYPE = { ...TYPE, video_completed: '新影片' }
 
 // 通知中心（手冊 FR-18、圖 6-1-15）：新到舊、游標分頁；點一則標記已讀並視需要前往相關頁面
@@ -50,6 +50,8 @@ export default function NotificationsPage() {
       navigate(`/videos/${n.video_id}${n.course_id ? `?course=${n.course_id}` : ''}`)   // 學生：直接開影片
     } else if (n.type === 'video_completed' && n.course_id && user.role !== 'student') {
       navigate(`/teacher/courses/${n.course_id}/videos`)   // 教師：到影片分頁看處理結果
+    } else if (n.type === 'exhibit') {
+      navigate('/studio')   // 作品有新留言：到自己的工作室（作品清單）
     } else if (n.type === 'teach_assignment' && n.course_id) {
       navigate(`/courses/${n.course_id}/teach`)   // 學生：到教 AI 學弟頁，最上面就是老師出的題目
     } else {

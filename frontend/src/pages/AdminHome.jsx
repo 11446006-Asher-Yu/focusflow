@@ -3,6 +3,7 @@ import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { AnnouncementPanel, FeedbackPanel, OverviewPanel, UsersPanel } from './AdminPanels.jsx'
 import { AdminCoinsPanel } from './CoinsManage.jsx'
+import AdminComments from './AdminComments.jsx'
 
 const RESULT = {
   connected: { ok: true, text: 'YouTube 頻道已連線。' },
@@ -21,6 +22,7 @@ const TABS = [
   { key: 'announcement', label: '系統公告', Panel: AnnouncementPanel },
   { key: 'users', label: '使用者', Panel: UsersPanel },
   { key: 'coins', label: '學分幣', Panel: AdminCoinsPanel },
+  { key: 'comments', label: '展覽留言', Panel: AdminComments },
   { key: 'youtube', label: 'YouTube', Panel: () => <YouTubePanel /> },
 ]
 

@@ -112,8 +112,7 @@ export default function StudentCoursePage() {
         <span className="small-inline">進度 {p}%</span>
       </div>
       <div className="course-hero-actions">
-        <Link className="button-link primary course-campus-link" to={`/courses/${courseId}/world`}><IconMap size={19} />進入校園地圖</Link>
-        {next && !current && <button className="ghost" onClick={() => play(next)}>{startLabel}</button>}
+        {next && !current && <button onClick={() => play(next)}>{startLabel}</button>}
       </div>
     </div>
   )

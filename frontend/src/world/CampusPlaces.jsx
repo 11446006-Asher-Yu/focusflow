@@ -2,12 +2,43 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ArtworkCard } from './StudioArtwork.jsx'
+import ExhibitFeedback from './ExhibitFeedback.jsx'
 import './studio.css'
 
 const endpoints = {
   notices: '/api/notifications?limit=50',
   exhibit: '/api/campus/exhibition',
   studios: '/api/campus/neighbors',
+}
+
+// 交流信箱：選了某一門課就看那門課最新的待解決問題；「全部課程」或公共校園則列出可以進去的課
+const singleCourse = (courseId) => /^\d+$/.test(String(courseId ?? ''))
+function placeEndpoint(id, courseId) {
+  if (id !== 'mailbox') return endpoints[id]
+  return singleCourse(courseId) ? `/api/courses/${courseId}/peer-questions?status=open` : '/api/courses'
+}
+
+function MailboxPreview({ data, courseId, campusPath }) {
+  if (!singleCourse(courseId)) {
+    const courses = (data.courses ?? []).filter((course) => course.status !== 'archived')
+    if (!courses.length) return <p>還沒有加入任何課程。</p>
+    return <>
+      <p>選一門課，進去問同學或回答同學的問題：</p>
+      <ul className="campus-visit-list">{courses.map((course) => <li key={course.course_id}>
+        <Link to={`/courses/${course.course_id}/mailbox`} state={{ campus: campusPath }}>{course.title}的交流信箱</Link>
+      </li>)}</ul>
+    </>
+  }
+  const open = (data.questions ?? []).slice(0, 5)
+  return <>
+    <h3>等待回答的問題</h3>
+    {open.length ? <ul className="campus-mail-list">{open.map((q) => <li key={q.peer_question_id}>
+      <Link to={`/mailbox/${q.peer_question_id}`} state={{ campus: campusPath }}>{q.title}</Link>
+      <span>{q.mine ? '我' : q.asker_name}・{q.answer_count} 則回答</span>
+    </li>)}</ul> : <p>目前沒有待解決的問題。</p>}
+    <p className="campus-mail-hint">回答被提問者採納或被老師推薦，可以拿到學分幣。</p>
+    <Link className="campus-my-studio" to={`/courses/${courseId}/mailbox`} state={{ campus: campusPath }}>開啟完整的交流信箱</Link>
+  </>
 }
 
 export function PlaceIcon({ name }) {
@@ -17,6 +48,7 @@ export function PlaceIcon({ name }) {
       {name === 'notice' && <><path d="M5 4.5h14v12H5zM7 17v3m10-3v3M8 8h8m-8 4h5" /><path d="M3 4.5h18" /></>}
       {name === 'gallery' && <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="m5 16 5-5 3 3 2-2 4 4" /><path d="M15.5 8.5h.1" /></>}
       {name === 'door' && <><path d="M5 20h14M7 20V9a5 5 0 0 1 10 0v11M13.5 13h.1" /></>}
+      {name === 'mail' && <><rect x="3.5" y="5.5" width="17" height="13" rx="2" /><path d="m4 7 8 6 8-6" /></>}
     </svg>
   )
 }
@@ -34,7 +66,7 @@ function NoticeList({ list }) {
   )
 }
 
-export default function CampusPlaces({ place, onClose, campusPath }) {
+export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
   const ref = useRef(null)
   const [result, setResult] = useState(null)
 
@@ -42,9 +74,9 @@ export default function CampusPlaces({ place, onClose, campusPath }) {
     const window = ref.current
     if (!window.open) window.showModal()
     let current = true
-    api(endpoints[place.id]).then((response) => { if (current) setResult(response) })
+    api(placeEndpoint(place.id, courseId)).then((response) => { if (current) setResult(response) })
     return () => { current = false }
-  }, [place.id])
+  }, [place.id, courseId])
 
   const data = result?.data
   const visitors = place.id === 'studios' ? data?.neighbors?.filter((person) => person.can_visit) : null
@@ -62,9 +94,13 @@ export default function CampusPlaces({ place, onClose, campusPath }) {
       {result?.ok && place.id === 'exhibit' && <>
         <p className="campus-exhibit-date">{data.week.replaceAll('-', '/')} 起展出</p>
         {data.artwork.length ? <div className="studio-art-wall">
-          {data.artwork.map((work) => <ArtworkCard key={work.artwork_id} work={work} />)}
+          {data.artwork.map((work) => <div className="exhibit-entry" key={work.artwork_id}>
+            <ArtworkCard work={work} />
+            <ExhibitFeedback work={work} />
+          </div>)}
         </div> : <p>本週尚無展出作品。可以在自己的工作室選擇作品投稿。</p>}
       </>}
+      {result?.ok && place.id === 'mailbox' && <MailboxPreview data={data} courseId={courseId} campusPath={campusPath} />}
       {result?.ok && place.id === 'studios' && <>
         <h3>可參觀的工作室</h3>
         {visitors.length ? <ul className="campus-visit-list">{visitors.map((person) =>

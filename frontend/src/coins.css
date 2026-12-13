@@ -63,8 +63,8 @@
 .tag.good { background: #dcfce7; color: #166534; }
 .tag.gold { background: #fef3c7; color: #92400e; }
 @media (prefers-reduced-motion: reduce) { .coin-toast, .shop-card { animation: none; transition: none; } }
-.shop-filter .chip, .admin-coin-views .chip { cursor: pointer; }
-.shop-filter .chip.on, .admin-coin-views .chip.on { background: var(--primary); border-color: var(--primary-dark); color: #fff; }
+.shop-filter .chip, .admin-coin-views .chip, .admin-filter .chip { cursor: pointer; }
+.shop-filter .chip.on, .admin-coin-views .chip.on, .admin-filter .chip.on { background: var(--primary); border-color: var(--primary-dark); color: #fff; }
 .shop-thumb.cg-mini { width: 64px; height: 44px; }
 
 /* 管理員：全站學分幣總覽 */
@@ -80,3 +80,26 @@
 .source-fill { display: block; height: 100%; background: #f59e0b; border-radius: 99px; }
 .source-num { color: #475569; white-space: nowrap; }
 @media (max-width: 560px) { .source-bars li { grid-template-columns: 1fr auto; } .source-track { grid-column: 1 / -1; } }
+
+/* 交流信箱：提問／回答表單（不沿用 AI 問答的 .askbox） */
+.peer-form { display: grid; gap: 14px; }
+.peer-form h3 { font-size: 17px; }
+.peer-field { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; color: var(--heading); }
+.peer-field > span { display: flex; justify-content: space-between; align-items: baseline; }
+.peer-field small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.peer-field input, .peer-field select, .peer-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400;
+  padding: 10px 12px; border: 1px solid #d5dae2; border-radius: 10px; background: #fff; }
+.peer-field textarea { resize: vertical; min-height: 110px; line-height: 1.6; }
+.peer-field input:focus, .peer-field select:focus, .peer-field textarea:focus { outline: none; border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft); }
+.peer-field input:disabled { background: #f3f4f6; color: var(--muted); }
+.peer-form-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 12px; }
+.peer-form-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.peer-form-actions button { min-width: 96px; }
+@media (max-width: 560px) {
+  .peer-form-row { grid-template-columns: 1fr; }
+  .peer-form-actions button { flex: 1; }
+}
+/* 問題清單：卡片更清楚 */
+.peer-list strong { font-size: 16px; color: var(--heading); }
+.peer-list .meta { margin-top: 6px; align-items: center; }

@@ -418,7 +418,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
           </div>
         )}
       </div>
-      {place && <CampusPlaces key={place.id} place={place} onClose={() => setPlace(null)}
+      {place && <CampusPlaces key={place.id} place={place} onClose={() => setPlace(null)} courseId={courseId}
         campusPath={location.pathname + location.search} />}
       {/* 學習活動開在彈出視窗；關掉後內容保留（再開不用重載） */}
       <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>

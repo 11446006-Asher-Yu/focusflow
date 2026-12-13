@@ -14,6 +14,8 @@ from .feedback import sniff_image
 
 router = APIRouter(prefix="/api/campus", tags=["campus"])
 Member = Annotated[dict, Depends(require_roles("student", "teacher"))]
+Admin = Annotated[dict, Depends(require_roles("admin"))]
+CommentBody = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Visibility = Literal["private", "course", "invited"]
 Kind = Literal["desk", "chair", "plant", "shelf", "rug", "frame", "item"]   # item＝在商店買的家具
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -327,14 +329,154 @@ def exhibition(user: Member):
                 FROM studio_artwork a JOIN users u ON u.user_id = a.owner_id
                 WHERE a.exhibit AND u.is_active
             )
-            SELECT artwork_id, title, caption, has_image, artist, owner_id
-            FROM rotation
+            SELECT r.artwork_id, r.title, r.caption, r.has_image, r.artist, r.owner_id,
+                   (SELECT count(*) FROM artwork_likes l WHERE l.artwork_id = r.artwork_id) AS like_count,
+                   EXISTS (SELECT 1 FROM artwork_likes l WHERE l.artwork_id = r.artwork_id AND l.user_id = %(me)s) AS liked,
+                   (SELECT count(*) FROM artwork_comments c
+                     WHERE c.artwork_id = r.artwork_id AND c.hidden_at IS NULL) AS comment_count
+            FROM rotation r
             ORDER BY CASE WHEN total <= %(slots)s THEN slot
                          ELSE mod(slot - mod(%(week)s::bigint * %(slots)s, total) + total * 2, total) END
             LIMIT %(slots)s""",
-            {"week": ordinal, "slots": SLOTS},
+            {"week": ordinal, "slots": SLOTS, "me": user["user_id"]},
         )
         return {"week": monday, "artwork": cur.fetchall()}
+
+
+# ---------------------------------------------------------------- 本週展覽：按讚與留言（v0.20）
+
+def exhibited(cur, work_id: int) -> dict:
+    """參加展覽中的作品（作者帳號啟用中）；其他情況一律 404。"""
+    cur.execute("""SELECT a.artwork_id, a.title, a.owner_id FROM studio_artwork a JOIN users u ON u.user_id = a.owner_id
+                   WHERE a.artwork_id = %s AND a.exhibit AND u.is_active""", (work_id,))
+    work = cur.fetchone()
+    if work is None:
+        raise missing()
+    return work
+
+
+def like_state(cur, work_id: int, viewer: int) -> dict:
+    cur.execute("""SELECT count(*) AS like_count, bool_or(user_id = %s) AS liked
+                   FROM artwork_likes WHERE artwork_id = %s""", (viewer, work_id))
+    row = cur.fetchone()
+    return {"artwork_id": work_id, "like_count": row["like_count"], "liked": bool(row["liked"])}
+
+
+@router.post("/artwork/{work_id}/like")
+def like_artwork(work_id: int, user: Member):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        exhibited(cur, work_id)
+        cur.execute("INSERT INTO artwork_likes (artwork_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (work_id, user["user_id"]))
+        return like_state(cur, work_id, user["user_id"])
+
+
+@router.delete("/artwork/{work_id}/like")
+def unlike_artwork(work_id: int, user: Member):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        exhibited(cur, work_id)
+        cur.execute("DELETE FROM artwork_likes WHERE artwork_id = %s AND user_id = %s", (work_id, user["user_id"]))
+        return like_state(cur, work_id, user["user_id"])
+
+
+COMMENT_FIELDS = """c.comment_id, c.artwork_id, c.body, c.created_at, c.author_id, u.name AS author,
+                    (c.author_id = %(me)s OR a.owner_id = %(me)s) AS can_delete"""
+
+
+@router.get("/artwork/{work_id}/comments")
+def artwork_comments(work_id: int, user: Member):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        exhibited(cur, work_id)
+        cur.execute(
+            f"""SELECT {COMMENT_FIELDS}
+                FROM artwork_comments c JOIN users u ON u.user_id = c.author_id
+                JOIN studio_artwork a ON a.artwork_id = c.artwork_id
+                WHERE c.artwork_id = %(work)s AND c.hidden_at IS NULL
+                ORDER BY c.created_at, c.comment_id LIMIT 200""",
+            {"work": work_id, "me": user["user_id"]},
+        )
+        return {"comments": cur.fetchall()}
+
+
+class CommentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: CommentBody
+
+
+@router.post("/artwork/{work_id}/comments", status_code=201)
+def add_comment(work_id: int, body: CommentIn, user: Member):
+    me = user["user_id"]
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        work = exhibited(cur, work_id)
+        cur.execute("""INSERT INTO artwork_comments (artwork_id, author_id, body) VALUES (%s, %s, %s)
+                       RETURNING comment_id""", (work_id, me, body.body))
+        comment_id = cur.fetchone()["comment_id"]
+        if work["owner_id"] != me:
+            cur.execute(
+                """INSERT INTO notifications (recipient_id, type, title, content, created_by, dedupe_key)
+                   VALUES (%s, 'exhibit', %s, %s, %s, %s)""",
+                (work["owner_id"], f"你的作品「{work['title'][:60]}」有新留言", f"{user['name']}：{body.body}", me,
+                 f"artwork_comment:{comment_id}"),
+            )
+        cur.execute(
+            f"""SELECT {COMMENT_FIELDS} FROM artwork_comments c JOIN users u ON u.user_id = c.author_id
+                JOIN studio_artwork a ON a.artwork_id = c.artwork_id WHERE c.comment_id = %(id)s""",
+            {"id": comment_id, "me": me},
+        )
+        return {"comment": cur.fetchone()}
+
+
+@router.delete("/artwork/comments/{comment_id}")
+def delete_comment(comment_id: int, user: Member):
+    """留言者本人或作品擁有者可以刪除。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """DELETE FROM artwork_comments c USING studio_artwork a
+               WHERE c.comment_id = %(id)s AND a.artwork_id = c.artwork_id
+                 AND (c.author_id = %(me)s OR a.owner_id = %(me)s)
+               RETURNING c.comment_id""",
+            {"id": comment_id, "me": user["user_id"]},
+        )
+        if cur.fetchone() is None:
+            raise missing()
+        return {"comment_id": comment_id, "deleted": True}
+
+
+@router.get("/admin/comments")
+def admin_comments(user: Admin, hidden: bool = False):
+    """管理員：最近的展覽留言（hidden=true 只看已隱藏的）。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """SELECT c.comment_id, c.artwork_id, c.body, c.created_at, c.hidden_at, a.title AS artwork_title,
+                      u.name AS author, o.name AS owner, h.name AS hidden_by
+               FROM artwork_comments c JOIN users u ON u.user_id = c.author_id
+               JOIN studio_artwork a ON a.artwork_id = c.artwork_id
+               JOIN users o ON o.user_id = a.owner_id
+               LEFT JOIN users h ON h.user_id = c.hidden_by
+               WHERE (c.hidden_at IS NOT NULL) = %s
+               ORDER BY c.created_at DESC, c.comment_id DESC LIMIT 100""",
+            (hidden,),
+        )
+        return {"comments": cur.fetchall()}
+
+
+class HideIn(BaseModel):
+    hidden: bool
+
+
+@router.post("/admin/comments/{comment_id}/hide")
+def admin_hide_comment(comment_id: int, body: HideIn, user: Admin):
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """UPDATE artwork_comments SET hidden_at = CASE WHEN %(h)s THEN now() END,
+                                             hidden_by = CASE WHEN %(h)s THEN %(me)s::bigint END
+               WHERE comment_id = %(id)s RETURNING comment_id, hidden_at""",
+            {"h": body.hidden, "me": user["user_id"], "id": comment_id},
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise missing()
+        return row
 
 
 @router.get("/neighbors")

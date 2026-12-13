@@ -329,7 +329,7 @@ CREATE INDEX idx_line_bind_tokens_user ON line_bind_tokens(user_id);
 CREATE TABLE notifications (
     notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     recipient_id     BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement', 'teach_assignment', 'coins', 'peer')),  -- teach_assignment：v0.16；coins、peer：v0.18
+    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement', 'teach_assignment', 'coins', 'peer', 'exhibit')),  -- teach_assignment：v0.16；coins、peer：v0.18；exhibit：v0.20
     title            VARCHAR(120)  NOT NULL,
     content          VARCHAR(2000) NOT NULL,
     course_id        BIGINT REFERENCES courses(course_id) ON DELETE CASCADE,
@@ -781,3 +781,23 @@ BEGIN
     RAISE EXCEPTION 'coin_transactions 只能新增，不能修改或刪除';
 END;
 $$ LANGUAGE plpgsql;
+
+-- ===== 022：本週展覽的按讚與留言 =====
+CREATE TABLE IF NOT EXISTS artwork_likes (
+    artwork_id  BIGINT      NOT NULL REFERENCES studio_artwork(artwork_id) ON DELETE CASCADE,
+    user_id     BIGINT      NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (artwork_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS artwork_comments (
+    comment_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    artwork_id  BIGINT       NOT NULL REFERENCES studio_artwork(artwork_id) ON DELETE CASCADE,
+    author_id   BIGINT       NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    body        VARCHAR(200) NOT NULL CHECK (length(btrim(body)) BETWEEN 1 AND 200),
+    hidden_at   TIMESTAMPTZ,                                          -- 管理員隱藏
+    hidden_by   BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS artwork_comments_artwork_idx ON artwork_comments (artwork_id, created_at);
+CREATE INDEX IF NOT EXISTS artwork_comments_recent_idx  ON artwork_comments (created_at DESC);

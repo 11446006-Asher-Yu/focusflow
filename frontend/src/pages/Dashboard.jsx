@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
-import { ROLE_LABEL, useAuth } from '../auth.jsx'
+import { ROLE_HOME, ROLE_LABEL, useAuth } from '../auth.jsx'
 import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
@@ -48,7 +48,7 @@ export function Layout({ children, hideNavigation = false }) {
     <>
       {!hideNavigation && <header className="topbar">
         <div className="topbar-inner">
-          <Link className="brand-link" to="/"><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
+          <Link className="brand-link" to={ROLE_HOME[user.role] ?? '/'}><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
           {user.role === 'student' && <TopSearch />}
           <span className="spacer" />
           {user.role === 'student' && !user.must_change_password && <CoinBadge />}

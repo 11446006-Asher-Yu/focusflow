@@ -66,20 +66,34 @@ export default function PeerMailboxPage() {
       </p>
       {error && <p className="error">{error}</p>}
       {form && (
-        <form className="panel askbox" onSubmit={ask}>
-          <label>標題<input required maxLength={80} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="例如：外鍵可以是 NULL 嗎？" /></label>
-          <label>問題內容<textarea required maxLength={2000} rows={5} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label>
-          <div className="adjust-form">
-            <label>相關影片（選填）
-              <select value={form.video_id} onChange={(e) => setForm({ ...form, video_id: e.target.value })}>
+        <form className="panel peer-form" onSubmit={ask}>
+          <h3>提出問題</h3>
+          <label className="peer-field">
+            <span>標題</span>
+            <input required maxLength={80} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="例如：外鍵可以是 NULL 嗎？" />
+          </label>
+          <label className="peer-field">
+            <span>問題內容 <small>{form.body.length} / 2000</small></span>
+            <textarea required maxLength={2000} rows={5} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })}
+              placeholder="說明你卡在哪裡、已經試過什麼，同學比較好回答" />
+          </label>
+          <div className="peer-form-row">
+            <label className="peer-field">
+              <span>相關影片（選填）</span>
+              <select value={form.video_id} onChange={(e) => setForm({ ...form, video_id: e.target.value, at: e.target.value ? form.at : '' })}>
                 <option value="">不指定</option>
                 {videos.map((v) => <option key={v.video_id} value={v.video_id}>{v.title}</option>)}
               </select>
             </label>
-            {form.video_id && <label>時間點（分:秒）<input value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} placeholder="3:20" pattern="\d{1,3}([:：]\d{1,2})?" /></label>}
-            <span className="spacer" />
-            <button disabled={busy}>{busy ? '送出中…' : '送出問題'}</button>
+            <label className="peer-field peer-time">
+              <span>時間點（分:秒）</span>
+              <input value={form.at} disabled={!form.video_id} onChange={(e) => setForm({ ...form, at: e.target.value })}
+                placeholder="3:20" pattern="\d{1,3}([:：]\d{1,2})?" />
+            </label>
+          </div>
+          <div className="peer-form-actions">
             <button type="button" className="ghost" onClick={() => setForm(null)}>取消</button>
+            <button disabled={busy}>{busy ? '送出中…' : '送出問題'}</button>
           </div>
         </form>
       )}
@@ -200,9 +214,14 @@ export function PeerQuestionPage() {
         ))}
       </div>
       {canAnswer && (
-        <form className="panel askbox" onSubmit={answer}>
-          <label>我的回答<textarea required maxLength={2000} rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="用自己的話說明，附上影片時間點會更清楚" /></label>
-          <p><button disabled={busy || !reply.trim()}>送出回答</button></p>
+        <form className="panel peer-form" onSubmit={answer}>
+          <label className="peer-field">
+            <span>我的回答 <small>{reply.length} / 2000</small></span>
+            <textarea required maxLength={2000} rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="用自己的話說明，附上影片時間點會更清楚" />
+          </label>
+          <div className="peer-form-actions">
+            <button disabled={busy || !reply.trim()}>送出回答</button>
+          </div>
         </form>
       )}
       {q.mine && q.status === 'open' && <p className="muted small">收到滿意的回答時按「採納這則回答」，回答的同學會拿到學分幣。</p>}

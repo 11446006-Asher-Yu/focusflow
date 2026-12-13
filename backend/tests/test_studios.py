@@ -123,3 +123,60 @@ def test_delete_artwork_empties_frame_and_leaves_exhibition(client, campus):
     assert all(a["artwork_id"] != work_id for a in client.get(f"{CAMPUS}/exhibition", headers=other).json()["artwork"])
     # 刪除後可以照常儲存（空畫框合法）
     assert save(client, learner, room["room"]["revision"], layout=room["room"]["layout"]).status_code == 200
+
+
+def test_exhibit_likes_comments_and_moderation(client, campus, auth, sql):
+    headers, users, _ = campus
+    artist, fan, other = headers["learner"], headers["outsider"], headers["teacher"]
+    admin = auth("studio-admin@example.com", role="admin", name="管理員")
+    work = client.post(f"{CAMPUS}/artwork", headers=artist, data={"title": "夕陽"}).json()["artwork"]["artwork_id"]
+    like, comments = f"{CAMPUS}/artwork/{work}/like", f"{CAMPUS}/artwork/{work}/comments"
+    # 還沒參加展覽：不能互動
+    assert client.post(like, headers=fan).status_code == 404
+    assert client.post(comments, headers=fan, json={"body": "好看"}).status_code == 404
+    client.patch(f"{CAMPUS}/artwork/{work}", headers=artist, json={"room_public": False, "exhibit": True})
+
+    # 按讚：重複按不會重複算，可以取消
+    assert client.post(like, headers=fan).json() == {"artwork_id": work, "like_count": 1, "liked": True}
+    assert client.post(like, headers=fan).json()["like_count"] == 1
+    assert client.post(like, headers=other).json()["like_count"] == 2
+    assert client.delete(like, headers=other).json() == {"artwork_id": work, "like_count": 1, "liked": False}
+    shown = client.get(f"{CAMPUS}/exhibition", headers=fan).json()["artwork"][0]
+    assert (shown["like_count"], shown["liked"], shown["comment_count"]) == (1, True, 0)
+
+    # 留言：字數限制、作者收到通知（自己留言不通知）
+    assert client.post(comments, headers=fan, json={"body": "   "}).status_code == 422
+    assert client.post(comments, headers=fan, json={"body": "x" * 201}).status_code == 422
+    first = client.post(comments, headers=fan, json={"body": "顏色很漂亮"})
+    assert first.status_code == 201 and first.json()["comment"]["author"] == "其他學生"
+    c1 = first.json()["comment"]["comment_id"]
+    c2 = client.post(comments, headers=other, json={"body": "構圖不錯"}).json()["comment"]["comment_id"]
+    client.post(comments, headers=artist, json={"body": "謝謝大家"})
+    notes = sql("""SELECT n.title, n.content FROM notifications n JOIN users u ON u.user_id = n.recipient_id
+                   WHERE n.type = 'exhibit' AND u.name = '同學' ORDER BY n.notification_id""")
+    assert [n[1] for n in notes] == ["其他學生：顏色很漂亮", "老師：構圖不錯"] and "夕陽" in notes[0][0]
+    listed = client.get(comments, headers=other).json()["comments"]
+    assert [c["body"] for c in listed] == ["顏色很漂亮", "構圖不錯", "謝謝大家"]
+    assert [c["can_delete"] for c in listed] == [False, True, False]          # 老師只能刪自己的
+    assert all(c["can_delete"] for c in client.get(comments, headers=artist).json()["comments"])   # 作者都能刪
+
+    # 刪除：別人不行；留言者本人、作品擁有者可以
+    assert client.delete(f"{CAMPUS}/artwork/comments/{c1}", headers=other).status_code == 404
+    assert client.delete(f"{CAMPUS}/artwork/comments/{c2}", headers=other).status_code == 200
+    # 管理員隱藏與恢復
+    assert client.get(f"{CAMPUS}/admin/comments", headers=artist).status_code == 403
+    recent = client.get(f"{CAMPUS}/admin/comments", headers=admin).json()["comments"]
+    assert [c["body"] for c in recent] == ["謝謝大家", "顏色很漂亮"] and recent[1]["owner"] == "同學"
+    assert client.post(f"{CAMPUS}/admin/comments/{c1}/hide", headers=admin, json={"hidden": True}).status_code == 200
+    assert [c["body"] for c in client.get(comments, headers=fan).json()["comments"]] == ["謝謝大家"]
+    hidden = client.get(f"{CAMPUS}/admin/comments?hidden=true", headers=admin).json()["comments"]
+    assert hidden[0]["comment_id"] == c1 and hidden[0]["hidden_by"] == "管理員"
+    assert client.get(f"{CAMPUS}/exhibition", headers=fan).json()["artwork"][0]["comment_count"] == 1
+    client.post(f"{CAMPUS}/admin/comments/{c1}/hide", headers=admin, json={"hidden": False})
+    assert len(client.get(comments, headers=fan).json()["comments"]) == 2
+    assert client.delete(f"{CAMPUS}/artwork/comments/{c1}", headers=artist).status_code == 200
+
+    # 作品刪除：按讚與留言一起刪除
+    client.delete(f"{CAMPUS}/artwork/{work}", headers=artist)
+    assert sql("SELECT count(*) FROM artwork_likes")[0][0] == 0
+    assert sql("SELECT count(*) FROM artwork_comments")[0][0] == 0
