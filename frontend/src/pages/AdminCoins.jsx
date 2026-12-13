@@ -39,7 +39,8 @@ function CoinOverview({ version }) {
   if (error) return <div className="admin-coins-block"><h4>總量統計</h4><p className="error">{error}</p></div>
   if (!data) return <div className="admin-coins-block"><h4>總量統計</h4><p className="muted">載入中…</p></div>
   const t = data.totals
-  const earned = data.by_source.filter((s) => s.total > 0)
+  // 只算新發出的學分幣：退款只是把花掉的還回去，不算來源
+  const earned = data.by_source.filter((s) => s.total > 0 && s.source_type !== 'refund')
   const earnedSum = earned.reduce((sum, s) => sum + Number(s.total), 0)
   return (
     <div className="admin-coins-block">
