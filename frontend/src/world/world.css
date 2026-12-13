@@ -845,3 +845,8 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
     box-shadow: 0 2px 8px #1e35222c;
   }
 }
+
+/* 過渡動畫：全螢幕時打開「學習活動」「校園地點」清單，從按鈕旁淡入滑出，不再瞬間出現 */
+@keyframes world-menu-in { from { opacity: 0; translate: 0 8px; } }
+.is-expanded .world-activity-nav,
+.is-expanded .world-places-menu .world-campus-actions { animation: world-menu-in .2s ease-out; }

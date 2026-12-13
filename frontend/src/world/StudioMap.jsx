@@ -7,7 +7,6 @@ import { FURNITURE, ROOM_START, studioFloor } from './studioLayout.js'
 import studioPicture from './maps/studio-hd.webp'
 
 const sprites = import.meta.glob('./maps/furniture/*.webp', { eager: true, import: 'default', query: '?url' })
-const offsets = { left: [-5, 0], right: [5, 0], up: [0, -5], down: [0, 5] }
 
 export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails, stick }) {
   const plane = useRef(null)
@@ -17,6 +16,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
   const [pose, setPose] = useState(ROOM_START)
   const [walking, setWalking] = useState(false)
   const motion = useRef(false)
+  const held = useRef(new Set())
 
   useEffect(() => {
     if (editable) return
@@ -25,8 +25,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     function move(now) {
       const next = destination.current
       const current = location.current
-      // 手機搖桿：依推動方向與幅度移動，限制在地板範圍內
-      const steer = stick?.current
+      // 手機搖桿或電腦方向鍵：依推動方向移動，限制在地板範圍內。
+      // 方向鍵比照校園地圖記住「正被按著的鍵」，按住連續移動、放開立刻停，同時按兩個方向可斜走
+      const keys = held.current
+      const keyX = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0)
+      const keyY = (keys.has('down') ? 1 : 0) - (keys.has('up') ? 1 : 0)
+      const steer = stick?.current ?? (keyX || keyY ? { x: keyX * 52, y: keyY * 52 } : null)
       if (steer) {
         destination.current = null
         const length = Math.hypot(steer.x, steer.y) || 1
@@ -60,9 +64,34 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
       frame = requestAnimationFrame(move)
     }
 
+    // 在整個頁面監聽（不必先點地圖）；在輸入框、下拉選單打字或按著 Ctrl／Alt／Cmd 時不觸發
+    function typing(target) {
+      return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
+    }
+    function press(event) {
+      const direction = movementKey(event.key)
+      if (!direction || event.ctrlKey || event.altKey || event.metaKey || typing(event.target)) return
+      event.preventDefault()
+      destination.current = null
+      held.current.add(direction)
+    }
+    function release(event) {
+      const direction = movementKey(event.key)
+      if (direction) held.current.delete(direction)
+    }
+    function stop() { held.current.clear() }
+    window.addEventListener('keydown', press)
+    window.addEventListener('keyup', release)
+    window.addEventListener('blur', stop)
+    document.addEventListener('visibilitychange', stop)
     frame = requestAnimationFrame(move)
     return () => {
       cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', press)
+      window.removeEventListener('keyup', release)
+      window.removeEventListener('blur', stop)
+      document.removeEventListener('visibilitychange', stop)
+      stop()
       destination.current = null
       motion.current = false
     }
@@ -96,18 +125,9 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     if (point) onMove(held.id, { x: point.x + held.dx, y: point.y + held.dy })
   }
 
-  function keys(event) {
-    if (editable || event.target.closest('button')) return
-    const offset = offsets[movementKey(event.key)]
-    if (!offset) return
-    event.preventDefault()
-    const start = destination.current ?? location.current
-    destination.current = studioFloor({ x: start.x + offset[0], y: start.y + offset[1] })
-  }
-
   return (
     <div className="studio-map" data-wall={layout.wall} data-floor={layout.floor} data-editing={editable}
-      ref={plane} onClick={ground} onKeyDown={keys} tabIndex={0} aria-label="工作室地圖">
+      ref={plane} onClick={ground} tabIndex={0} aria-label="工作室地圖">
       <img className="studio-landscape" src={studioPicture} width="3172" height="1984" alt="" draggable={false} />
       <div className="studio-wall-tint" aria-hidden="true" />
       <div className="studio-floor-tint" aria-hidden="true" />

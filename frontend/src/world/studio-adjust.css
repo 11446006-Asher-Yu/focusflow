@@ -251,3 +251,20 @@
 }
 @keyframes studio-hint { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .studio-zoom-hint { animation: none; } }
+
+/* 過渡動畫（0.2 秒左右，系統設定「減少動態效果」時由 index.css 全域關閉）：
+   面板打開時滑入（電腦從右側、手機從下方）、「儲存工作室」與微調列出現時淡入、
+   進入或離開佈置模式時按鈕文字切換有輕微彈出，不再瞬間跳換 */
+@keyframes studio-slide-in { from { opacity: 0; translate: 18px 0; } }
+@keyframes studio-rise-in { from { opacity: 0; translate: 0 14px; } }
+@keyframes studio-pop-in { from { opacity: 0; scale: .9; } }
+@keyframes studio-swap-a { from { opacity: .35; scale: .94; } }
+@keyframes studio-swap-b { from { opacity: .35; scale: .94; } }
+.studio-page.is-expanded .studio-sidebar { animation: studio-slide-in .22s ease-out; }
+.studio-page .studio-save { animation: studio-pop-in .2s ease-out; }
+.studio-page .studio-quickbar { animation: studio-rise-in .2s ease-out; }
+.studio-page[data-edit] :is(.studio-edit-toggle, .studio-panel-toggle) { animation: studio-swap-a .2s ease-out; }
+.studio-page:not([data-edit]) :is(.studio-edit-toggle, .studio-panel-toggle) { animation: studio-swap-b .2s ease-out; }
+@media (max-width: 650px) {
+  .studio-page.is-expanded .studio-sidebar { animation-name: studio-rise-in; }
+}
