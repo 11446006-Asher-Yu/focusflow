@@ -663,3 +663,6 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 /* 搜尋框先拿到 420px，剩下的空間才給 spacer（否則兩者平分，搜尋框只剩一半） */
 .topbar-inner .top-search { flex: 0 1 420px; }
 @media (max-width: 560px) { .topbar-inner .top-search { flex: 1 1 auto; } .topbar-inner .top-search + .spacer { display: none; } }
+
+/* 手機頁首：搜尋框可縮小，避免把右側名字擠出畫面造成左右滑動 */
+.topbar-inner .top-search { min-width: 0; }

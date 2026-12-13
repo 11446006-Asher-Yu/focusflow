@@ -85,6 +85,21 @@ export function walk(position, directions, seconds, pace = DEFAULT_PACE) {
   return { x, y, facing }
 }
 
+// 手機搖桿：依搖桿方向（螢幕座標，y 向下）以固定步速移動，面向取主要軸向
+export function walkToward(position, vector, seconds, pace = DEFAULT_PACE) {
+  const length = Math.hypot(vector?.x || 0, vector?.y || 0)
+  if (!length) return position
+  const travel = stride(seconds, pace)
+  let { x, y } = position
+  const nextX = x + travel * vector.x / length
+  const nextY = y + travel * ASPECT * vector.y / length
+  if (walkable({ x: nextX, y })) x = nextX
+  if (walkable({ x, y: nextY })) y = nextY
+  const facing = Math.abs(vector.x) > Math.abs(vector.y)
+    ? (vector.x > 0 ? 'right' : 'left') : (vector.y > 0 ? 'down' : 'up')
+  return { x, y, facing }
+}
+
 function segmentWalkable(from, to) {
   if (!walkable(from) || !walkable(to)) return false
   return OBSTACLES.every(({ x, y, rx, ry }) => {

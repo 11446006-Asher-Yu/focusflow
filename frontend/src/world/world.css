@@ -631,3 +631,61 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 .world-choices button:hover:not(:disabled) { background: #edf3e8; }
 .world-choices button:disabled { opacity: 1; color: var(--world-muted); background: #f3f1e6; cursor: default; }
 .world-choices .world-switch-course { border-style: dashed; color: var(--world-leaf); font-weight: 600; }
+
+/* 手機全螢幕：學習活動清單垂直排列、往上展開，「學習活動」按鈕維持原位 */
+@media (max-width: 650px) {
+  .is-expanded .world-side > .world-activity-menu {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: end;
+  }
+  .is-expanded .world-activity-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .is-expanded .world-activity-nav button { padding: 8px 12px; font-size: 14px; text-align: left; }
+}
+
+/* 手機虛擬搖桿：只在觸控裝置顯示（電腦用鍵盤） */
+.world-joystick {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  bottom: 10px;
+  width: 84px;
+  height: 84px;
+  display: none;
+  place-items: center;
+  border: 2px solid #fffdf1cc;
+  border-radius: 50%;
+  background: radial-gradient(circle, #1e352233 0%, #1e352259 100%);
+  box-shadow: 0 3px 12px #1e352240;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.world-joystick-knob {
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  background: #fffdf1;
+  border: 2px solid var(--world-leaf);
+  box-shadow: 0 2px 6px #1e352255;
+  pointer-events: none;
+  transition: transform 120ms ease-out;
+}
+.world-joystick[data-active] .world-joystick-knob { transition: none; }
+.is-expanded .world-joystick {
+  left: calc(var(--world-hud-left) + 6px);
+  bottom: calc(var(--world-hud-bottom) + 10px);
+  width: 112px;
+  height: 112px;
+}
+.world-hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .world-joystick { display: grid; }
+  .world-hint-keys { display: none; }
+  .world-hint-touch { display: inline; }
+}

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { walkingPose, WALK_CADENCE } from '../character/avatarGait.js'
 import {
   advanceTo, avatarSpanOnMap, fitMapCamera, footfallsOnMap, movementKey, nearbyScene, playerGaitOnMap,
-  pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, WALK_SPEEDS,
+  pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward, WALK_SPEEDS,
 } from './movement.js'
 import { SCENES } from './story.js'
 
@@ -174,4 +174,17 @@ test('short resident routes have time for a complete 24-frame walk in every dire
       assert(runs.get(facing) >= 24, scene.host + ': ' + facing)
     }
   }
+})
+
+test('joystick moves toward its direction at walking speed and faces the main axis', () => {
+  const point = spawnAt(SCENES[0])
+  const right = walkToward(point, { x: 40, y: 0 }, .05)
+  assert(right.x > point.x)
+  assert.equal(right.facing, 'right')
+  assert.equal(walkToward(point, { x: 3, y: 0 }, .05).x, right.x)   // 推多推少同速
+  const upLeft = walkToward(point, { x: -10, y: -30 }, .05)
+  assert(upLeft.y < point.y && upLeft.x < point.x)
+  assert.equal(upLeft.facing, 'up')
+  assert.equal(walkToward(point, null, .05), point)
+  assert.equal(walkToward(point, { x: 0, y: 0 }, .05), point)
 })

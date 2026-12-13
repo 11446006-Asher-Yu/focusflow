@@ -4,7 +4,7 @@ import StoryActor from './StoryActor.jsx'
 import campusMap from './campus-map.jpg'
 import {
   advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
-  nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable,
+  nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
@@ -71,6 +71,47 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
   })
 })
 
+// 手機虛擬搖桿（只在觸控裝置顯示）：拖動時回報方向，放開回報 null
+function TouchJoystick({ onSteer, onStart }) {
+  const base = useRef(null)
+  const pointer = useRef(null)
+  const [knob, setKnob] = useState(null)
+
+  function steer(event) {
+    const rect = base.current.getBoundingClientRect()
+    const radius = rect.width / 2
+    let dx = event.clientX - (rect.left + radius)
+    let dy = event.clientY - (rect.top + radius)
+    const distance = Math.hypot(dx, dy)
+    if (distance > radius) { dx *= radius / distance; dy *= radius / distance }
+    setKnob({ x: dx, y: dy })
+    onSteer(distance > radius * .2 ? { x: dx, y: dy } : null)
+  }
+  function grab(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    pointer.current = event.pointerId
+    try { base.current.setPointerCapture(event.pointerId) } catch { /* 無法捕捉時仍可在搖桿範圍內操作 */ }
+    onStart()
+    steer(event)
+  }
+  function drag(event) { if (event.pointerId === pointer.current) steer(event) }
+  function release(event) {
+    if (event.pointerId !== pointer.current) return
+    pointer.current = null
+    onSteer(null)
+    setKnob(null)
+  }
+
+  return (
+    <div className="world-joystick" ref={base} aria-hidden="true" data-active={knob ? 'true' : undefined}
+      onPointerDown={grab} onPointerMove={drag} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
+      onClick={(event) => event.stopPropagation()} onContextMenu={(event) => event.preventDefault()}>
+      <span className="world-joystick-knob" style={knob ? { transform: `translate(${knob.x}px, ${knob.y}px)` } : undefined} />
+    </div>
+  )
+}
+
 export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, talkButton }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -82,6 +123,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const [notice, setNotice] = useState('')
   const player = useRef(position)
   const held = useRef(new Map())
+  const stick = useRef(null)
   const route = useRef([])
   const motion = useRef(false)
   const lastSaved = useRef(0)
@@ -151,8 +193,15 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
   }, [cancelRoute, navigate, onTalk, scene.id, sceneLink])
 
+  const steer = useCallback((vector) => { stick.current = vector }, [])
+  const grabStick = useCallback(() => {
+    held.current.clear()
+    cancelRoute()
+    setNotice('')
+  }, [cancelRoute])
+
   function chooseDestination(event) {
-    if (event.target.closest('a')) return
+    if (event.target.closest('a, .world-joystick')) return
     const target = pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
     if (!target) return
     held.current.clear()
@@ -173,7 +222,9 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     function animate(now) {
       const seconds = (now - previous) / 1000
       const target = route.current[0]
-      if (held.current.size) {
+      if (stick.current) {
+        updatePosition(walkToward(player.current, stick.current, seconds, pace))
+      } else if (held.current.size) {
         updatePosition(walk(player.current, [...new Set(held.current.values())], seconds, pace))
       } else if (target) {
         const next = advanceTo(player.current, target, seconds, pace)
@@ -209,6 +260,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     function storePosition() { rememberCampus(visitKey, { positionScene: scene.id, position: player.current }) }
     function stop() {
       held.current.clear()
+      stick.current = null
       cancelRoute()
       storePosition()
     }
@@ -247,10 +299,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           <span className="world-player-label">你</span>
         </span>
         </div>
+        <TouchJoystick onSteer={steer} onStart={grabStick} />
       </div>
       <div className="world-controls">
         <div className="world-controls-info">
-          <small>點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
+          <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 對話</small>
+          <small className="world-hint-touch">用左下角搖桿或點擊地面移動 · 靠近人物按「對話」</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
           對話{interaction ? ` · ${cast[interaction.host].name}` : ''}
