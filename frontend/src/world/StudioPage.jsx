@@ -7,6 +7,7 @@ import { ArtworkCard } from './StudioArtwork.jsx'
 import { artworkFile } from './artworkFile.js'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
 import './studio.css'
+import './studio-adjust.css'
 
 const tabs = { arrange: '佈置', artwork: '作品', guests: '訪客' }
 
@@ -26,7 +27,8 @@ function Appearance({ draft, onChange }) {
 function Furniture({ selected, onAdd, onMove, onRemove }) {
   return (
     <>
-      <div className="studio-palette" aria-label="家具">
+      <p className="studio-palette-title" id="studio-palette-title">新增家具</p>
+      <div className="studio-palette" aria-labelledby="studio-palette-title">
         {Object.entries(FURNITURE).map(([kind, item]) => <button className="ghost" type="button" key={kind}
           onClick={() => onAdd(kind)}>{item.label}</button>)}
         <button className="ghost" type="button" onClick={() => onAdd('plant', null, true)}>門口盆栽</button>
@@ -254,7 +256,7 @@ export default function StudioPage() {
                     updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== id) })
                     setSelected(null)
                   }} />
-                  {edit && <p>拖曳家具，或選取家具後點要放置的位置。</p>}
+                  {edit && <p>拖曳家具，或選取家具後點要放置的位置；選取後也可以用「左、右、上、下」微調。</p>}
                 </div>
               )}
               {activeTab === 'artwork' && <WorkEditor works={artwork} onAdd={includeWork} onUpdate={includeWork}

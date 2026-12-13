@@ -666,3 +666,8 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 
 /* 手機頁首：搜尋框可縮小，避免把右側名字擠出畫面造成左右滑動 */
 .topbar-inner .top-search { min-width: 0; }
+
+/* 觸控裝置：輸入框字級至少 16px，避免 iPhone 點進輸入框時自動放大整個畫面 */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+}

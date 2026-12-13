@@ -1,0 +1,32 @@
+/* 工作室介面調整（手機可用性） */
+
+/* 人物圖原本是行內元素，設定的寬度不會生效而以整張 120px 畫布顯示；改成區塊才會依寬度縮放 */
+.studio-map .studio-player .character-figure { display: block; }
+@media (max-width: 650px) {
+  .studio-map .studio-player .character-figure { width: clamp(40px, 12cqw, 60px); }
+}
+
+/* 佈置時人物半透明，不擋住家具 */
+.studio-player { transition: opacity .2s ease; }
+.studio-map[data-editing="true"] .studio-player { opacity: .4; }
+
+/* 佈置時家具的可點範圍往外加大（外觀不變），手指比較好拖 */
+.studio-map[data-editing="true"] .studio-object::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* 「← 回校園」加大可點範圍 */
+.studio-header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding-inline-end: 12px;
+}
+
+.studio-palette-title { margin: 6px 0; font-size: 13px; font-weight: 600; color: #5c6b55; }
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-player { transition: none; }
+}

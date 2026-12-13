@@ -747,3 +747,30 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 @media (max-width: 650px) and (prefers-reduced-motion: reduce) {
   .is-expanded .world-map-plane { transition: none; }
 }
+
+/* 校園地點選單：全螢幕時容器不擋地圖點擊；手機全螢幕收進「校園地點」按鈕，展開後垂直排列、往上展開 */
+.world-places-toggle { display: none; }
+.is-expanded .world-side > .world-places-menu { pointer-events: none; }
+.is-expanded .world-places-menu button { pointer-events: auto; }
+@media (max-width: 650px) {
+  .is-expanded .world-side > .world-places-menu {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: end;
+    gap: 6px;
+  }
+  .is-expanded .world-places-toggle { display: inline-flex; }
+  .is-expanded .world-places-menu .world-campus-actions:not([data-open]) { display: none; }
+  .is-expanded .world-places-menu .world-campus-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .is-expanded .world-places-menu .world-campus-actions button {
+    justify-content: flex-start;
+    padding: 8px 12px;
+    font-size: 14px;
+    box-shadow: 0 2px 8px #1e35222c;
+  }
+}

@@ -303,6 +303,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const [dialogueOpen, setDialogueOpen] = useState(focusOnEntry)
   const [dialogueRequest, setDialogueRequest] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [placesOpen, setPlacesOpen] = useState(false)
   const dialogue = useRef(null)
   const toolbar = useRef(null)
   const menuButton = useRef(null)
@@ -317,6 +318,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     setActive(null)
     setDialogueOpen(false)
     setMenuOpen(false)
+    setPlacesOpen(false)
     setPlace(next)
   }, [])
 
@@ -324,6 +326,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     setPlace(null)
     setActive(null)
     setMenuOpen(false)
+    setPlacesOpen(false)
     setDialogueOpen(true)
     setDialogueRequest((count) => count + 1)
   }, [])
@@ -382,16 +385,26 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         </div>
       </div>
       <div className="world-side">
-        <nav className="world-campus-actions" aria-label="校園地點">
-          {CAMPUS_PLACES.map((point) => <button type="button" className="ghost" key={point.id} onClick={() => openPlace(point)}>
-            <PlaceIcon name={point.icon} /><span>{point.title}</span>
-          </button>)}
-        </nav>
+        {/* 校園地點：手機全螢幕時收進「校園地點」按鈕（與學習活動相同），展開後垂直排列 */}
+        <div className="world-places-menu">
+          {expanded && (
+            <button type="button" className="ghost world-menu-button world-places-toggle"
+              aria-expanded={placesOpen} aria-controls="world-campus-actions"
+              onClick={() => { setMenuOpen(false); setPlacesOpen((current) => !current) }}>
+              校園地點
+            </button>
+          )}
+          <nav id="world-campus-actions" className="world-campus-actions" data-open={placesOpen ? 'true' : undefined} aria-label="校園地點">
+            {CAMPUS_PLACES.map((point) => <button type="button" className="ghost" key={point.id} onClick={() => openPlace(point)}>
+              <PlaceIcon name={point.icon} /><span>{point.title}</span>
+            </button>)}
+          </nav>
+        </div>
         {showActivityMenu && (
           <div className="world-activity-menu">
             {expanded && (
               <button type="button" className="ghost world-menu-button" ref={menuButton}
-                aria-expanded={menuOpen} aria-controls="world-activity-nav" onClick={() => setMenuOpen((current) => !current)}>
+                aria-expanded={menuOpen} aria-controls="world-activity-nav" onClick={() => { setPlacesOpen(false); setMenuOpen((current) => !current) }}>
                 學習活動
               </button>
             )}
