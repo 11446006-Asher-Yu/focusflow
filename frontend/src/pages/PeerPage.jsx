@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { refreshCoins } from '../coins.js'
@@ -16,8 +16,6 @@ export default function PeerMailboxPage() {
   const navigate = useNavigate()
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState([])
-  const [data, setData] = useState(null)
-  const [filter, setFilter] = useState('')
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -26,12 +24,6 @@ export default function PeerMailboxPage() {
     api(`/api/courses/${courseId}`).then((r) => (r.ok ? setCourse(r.data.course) : setError(errorMessage(r))))
     api(`/api/courses/${courseId}/videos`).then((r) => { if (r.ok) setVideos(r.data.videos ?? []) })
   }, [courseId])
-
-  const load = useCallback(() => api(`/api/courses/${courseId}/peer-questions${filter ? `?status=${filter}` : ''}`).then((r) => {
-    if (r.ok) setData(r.data)
-    else setError(errorMessage(r))
-  }), [courseId, filter])
-  useEffect(() => { load() }, [load])
 
   async function ask(e) {
     e.preventDefault()
@@ -49,6 +41,7 @@ export default function PeerMailboxPage() {
   }
 
   const back = user.role === 'student' ? `/courses/${courseId}` : `/teacher/courses/${courseId}`
+  if (user.role === 'teacher') return <Navigate to={`/teacher/courses/${courseId}/mailbox`} replace />
   if (error && !course) return <Layout><p className="error">{error}</p><p><Link to={back}>返回</Link></p></Layout>
 
   return (
@@ -97,11 +90,29 @@ export default function PeerMailboxPage() {
           </div>
         </form>
       )}
+      <PeerQuestionList courseId={courseId} role={user.role} onError={setError} />
+    </Layout>
+  )
+}
+
+// 問題清單＋篩選（學生的交流信箱頁、老師課程頁的「交流信箱」分頁共用）
+export function PeerQuestionList({ courseId, role, onError, initialFilter = '', onLoaded }) {
+  const [data, setData] = useState(null)
+  const [filter, setFilter] = useState(initialFilter)
+  const load = useCallback(() => api(`/api/courses/${courseId}/peer-questions${filter ? `?status=${filter}` : ''}`).then((r) => {
+    if (r.ok) { setData(r.data); onLoaded?.(filter, r.data.questions) }
+    else onError?.(errorMessage(r))
+  }), [courseId, filter, onError, onLoaded])
+  useEffect(() => { load() }, [load])
+
+  return (
+    <>
       <div className="shop-filter" role="group" aria-label="篩選">
-        {FILTERS.filter(([k]) => k !== 'mine' || user.role === 'student').map(([k, label]) => (
+        {FILTERS.filter(([k]) => k !== 'mine' || role === 'student').map(([k, label]) => (
           <button key={k} className={filter === k ? 'chip on' : 'chip'} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
         ))}
       </div>
+      {!data && <p className="muted">載入中…</p>}
       {data && data.questions.length === 0 && <p className="muted">{filter ? '沒有符合的問題。' : '還沒有人提問。'}</p>}
       {data && data.questions.length > 0 && (
         <ul className="peer-list">
@@ -122,7 +133,7 @@ export default function PeerMailboxPage() {
           ))}
         </ul>
       )}
-    </Layout>
+    </>
   )
 }
 
@@ -162,7 +173,7 @@ export function PeerQuestionPage() {
 
   return (
     <Layout>
-      <p className="small"><Link to={`/courses/${q.course_id}/mailbox`}>← 交流信箱</Link></p>
+      <p className="small"><Link to={user.role === 'teacher' ? `/teacher/courses/${q.course_id}/mailbox` : `/courses/${q.course_id}/mailbox`}>← 交流信箱</Link></p>
       <div className="heading-row">
         <h2>{q.title}</h2>
         {q.status === 'resolved' ? <span className="tag good">已解決</span> : q.status === 'hidden' ? <span className="tag warn">已隱藏</span> : <span className="tag">待解決</span>}

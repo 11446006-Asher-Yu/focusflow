@@ -15,6 +15,7 @@ import { QuizManagePanel } from './QuizPage.jsx'
 import { PracticePanel } from './PracticePage.jsx'
 import { FileInput } from '../ui.jsx'
 import { CourseCoinsPanel } from './CoinsManage.jsx'
+import { PeerQuestionList } from './PeerPage.jsx'
 
 const MAX_MB = 500
 // 逐字稿來源（v0.15）：有字幕就直接用字幕，不做語音辨識
@@ -32,6 +33,7 @@ const TABS = [
   { key: 'practice', label: 'SQL 練習', area: 'sql' },     // 老師在「設定」開啟才顯示（v0.17）
   { key: 'quiz', label: '觀念測驗', area: 'quiz' },
   { key: 'teach', label: '教 AI 學弟' },
+  { key: 'mailbox', label: '交流信箱' },
   { key: 'coins', label: '學分幣' },
   { key: 'settings', label: '設定' },
 ]
@@ -46,6 +48,12 @@ export default function CoursePage() {
   const [course, setCourse] = useState(null)
   const [videos, setVideos] = useState([])
   const [error, setError] = useState('')
+  // 「交流信箱」分頁上的待解決問題數（看清單時也順便更新）
+  const [openQuestions, setOpenQuestions] = useState(0)
+  useEffect(() => {
+    api(`/api/courses/${courseId}/peer-questions?status=open`).then((r) => { if (r.ok) setOpenQuestions(r.data.questions.length) })
+  }, [courseId])
+  const countOpen = useCallback((filter, list) => { if (filter === 'open') setOpenQuestions(list.length) }, [])
   const [batchKey, setBatchKey] = useState(0)
 
   const load = useCallback(async () => {
@@ -116,6 +124,7 @@ export default function CoursePage() {
                    className={tab === t.key ? 'on' : ''} replace={false}>
             {t.label}
             {t.key === 'videos' && processing > 0 && <span className="tab-count" title="處理中">{processing}</span>}
+            {t.key === 'mailbox' && openQuestions > 0 && <span className="tab-count" title="待解決的問題">{openQuestions}</span>}
           </NavLink>
         ))}
       </nav>
@@ -173,10 +182,12 @@ export default function CoursePage() {
         {tab === 'practice' && <PracticePanel courseId={courseId} />}
         {tab === 'quiz' && <QuizManagePanel courseId={courseId} videos={videos} />}
         {tab === 'teach' && <><TeachAssignmentsPanel courseId={courseId} /><TeachReviewPanel courseId={courseId} /></>}
-        {tab === 'coins' && <>
-          <p className="tab-toolbar"><Link className="button-link" to={`/courses/${courseId}/mailbox`}>開啟交流信箱（推薦、隱藏回答）</Link></p>
-          <CourseCoinsPanel courseId={courseId} />
-        </>}
+        {tab === 'mailbox' && <section className="panel">
+          <h3>交流信箱</h3>
+          <p className="muted small">學生在這門課互相提問與回答。點問題進去可以推薦好的回答（學生會拿到學分幣），也可以隱藏不當內容（已發的學分幣會扣回）。</p>
+          <PeerQuestionList courseId={courseId} role="teacher" initialFilter="open" onError={setError} onLoaded={countOpen} />
+        </section>}
+        {tab === 'coins' && <CourseCoinsPanel courseId={courseId} />}
 
         {tab === 'settings' && <div className="narrow-page">
           <CourseInfoPanel course={course} onSaved={setCourse} />
