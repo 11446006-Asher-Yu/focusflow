@@ -341,7 +341,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         <img src={campusMap} alt="" width="3344" height="1882" draggable="false" />
         {CAMPUS_PLACES.map((place) => <button key={place.id} className="campus-map-sign" type="button"
           data-icon={place.icon} style={markerStyle(place.npc)}
-          onClick={() => nearbyScene(player.current, [place]) ? talk(place) : walkTo(place.npc, place)}>
+          onClick={() => talk(place)}>
           <PlaceIcon name={place.icon} />{place.title}
         </button>)}
         <CampusPresence player={player} moving={motion} />

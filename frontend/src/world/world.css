@@ -708,3 +708,42 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   .world-hint-keys { display: none; }
   .world-hint-touch { display: inline; }
 }
+
+/* ===== 地圖介面調整 ===== */
+/* 電腦一般模式：地圖高度不超出畫面，下方的活動與地點按鈕一進頁面就看得到 */
+@media (min-width: 651px) {
+  .course-world:not(.is-expanded) .world-map { width: 100%; max-height: max(320px, calc(100dvh - 400px)); }
+}
+/* 手機一般模式：地圖改高一點（約半個畫面）；操作說明整行顯示 */
+@media (max-width: 650px) {
+  .course-world:not(.is-expanded) .world-map { aspect-ratio: auto; height: min(55dvh, 480px); }
+  .course-world:not(.is-expanded) .world-controls-info { flex: 1 1 100%; }
+  .course-world:not(.is-expanded) .world-controls-info small { max-width: none; }
+  .course-world:not(.is-expanded) .world-talk { margin-left: auto; }
+}
+/* 觸控裝置：不在人物或地點旁邊時，先把「對話」按鈕藏起來 */
+@media (hover: none) and (pointer: coarse) {
+  .world-talk:disabled { visibility: hidden; }
+}
+/* 手機全螢幕：對話按鈕移到右下角（大拇指好按），學習活動與地點入口依序排在上方；
+   對話時地圖往上移，人物不會被對話框擋住 */
+@media (max-width: 650px) {
+  .is-expanded .world-talk {
+    position: absolute;
+    right: 0;
+    bottom: 16px;
+    min-height: 52px;
+    max-width: 48vw;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 15px;
+    box-shadow: 0 4px 14px #1e352255;
+  }
+  .is-expanded .world-side { bottom: calc(var(--world-hud-bottom) + 92px); }
+  .is-expanded .world-map-plane { transition: translate .35s ease; }
+  .is-expanded .world-map-stage[data-talking] .world-map-plane { translate: 0 -22dvh; }
+  .is-expanded .world-dialogue-box { max-height: 40dvh; }
+}
+@media (max-width: 650px) and (prefers-reduced-motion: reduce) {
+  .is-expanded .world-map-plane { transition: none; }
+}

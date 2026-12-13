@@ -371,7 +371,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   }
   return (
     <div className="world-grid">
-      <div className="world-map-stage">
+      <div className="world-map-stage" data-talking={showDialogue ? 'true' : undefined}>
         <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
           visitKey={visitKey}
           expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} />
