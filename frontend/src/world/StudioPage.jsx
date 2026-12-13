@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import StudioMap from './StudioMap.jsx'
+import TouchJoystick from './TouchJoystick.jsx'
+import { tapThrough } from './joystickTap.js'
 import { ArtworkCard } from './StudioArtwork.jsx'
 import { artworkFile } from './artworkFile.js'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
@@ -147,6 +149,9 @@ export default function StudioPage() {
   const [panelOpen, setPanelOpen] = useState(false)
   const fullscreenButton = useRef(null)
   const grid = useRef(null)
+  const stick = useRef(null)
+  const steer = useCallback((vector) => { stick.current = vector }, [])
+  const grabStick = useCallback(() => {}, [])
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
   const loaded = Boolean(state && !state.error && state.path === path)
   const previous = location.state?.campus
@@ -210,6 +215,9 @@ export default function StudioPage() {
     }
   }, [expanded, loaded])
 
+  // 佈置或打開面板時搖桿會收起，順便清掉殘留的推動方向
+  useEffect(() => { stick.current = null }, [edit, panelOpen, expanded])
+
   // 全螢幕：按 Esc 離開
   useEffect(() => {
     if (!expanded) return
@@ -251,6 +259,8 @@ export default function StudioPage() {
     setSelected(next.id)
     setEdit(true)
     setActiveTab('arrange')
+    // 手機全螢幕：面板會蓋住地板，新增後自動收起，直接看到並拖曳新家具
+    if (expanded && window.matchMedia('(max-width: 650px)').matches) setPanelOpen(false)
   }
 
   function move(id, point) {
@@ -308,8 +318,9 @@ export default function StudioPage() {
       </p>}
       <div className="studio-grid" ref={grid}>
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
-          selected={edit ? selected : null} onSelect={setSelected} onMove={move}
+          selected={edit ? selected : null} onSelect={setSelected} onMove={move} stick={stick}
           onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />
+        {expanded && !edit && !panelOpen && <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapThrough} />}
         <aside className="studio-sidebar" id="studio-sidebar" data-open={!expanded || panelOpen ? 'true' : undefined}
           aria-label={editable ? '工作室設定' : '工作室作品'}>
           {editable ? (
@@ -355,6 +366,15 @@ export default function StudioPage() {
             <button className="ghost" type="button" onClick={() => setViewed(null)}>關閉作品</button></div>}
         </aside>
       </div>
+      {expanded && edit && choice && !panelOpen && <div className="studio-quickbar" role="group" aria-label="移動選取的家具">
+        {Object.entries({ 左: [-2, 0], 右: [2, 0], 上: [0, -2], 下: [0, 2] }).map(([label, [x, y]]) =>
+          <button className="ghost" type="button" key={label} aria-label={`向${label}微調`}
+            onClick={() => move(choice.id, { x: choice.x + x, y: choice.y + y })}>{label}</button>)}
+        <button className="ghost studio-quickbar-remove" type="button" onClick={() => {
+          updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== choice.id) })
+          setSelected(null)
+        }}>移除家具</button>
+      </div>}
     </main>
   )
 }

@@ -177,3 +177,35 @@
   }
   .studio-page.is-expanded:not([data-owner]) .studio-sidebar { bottom: calc(var(--studio-bottom) + 54px); }
 }
+
+/* 手機全螢幕：搖桿提示圈位置；佈置時的精簡微調列（新增家具後面板自動收起，用這列微調或移除） */
+.studio-page.is-expanded .world-joystick-hint {
+  left: calc(var(--studio-left) + 22px);
+  bottom: calc(var(--studio-bottom) + 30px);
+  width: 72px;
+  height: 72px;
+}
+.studio-quickbar { display: none; }
+@media (max-width: 650px) {
+  .studio-page.is-expanded .studio-quickbar {
+    position: absolute;
+    z-index: 3;
+    left: var(--studio-left);
+    bottom: var(--studio-bottom);
+    width: calc(100% - var(--studio-left) - var(--studio-right) - 136px - 8px);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .studio-page.is-expanded .studio-quickbar button {
+    box-sizing: border-box;
+    height: 42px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 10px;
+    font-size: 14px;
+    background: var(--studio-surface);
+    box-shadow: 0 2px 8px #1e35222c;
+  }
+  .studio-page.is-expanded .studio-quickbar .studio-quickbar-remove { grid-column: 1 / -1; color: #9a3412; }
+}

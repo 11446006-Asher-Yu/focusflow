@@ -9,7 +9,7 @@ import studioPicture from './maps/studio-hd.webp'
 const sprites = import.meta.glob('./maps/furniture/*.webp', { eager: true, import: 'default', query: '?url' })
 const offsets = { left: [-5, 0], right: [5, 0], up: [0, -5], down: [0, 5] }
 
-export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails }) {
+export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails, stick }) {
   const plane = useRef(null)
   const location = useRef(ROOM_START)
   const destination = useRef(null)
@@ -25,7 +25,19 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     function move(now) {
       const next = destination.current
       const current = location.current
-      if (next) {
+      // 手機搖桿：依推動方向與幅度移動，限制在地板範圍內
+      const steer = stick?.current
+      if (steer) {
+        destination.current = null
+        const length = Math.hypot(steer.x, steer.y) || 1
+        const step = 16 * Math.min(.05, (now - last) / 1000) * Math.min(1, length / 52)
+        const dx = steer.x / length * step
+        const dy = steer.y / length * step / .63
+        const facing = Math.abs(steer.x) > Math.abs(steer.y) ? steer.x < 0 ? 'left' : 'right' : steer.y < 0 ? 'up' : 'down'
+        const end = { ...studioFloor({ x: current.x + dx, y: current.y + dy }), facing }
+        location.current = end
+        setPose(end)
+      } else if (next) {
         const dx = next.x - current.x
         const dy = next.y - current.y
         const distance = Math.hypot(dx, dy * .63)
@@ -39,7 +51,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         setPose(end)
         if (fraction === 1) destination.current = null
       }
-      const moving = Boolean(destination.current)
+      const moving = Boolean(destination.current || steer)
       if (moving !== motion.current) {
         motion.current = moving
         setWalking(moving)
@@ -54,7 +66,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
       destination.current = null
       motion.current = false
     }
-  }, [editable])
+  }, [editable, stick])
 
   function getPoint(event) {
     return pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())

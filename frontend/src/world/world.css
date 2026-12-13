@@ -647,55 +647,6 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   .is-expanded .world-activity-nav button { padding: 8px 12px; font-size: 14px; text-align: left; }
 }
 
-/* 手機虛擬搖桿：左下角整塊範圍可啟動，按下才出現，沒在用時只留淡淡提示圈（只在觸控裝置顯示） */
-.world-joystick-zone {
-  position: absolute;
-  z-index: 3;
-  left: 0;
-  bottom: 0;
-  width: 50%;
-  height: 40%;
-  display: none;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-.world-joystick, .world-joystick-hint {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  border: 2px solid #fffdf1cc;
-  border-radius: 50%;
-  background: radial-gradient(circle, #1e352233 0%, #1e352259 100%);
-  box-shadow: 0 3px 12px #1e352240;
-  pointer-events: none;
-}
-.world-joystick { opacity: .5; }
-.world-joystick-hint {
-  left: 22px;
-  bottom: 22px;
-  width: 56px;
-  height: 56px;
-  opacity: .3;
-}
-.world-joystick-hint::after {
-  content: "";
-  width: 40%;
-  height: 40%;
-  border-radius: 50%;
-  background: #fffdf1;
-}
-.world-joystick-knob {
-  width: 42%;
-  height: 42%;
-  border-radius: 50%;
-  background: #fffdf1;
-  border: 2px solid var(--world-leaf);
-  box-shadow: 0 2px 6px #1e352255;
-  transition: transform 120ms ease-out;
-}
-.world-joystick[data-active] .world-joystick-knob { transition: none; }
 .is-expanded .world-joystick-hint {
   left: calc(var(--world-hud-left) + 22px);
   bottom: calc(var(--world-hud-bottom) + 30px);
@@ -704,7 +655,6 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 }
 .world-hint-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
-  .world-joystick-zone { display: block; }
   .world-hint-keys { display: none; }
   .world-hint-touch { display: inline; }
 }
