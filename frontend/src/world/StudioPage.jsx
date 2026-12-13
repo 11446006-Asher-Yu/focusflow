@@ -5,13 +5,15 @@ import { useAuth } from '../auth.jsx'
 import StudioMap from './StudioMap.jsx'
 import TouchJoystick from './TouchJoystick.jsx'
 import { tapThrough } from './joystickTap.js'
+import { clampStudioZoom, studioPan, studioZoomRange } from './studioCamera.js'
 import { ArtworkCard } from './StudioArtwork.jsx'
 import { artworkFile } from './artworkFile.js'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
 import './studio.css'
 import './studio-adjust.css'
 
-const tabs = { arrange: '佈置', artwork: '作品', guests: '訪客' }
+// 「作品與訪客」面板的分頁；房間外觀與家具的操作都集中在「開始佈置」
+const tabs = { artwork: '作品', guests: '訪客' }
 
 function Appearance({ draft, onChange }) {
   return (
@@ -138,7 +140,7 @@ export default function StudioPage() {
   const { user } = useAuth()
   const [state, setState] = useState(null)
   const [draft, setDraft] = useState(null)
-  const [activeTab, setActiveTab] = useState('arrange')
+  const [activeTab, setActiveTab] = useState('artwork')
   const [selected, setSelected] = useState(null)
   const [viewed, setViewed] = useState(null)
   const [edit, setEdit] = useState(false)
@@ -150,7 +152,10 @@ export default function StudioPage() {
   const fullscreenButton = useRef(null)
   const grid = useRef(null)
   const stick = useRef(null)
-  const steer = useCallback((vector) => { stick.current = vector }, [])
+  const pinch = useRef(null)
+  const justPinched = useRef(false)
+  const steer = useCallback((vector) => { stick.current = pinch.current ? null : vector }, [])
+  const tapGround = useCallback((x, y) => { if (!justPinched.current) tapThrough(x, y) }, [])
   const grabStick = useCallback(() => {}, [])
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
   const loaded = Boolean(state && !state.error && state.path === path)
@@ -174,44 +179,95 @@ export default function StudioPage() {
     return () => { active = false }
   }, [path, reload])
 
-  // 手機全螢幕：房間放大到填滿螢幕高度，畫面像校園地圖一樣左右跟隨
-  // （佈置時跟隨選取中的家具，否則跟隨人物；拖曳家具時暫停，避免畫面移動造成家具跟著飄）
+  // 全螢幕鏡頭（比照校園地圖）：可縮放，房間比畫面大時跟隨人物（佈置時跟隨選取中的家具）；
+  // 拖曳家具時暫停跟隨，避免畫面移動造成家具跟著飄。縮放：觸控雙指、滾輪（滑到面板上時照常捲動）；
+  // 縮放程度依手機／電腦分開記住
   useEffect(() => {
     const node = grid.current
     if (!expanded || !loaded || !node) return
     const phone = window.matchMedia('(max-width: 650px)')
+    const storeKey = () => `ff_studio_zoom_${phone.matches ? 'phone' : 'desktop'}`
+    const saved = () => { try { return localStorage.getItem(storeKey()) } catch { return null } }
     let frame
     let pan = null
     let dragging = false
+    let wanted = saved()
+    let device = phone.matches
+    let zoom = null
+    let saveTimer
+    const range = () => studioZoomRange({ width: node.clientWidth, height: node.clientHeight }, phone.matches)
+    function setZoom(next) {
+      wanted = clampStudioZoom(next, range())
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => { try { localStorage.setItem(storeKey(), String(wanted)) } catch { /* 無法儲存時仍可縮放 */ } }, 250)
+    }
     function press(event) { if (event.target instanceof Element && event.target.closest('.studio-object')) dragging = true }
     function release() { dragging = false }
+    const spread = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
+    function touchStart(event) {
+      if (event.touches.length !== 2 || event.target.closest?.('.studio-sidebar')) return
+      pinch.current = { distance: spread(event.touches) || 1, zoom: zoom ?? range().initial }
+      stick.current = null
+    }
+    function touchMove(event) {
+      if (!pinch.current || event.touches.length < 2) return
+      if (event.cancelable) event.preventDefault()
+      setZoom(pinch.current.zoom * spread(event.touches) / pinch.current.distance)
+    }
+    function touchEnd(event) {
+      if (!pinch.current || event.touches.length >= 2) return
+      pinch.current = null
+      justPinched.current = true
+      setTimeout(() => { justPinched.current = false }, 400)
+    }
+    function wheel(event) {
+      if (event.target instanceof Element && event.target.closest('.studio-sidebar')) return
+      event.preventDefault()
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+      setZoom((zoom ?? range().initial) * Math.exp(-delta * (event.ctrlKey ? .01 : .0015)))
+    }
+    function gesture(event) { event.preventDefault() }
     function follow() {
       frame = requestAnimationFrame(follow)
-      if (!phone.matches) {
-        if (pan !== null) { node.style.removeProperty('--studio-pan'); pan = null }
-        return
-      }
+      if (device !== phone.matches) { device = phone.matches; wanted = saved() }
+      const next = clampStudioZoom(wanted, range())
+      if (next !== zoom) { zoom = next; node.style.setProperty('--studio-zoom', String(zoom)) }
       const map = node.querySelector('.studio-map')
       if (!map || dragging) return
       const target = map.querySelector('.studio-object[data-selected="true"]') ?? map.querySelector('.studio-player')
       const x = Number.parseFloat(target?.style.left)
-      if (!Number.isFinite(x)) return
-      const view = node.clientWidth
-      const width = map.offsetWidth
-      const goal = Math.min(0, Math.max(view - width, view / 2 - width * x / 100))
-      pan = pan === null || Math.abs(goal - pan) < .5 ? goal : pan + (goal - pan) * .15
-      node.style.setProperty('--studio-pan', `${pan}px`)
+      const y = Number.parseFloat(target?.style.top)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      const goal = { x: studioPan(node.clientWidth, map.offsetWidth, x), y: studioPan(node.clientHeight, map.offsetHeight, y) }
+      const close = pan && Math.abs(goal.x - pan.x) < .5 && Math.abs(goal.y - pan.y) < .5
+      pan = !pan || close ? goal : { x: pan.x + (goal.x - pan.x) * .15, y: pan.y + (goal.y - pan.y) * .15 }
+      node.style.setProperty('--studio-pan-x', `${pan.x}px`)
+      node.style.setProperty('--studio-pan-y', `${pan.y}px`)
     }
+    const options = { passive: false }
     node.addEventListener('pointerdown', press, true)
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
+    node.addEventListener('touchstart', touchStart, options)
+    node.addEventListener('touchmove', touchMove, options)
+    node.addEventListener('touchend', touchEnd)
+    node.addEventListener('touchcancel', touchEnd)
+    node.addEventListener('wheel', wheel, options)
+    node.addEventListener('gesturestart', gesture, options)
     follow()
     return () => {
       cancelAnimationFrame(frame)
+      clearTimeout(saveTimer)
       node.removeEventListener('pointerdown', press, true)
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', release)
-      node.style.removeProperty('--studio-pan')
+      node.removeEventListener('touchstart', touchStart, options)
+      node.removeEventListener('touchmove', touchMove, options)
+      node.removeEventListener('touchend', touchEnd)
+      node.removeEventListener('touchcancel', touchEnd)
+      node.removeEventListener('wheel', wheel, options)
+      node.removeEventListener('gesturestart', gesture, options)
+      for (const name of ['--studio-zoom', '--studio-pan-x', '--studio-pan-y']) node.style.removeProperty(name)
     }
   }, [expanded, loaded])
 
@@ -258,7 +314,6 @@ export default function StudioPage() {
     updateLayout({ objects: [...draft.layout.objects, next] })
     setSelected(next.id)
     setEdit(true)
-    setActiveTab('arrange')
     // 手機全螢幕：面板會蓋住地板，新增後自動收起，直接看到並拖曳新家具
     if (expanded && window.matchMedia('(max-width: 650px)').matches) setPanelOpen(false)
   }
@@ -293,7 +348,8 @@ export default function StudioPage() {
   }
 
   return (
-    <main className={`studio-page${expanded ? ' is-expanded' : ''}`} data-owner={editable ? 'true' : undefined}>
+    <main className={`studio-page${expanded ? ' is-expanded' : ''}`} data-owner={editable ? 'true' : undefined}
+      data-edit={edit ? 'true' : undefined}>
       <header className="studio-header">
         <div><Link to={back}>← 回校園</Link><h1>{editable ? '我的工作室' : `${room.name}的工作室`}</h1></div>
         <div className="studio-tools">
@@ -303,14 +359,15 @@ export default function StudioPage() {
           </button>
           {expanded && <button className="ghost studio-panel-toggle" type="button" aria-expanded={panelOpen}
             aria-controls="studio-sidebar" onClick={() => setPanelOpen((current) => !current)}>
-            {editable ? '工作室設定' : '公開作品'}
+            {edit ? '新增家具' : editable ? '作品與訪客' : '公開作品'}
           </button>}
-          {editable && <>
-            <button className="ghost" type="button" onClick={() => { setEdit(!edit); setSelected(null) }}>
-              {edit ? '完成佈置' : '開始佈置'}
-            </button>
-            <button type="button" disabled={busy || !changed} onClick={saveStudio}>{busy ? '儲存中…' : '儲存工作室'}</button>
-          </>}
+          {editable && <button className="ghost studio-edit-toggle" type="button"
+            onClick={() => { setEdit(!edit); setSelected(null); setPanelOpen(false); setViewed(null) }}>
+            {edit ? '完成佈置' : '開始佈置'}
+          </button>}
+          {editable && (changed || busy) && <button type="button" className="studio-save" disabled={busy} onClick={saveStudio}>
+            {busy ? '儲存中…' : '儲存工作室'}
+          </button>}
         </div>
       </header>
       {notice && <p className="studio-notice" role={notice.error ? 'alert' : 'status'}>{notice.text}
@@ -320,26 +377,26 @@ export default function StudioPage() {
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
           selected={edit ? selected : null} onSelect={setSelected} onMove={move} stick={stick}
           onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />
-        {expanded && !edit && !panelOpen && <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapThrough} />}
+        {expanded && !edit && !panelOpen && <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapGround} />}
         <aside className="studio-sidebar" id="studio-sidebar" data-open={!expanded || panelOpen ? 'true' : undefined}
-          aria-label={editable ? '工作室設定' : '工作室作品'}>
-          {editable ? (
-            <>
-              <div className="studio-tabs" role="group" aria-label="工作室功能">
-                {Object.entries(tabs).map(([id, label]) => <button key={id} type="button" className="ghost"
-                  aria-pressed={id === activeTab} disabled={busy}
-                  onClick={() => { setActiveTab(id); if (id !== 'arrange') setEdit(false) }}>{label}</button>)}
-              </div>
-              {activeTab === 'arrange' && (
+          aria-label={!editable ? '工作室作品' : edit ? '佈置房間' : '作品與訪客'}>
+          {editable && edit ? (
                 <div className="studio-panel">
+                  <h2 className="studio-panel-heading">佈置房間</h2>
                   <Appearance draft={draft.layout} onChange={updateLayout} />
                   <Furniture selected={choice} onAdd={add} onMove={move} onRemove={(id) => {
                     updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== id) })
                     setSelected(null)
                   }} />
-                  {edit && <p>拖曳家具，或選取家具後點要放置的位置；選取後也可以用「左、右、上、下」微調。</p>}
+                  <p>拖曳家具，或選取家具後點要放置的位置；選取後也可以用「左、右、上、下」微調。</p>
                 </div>
-              )}
+          ) : editable ? (
+            <>
+              <div className="studio-tabs" role="group" aria-label="作品與訪客">
+                {Object.entries(tabs).map(([id, label]) => <button key={id} type="button" className="ghost"
+                  aria-pressed={id === activeTab} disabled={busy}
+                  onClick={() => setActiveTab(id)}>{label}</button>)}
+              </div>
               {activeTab === 'artwork' && <WorkEditor works={artwork} onAdd={includeWork} onUpdate={includeWork}
                 onHang={(id) => add('frame', id)} />}
               {activeTab === 'guests' && (

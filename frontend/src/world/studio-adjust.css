@@ -75,15 +75,18 @@
 }
 .studio-page.is-expanded .studio-grid { display: block; position: absolute; inset: 0; }
 .studio-page.is-expanded .studio-fullscreen { order: 9; }
+/* 房間大小 = 整間剛好放進畫面的大小 × 縮放倍率；位置由鏡頭程式設定（--studio-zoom、--studio-pan-x/y） */
 .studio-page.is-expanded .studio-map {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(100vw, calc(100dvh * 1586 / 992));
-  translate: -50% -50%;
+  left: var(--studio-pan-x, 50%);
+  top: var(--studio-pan-y, 50%);
+  width: calc(min(100vw, 100dvh * 1586 / 992) * var(--studio-zoom, 1));
+  translate: none;
   border: 0;
   border-radius: 0;
+  touch-action: none;
 }
+.studio-page.is-expanded .studio-grid:not([style*="--studio-pan-x"]) .studio-map { translate: -50% -50%; }
 .studio-page.is-expanded .studio-header {
   transform: none;
   animation: none;
@@ -133,17 +136,9 @@
   .studio-page.is-expanded .studio-header :is(button, a) { height: 36px; }
 }
 
-/* 手機全螢幕（比照校園地圖）：房間放大到填滿螢幕高度，畫面左右跟隨人物或選取中的家具（--studio-pan 由程式設定）；
-   上方「回校園／離開全螢幕」，右下角一欄「工作室設定／開始佈置／儲存工作室」，設定面板從下方展開 */
+/* 手機全螢幕（比照校園地圖）：預設房間填滿螢幕高度，畫面跟隨人物或選取中的家具；
+   上方「回校園／離開全螢幕」，右下角一欄按鈕，面板從下方展開 */
 @media (max-width: 650px) {
-  .studio-page.is-expanded .studio-map {
-    top: 0;
-    left: var(--studio-pan, 50%);
-    width: auto;
-    height: 100dvh;
-    translate: none;
-  }
-  .studio-page.is-expanded .studio-grid:not([style*="--studio-pan"]) .studio-map { translate: -50% 0; }
   .studio-page.is-expanded .studio-header { position: static; transform: none; animation: none; }
   .studio-page.is-expanded .studio-header > div > a {
     position: absolute;
@@ -209,3 +204,10 @@
   }
   .studio-page.is-expanded .studio-quickbar .studio-quickbar-remove { grid-column: 1 / -1; color: #9a3412; }
 }
+
+/* 佈置模式：電腦全螢幕時佈置面板直接打開（不需「新增家具」按鈕）；手機按「新增家具」才展開 */
+@media (min-width: 651px) {
+  .studio-page.is-expanded[data-edit] .studio-sidebar { display: block; }
+  .studio-page.is-expanded[data-edit] .studio-panel-toggle { display: none; }
+}
+.studio-panel-heading { margin: 0 0 4px; font-size: 16px; }
