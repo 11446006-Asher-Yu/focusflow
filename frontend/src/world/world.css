@@ -464,7 +464,7 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 }
 .is-expanded .world-map-footer a { padding: 5px 8px; }
 .is-expanded .world-grid .ghost, .is-expanded .world-fullscreen { background: var(--world-hud-surface); }
-.is-expanded .world-grid .ghost:hover, .is-expanded .world-fullscreen:hover { background: #edf3e8; }
+.is-expanded .world-grid .ghost:hover, .is-expanded .world-fullscreen:hover { background: #fdf0e8; border-color: var(--primary-text); }
 .is-expanded .world-side {
   position: absolute;
   z-index: 2;
@@ -832,3 +832,6 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
     gap: 6px;
   }
 }
+
+/* 已選取的學習活動分頁：滑鼠移上時維持深綠底白字（原本全站的 hover 會換成淡橘底，白字幾乎看不到） */
+.course-world .world-activity-nav button[aria-pressed="true"]:hover:not(:disabled) { background: #214735; border-color: #214735; color: #fffdf1; }

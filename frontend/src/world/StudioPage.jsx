@@ -51,6 +51,7 @@ function WorkEditor({ works, onAdd, onUpdate, onHang }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [adding, setAdding] = useState(true)
+  const [fileName, setFileName] = useState('')
 
   async function publish(event) {
     event.preventDefault()
@@ -66,6 +67,7 @@ function WorkEditor({ works, onAdd, onUpdate, onHang }) {
       if (!response.ok) throw new Error(errorMessage(response))
       onAdd(response.data.artwork)
       form.reset()
+      setFileName('')
       setAdding(false)
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
@@ -88,7 +90,15 @@ function WorkEditor({ works, onAdd, onUpdate, onHang }) {
         <form className="studio-work-form" onSubmit={publish}>
           <label>作品名稱<input name="title" maxLength={80} required /></label>
           <label>作品說明<textarea name="caption" rows={2} maxLength={800} /></label>
-          <label>圖片（選填）<input name="file" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+          <div className="studio-file-field">
+            <span>圖片（選填）</span>
+            <label className="studio-file-pick">
+              <input name="file" type="file" accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => setFileName(event.target.files?.[0]?.name ?? '')} />
+              選擇圖片
+            </label>
+            <span className="studio-file-name">{fileName || '尚未選擇圖片'}</span>
+          </div>
           <button type="submit" disabled={busy}>新增作品</button>
         </form>
       ) : <button className="ghost" type="button" onClick={() => setAdding(true)}>新增作品</button>}
@@ -155,6 +165,7 @@ export default function StudioPage() {
   const pinch = useRef(null)
   const justPinched = useRef(false)
   const steer = useCallback((vector) => { stick.current = pinch.current ? null : vector }, [])
+  const [zoomHint, setZoomHint] = useState(false)
   const tapGround = useCallback((x, y) => { if (!justPinched.current) tapThrough(x, y) }, [])
   const grabStick = useCallback(() => {}, [])
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
@@ -178,6 +189,23 @@ export default function StudioPage() {
     })
     return () => { active = false }
   }, [path, reload])
+
+  // 第一次進入全螢幕時提示可以縮放，幾秒後淡出（之後不再顯示）
+  useEffect(() => {
+    if (!expanded || !loaded) return
+    try { if (localStorage.getItem('ff_studio_zoom_hint')) return } catch { return }
+    const show = setTimeout(() => setZoomHint(true), 300)
+    return () => clearTimeout(show)
+  }, [expanded, loaded])
+  useEffect(() => {
+    if (!zoomHint) return
+    // 提示完整顯示過才記住（頁面載入時可能重新掛載，太早記住會讓提示被跳過）
+    const hide = setTimeout(() => {
+      setZoomHint(false)
+      try { localStorage.setItem('ff_studio_zoom_hint', '1') } catch { /* 無法記住時下次再提示 */ }
+    }, 4500)
+    return () => clearTimeout(hide)
+  }, [zoomHint])
 
   // 全螢幕鏡頭（比照校園地圖）：可縮放，房間比畫面大時跟隨人物（佈置時跟隨選取中的家具）；
   // 拖曳家具時暫停跟隨，避免畫面移動造成家具跟著飄。縮放：觸控雙指、滾輪（滑到面板上時照常捲動）；
@@ -359,7 +387,7 @@ export default function StudioPage() {
           </button>
           {expanded && <button className="ghost studio-panel-toggle" type="button" aria-expanded={panelOpen}
             aria-controls="studio-sidebar" onClick={() => setPanelOpen((current) => !current)}>
-            {edit ? '新增家具' : editable ? '作品與訪客' : '公開作品'}
+            {edit ? '家具與顏色' : editable ? '作品與訪客' : '公開作品'}
           </button>}
           {editable && <button className="ghost studio-edit-toggle" type="button"
             onClick={() => { setEdit(!edit); setSelected(null); setPanelOpen(false); setViewed(null) }}>
@@ -377,6 +405,9 @@ export default function StudioPage() {
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
           selected={edit ? selected : null} onSelect={setSelected} onMove={move} stick={stick}
           onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />
+        {expanded && zoomHint && <p className="studio-zoom-hint" role="status">
+          <span className="studio-zoom-hint-touch">雙指縮放房間</span><span className="studio-zoom-hint-mouse">滾輪縮放房間</span>
+        </p>}
         {expanded && !edit && !panelOpen && <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapGround} />}
         <aside className="studio-sidebar" id="studio-sidebar" data-open={!expanded || panelOpen ? 'true' : undefined}
           aria-label={!editable ? '工作室作品' : edit ? '佈置房間' : '作品與訪客'}>

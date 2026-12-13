@@ -51,7 +51,7 @@
   white-space: nowrap;
 }
 .studio-page .studio-sidebar select { box-sizing: border-box; height: 40px; border-radius: 10px; }
-.studio-page .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.studio-page .studio-tabs { display: grid; grid-template-columns: repeat(2, 1fr); }
 .studio-page .studio-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; }
 .studio-page .studio-palette button { padding: 0 8px; }
 
@@ -205,9 +205,49 @@
   .studio-page.is-expanded .studio-quickbar .studio-quickbar-remove { grid-column: 1 / -1; color: #9a3412; }
 }
 
-/* 佈置模式：電腦全螢幕時佈置面板直接打開（不需「新增家具」按鈕）；手機按「新增家具」才展開 */
+/* 佈置模式：電腦全螢幕時佈置面板直接打開（不需「家具與顏色」按鈕）；手機按「家具與顏色」才展開 */
 @media (min-width: 651px) {
   .studio-page.is-expanded[data-edit] .studio-sidebar { display: block; }
   .studio-page.is-expanded[data-edit] .studio-panel-toggle { display: none; }
 }
 .studio-panel-heading { margin: 0 0 4px; font-size: 16px; }
+
+/* 滑鼠移上按鈕時維持工作室的綠色系（不套用全站的橘色 hover）；「儲存工作室」加深橘色 */
+.studio-page button.ghost:hover:not(:disabled),
+.studio-campus-window button.ghost:hover:not(:disabled),
+.studio-page.is-expanded .studio-header .studio-tools button.ghost:hover:not(:disabled) { background: #e9efdc; border-color: #9fb59a; color: #31543c; }
+.studio-page .studio-tabs button[aria-pressed="true"]:hover:not(:disabled) { background: #26452f; border-color: #26452f; color: white; }
+.studio-page .studio-save:hover:not(:disabled) { background: var(--primary-dark); }
+
+/* 面板打開時，打開它的按鈕呈現「按下」狀態（深綠底白字，比照已選取的分頁） */
+.studio-page .studio-tools button.studio-panel-toggle[aria-expanded="true"],
+.studio-page.is-expanded .studio-header .studio-tools button.studio-panel-toggle[aria-expanded="true"] { background: #31543c; border-color: #31543c; color: white; }
+.studio-page .studio-tools button.studio-panel-toggle[aria-expanded="true"]:hover:not(:disabled),
+.studio-page.is-expanded .studio-header .studio-tools button.studio-panel-toggle[aria-expanded="true"]:hover:not(:disabled) { background: #26452f; border-color: #26452f; color: white; }
+
+/* 作品圖片：中文的「選擇圖片」按鈕＋檔名（取代瀏覽器內建的英文 Choose file） */
+.studio-file-field { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.studio-file-field > span:first-child { grid-column: 1 / -1; font-size: 14px; }
+.studio-file-pick {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  height: 40px; padding: 0 14px; border: 1px solid #cbd5bb; border-radius: 10px;
+  background: #f6f6e8; color: #31543c; font-weight: 600; cursor: pointer;
+}
+.studio-file-pick:hover { background: #e9efdc; border-color: #9fb59a; }
+.studio-file-pick:focus-within { outline: 2px solid #31543c; outline-offset: 2px; }
+.studio-file-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.studio-file-name { overflow: hidden; color: #5c6b5c; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 第一次進入全螢幕時的縮放提示：畫面上方中央，幾秒後淡出；觸控裝置顯示「雙指」，滑鼠顯示「滾輪」 */
+.studio-zoom-hint {
+  position: absolute; z-index: 4; top: 64px; left: 50%; translate: -50% 0; margin: 0;
+  padding: 8px 14px; border-radius: 999px; background: #1e3522d9; color: #fffdf1;
+  font-size: 14px; pointer-events: none; animation: studio-hint 4.5s ease forwards;
+}
+.studio-zoom-hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .studio-zoom-hint-touch { display: inline; }
+  .studio-zoom-hint-mouse { display: none; }
+}
+@keyframes studio-hint { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .studio-zoom-hint { animation: none; } }
