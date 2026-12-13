@@ -3,7 +3,8 @@ import { api, errorMessage, upload } from '../api.js'
 import { ITEM_TYPE, ITEM_TYPES, newRequestId } from '../coins.js'
 import { fmtDateTime } from '../labels.js'
 import { FileInput } from '../ui.jsx'
-import { AdminCoinsCenter } from './AdminCoins.jsx'
+import { useSearchParams } from 'react-router-dom'
+import { CoinOverview, SiteLedger, WalletList } from './AdminCoins.jsx'
 import { AuthImage } from './CoinsPage.jsx'
 import '../coins.css'
 
@@ -27,19 +28,36 @@ export function CourseCoinsPanel({ courseId }) {
   )
 }
 
-// 管理員首頁：全站總覽（統計、帳目核對、學生錢包、全站紀錄）、全站獎勵預設值與全站商品
+// 管理員後台「學分幣」分頁：再分成總覽、學生錢包、全站紀錄、獎勵數值、全站商品（網址 ?view=）
+const COIN_VIEWS = { overview: '總覽', wallets: '學生錢包', ledger: '全站紀錄', rules: '獎勵數值', items: '全站商品' }
+
 export function AdminCoinsPanel() {
+  const [params, setParams] = useSearchParams()
+  const view = COIN_VIEWS[params.get('view')] ? params.get('view') : 'overview'
+  const [version, setVersion] = useState(0)          // 發放、扣回、退款後重新載入
+  const [student, setStudent] = useState(null)       // 全站紀錄篩選的學生 { user_id, name }
+  const changed = () => setVersion((v) => v + 1)
+  const go = (next) => setParams(next === 'overview' ? {} : { view: next })
   return (
     <section className="panel">
-      <h3>學分幣</h3>
-      <AdminCoinsCenter />
-      <div className="admin-coins-block">
-        <p className="muted small">下面改的是全站預設值；老師可以在自己的課程另外調整。全站商品所有學生都看得到。</p>
+      <div className="chips admin-coin-views" role="tablist" aria-label="學分幣功能">
+        {Object.entries(COIN_VIEWS).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? 'chip on' : 'chip'}
+                  onClick={() => go(key)}>{label}</button>
+        ))}
+      </div>
+      {view === 'overview' && <CoinOverview version={version} />}
+      {view === 'wallets' && <WalletList version={version} onChanged={changed}
+        onPick={(s) => { setStudent(s); go('ledger') }} />}
+      {view === 'ledger' && <SiteLedger version={version} onChanged={changed} student={student} onClearStudent={() => setStudent(null)} />}
+      {view === 'rules' && <>
+        <p className="muted small">這裡改的是全站預設值；老師可以在自己的課程另外調整。</p>
         <RulesEditor base="/api/reward-rules" embedded />
-      </div>
-      <div className="admin-coins-block">
+      </>}
+      {view === 'items' && <>
+        <p className="muted small">全站商品所有學生都看得到；老師上架的課程商品在各課程的「學分幣」分頁管理。</p>
         <ShopManager courseId={null} embedded />
-      </div>
+      </>}
     </section>
   )
 }

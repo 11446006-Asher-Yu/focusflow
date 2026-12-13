@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { AnnouncementPanel, FeedbackPanel, OverviewPanel, UsersPanel } from './AdminPanels.jsx'
 import { AdminCoinsPanel } from './CoinsManage.jsx'
@@ -14,17 +14,31 @@ const RESULT = {
 
 const UPLOAD_STATUS = { pending: '等待', uploading: '上傳中', uploaded: '已上傳', failed: '失敗' }
 
-// 管理員後台（手冊 UC-09）：全站統計與服務狀態、問題回報、系統公告、使用者管理、YouTube 頻道連線
+// 管理員後台（手冊 UC-09）：功能多，依分頁切換；網址 /admin/<分頁> 可直接分享或重新整理
+const TABS = [
+  { key: 'overview', label: '全站概況', Panel: OverviewPanel },
+  { key: 'feedback', label: '問題回報', Panel: FeedbackPanel },
+  { key: 'announcement', label: '系統公告', Panel: AnnouncementPanel },
+  { key: 'users', label: '使用者', Panel: UsersPanel },
+  { key: 'coins', label: '學分幣', Panel: AdminCoinsPanel },
+  { key: 'youtube', label: 'YouTube', Panel: () => <YouTubePanel /> },
+]
+
 export default function AdminHome() {
+  const { tab = 'overview' } = useParams()
+  const current = TABS.find((t) => t.key === tab)
+  if (!current) return <Navigate to="/admin" replace />
+  const { Panel } = current
   return (
     <>
       <h2>管理後台</h2>
-      <OverviewPanel />
-      <FeedbackPanel />
-      <AnnouncementPanel />
-      <UsersPanel />
-      <AdminCoinsPanel />
-      <YouTubePanel />
+      <nav className="course-tabs" role="tablist" aria-label="管理後台">
+        {TABS.map((t) => (
+          <NavLink key={t.key} to={t.key === 'overview' ? '/admin' : `/admin/${t.key}`} end role="tab"
+                   aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''}>{t.label}</NavLink>
+        ))}
+      </nav>
+      <div className="tab-body" key={tab}><Panel /></div>
     </>
   )
 }

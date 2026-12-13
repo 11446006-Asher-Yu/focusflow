@@ -15,20 +15,7 @@ const SOURCE_FILTER = {
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n))
 
-export function AdminCoinsCenter() {
-  const [version, setVersion] = useState(0)          // 發放、扣回、退款後三個區塊一起重新載入
-  const [student, setStudent] = useState(null)       // 帳本篩選的學生 { user_id, name }
-  const changed = () => setVersion((v) => v + 1)
-  return (
-    <>
-      <CoinOverview version={version} />
-      <WalletList version={version} onChanged={changed} onPick={setStudent} />
-      <SiteLedger version={version} onChanged={changed} student={student} onClearStudent={() => setStudent(null)} />
-    </>
-  )
-}
-
-function CoinOverview({ version }) {
+export function CoinOverview({ version }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const load = useCallback(() => api('/api/admin/coins/overview').then((res) => {
@@ -86,7 +73,7 @@ function CoinOverview({ version }) {
   )
 }
 
-function WalletList({ version, onChanged, onPick }) {
+export function WalletList({ version, onChanged, onPick }) {
   const [q, setQ] = useState('')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState(null)
@@ -166,7 +153,7 @@ function WalletList({ version, onChanged, onPick }) {
   )
 }
 
-function SiteLedger({ version, onChanged, student, onClearStudent }) {
+export function SiteLedger({ version, onChanged, student, onClearStudent }) {
   const [filter, setFilter] = useState({ source_type: '', date_from: '', date_to: '' })
   const [txns, setTxns] = useState(null)
   const [next, setNext] = useState(null)

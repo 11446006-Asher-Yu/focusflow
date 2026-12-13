@@ -74,7 +74,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/admin" element={<AdminEntry />} />
-          <Route path="/admin/youtube" element={<AdminEntry />} />
+          <Route path="/admin/:tab" element={<AdminEntry />} />
           <Route path="/student" element={<RequireRole role="student"><Dashboard /></RequireRole>} />
           <Route path="/teacher" element={<RequireRole role="teacher"><Dashboard /></RequireRole>} />
           <Route path="/teacher/courses/:courseId" element={<RequireRole role="teacher"><CoursePage /></RequireRole>} />
