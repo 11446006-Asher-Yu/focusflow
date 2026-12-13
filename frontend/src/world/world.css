@@ -651,8 +651,9 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 .world-joystick {
   position: absolute;
   z-index: 3;
-  left: 10px;
-  bottom: 10px;
+  left: 22px;
+  bottom: 22px;
+  opacity: .5;
   width: 84px;
   height: 84px;
   display: none;
@@ -678,8 +679,8 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 }
 .world-joystick[data-active] .world-joystick-knob { transition: none; }
 .is-expanded .world-joystick {
-  left: calc(var(--world-hud-left) + 6px);
-  bottom: calc(var(--world-hud-bottom) + 10px);
+  left: calc(var(--world-hud-left) + 22px);
+  bottom: calc(var(--world-hud-bottom) + 30px);
   width: 112px;
   height: 112px;
 }
