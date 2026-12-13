@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
@@ -143,6 +143,9 @@ export default function StudioPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
   const [reload, setReload] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const fullscreenButton = useRef(null)
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
   const previous = location.state?.campus
   const back = typeof previous === 'string' && (/^\/campus(?:\?|$)/.test(previous) || /^\/courses\/\d+\/world(?:\?|$)/.test(previous))
@@ -163,6 +166,18 @@ export default function StudioPage() {
     })
     return () => { active = false }
   }, [path, reload])
+
+  // 全螢幕：按 Esc 離開
+  useEffect(() => {
+    if (!expanded) return
+    function leave(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      setExpanded(false)
+      fullscreenButton.current?.focus({ preventScroll: true })
+    }
+    window.addEventListener('keydown', leave)
+    return () => window.removeEventListener('keydown', leave)
+  }, [expanded])
 
   if (!state || state.path !== path) {
     return <main className="studio-page"><Link to={back}>← 回校園</Link><p role="status">正在準備工作室…</p></main>
@@ -225,23 +240,35 @@ export default function StudioPage() {
   }
 
   return (
-    <main className="studio-page">
+    <main className={`studio-page${expanded ? ' is-expanded' : ''}`}>
       <header className="studio-header">
         <div><Link to={back}>← 回校園</Link><h1>{editable ? '我的工作室' : `${room.name}的工作室`}</h1></div>
-        {editable && <div className="studio-tools">
-          <button className="ghost" type="button" onClick={() => { setEdit(!edit); setSelected(null) }}>
-            {edit ? '完成佈置' : '開始佈置'}
+        <div className="studio-tools">
+          <button className="ghost studio-fullscreen" type="button" ref={fullscreenButton} aria-pressed={expanded}
+            onClick={() => { setExpanded((current) => !current); setPanelOpen(false) }}>
+            {expanded ? '離開全螢幕' : '全螢幕'}
           </button>
-          <button type="button" disabled={busy || !changed} onClick={saveStudio}>{busy ? '儲存中…' : '儲存工作室'}</button>
-        </div>}
+          {expanded && <button className="ghost studio-panel-toggle" type="button" aria-expanded={panelOpen}
+            aria-controls="studio-sidebar" onClick={() => setPanelOpen((current) => !current)}>
+            {editable ? '工作室設定' : '公開作品'}
+          </button>}
+          {editable && <>
+            <button className="ghost" type="button" onClick={() => { setEdit(!edit); setSelected(null) }}>
+              {edit ? '完成佈置' : '開始佈置'}
+            </button>
+            <button type="button" disabled={busy || !changed} onClick={saveStudio}>{busy ? '儲存中…' : '儲存工作室'}</button>
+          </>}
+        </div>
       </header>
       {notice && <p className="studio-notice" role={notice.error ? 'alert' : 'status'}>{notice.text}
         {notice.conflict && <button type="button" className="linkish" onClick={() => setReload((key) => key + 1)}>載入已儲存版本</button>}
       </p>}
       <div className="studio-grid">
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
-          selected={edit ? selected : null} onSelect={setSelected} onMove={move} onDetails={setViewed} />
-        <aside className="studio-sidebar" aria-label={editable ? '工作室設定' : '工作室作品'}>
+          selected={edit ? selected : null} onSelect={setSelected} onMove={move}
+          onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />
+        <aside className="studio-sidebar" id="studio-sidebar" data-open={!expanded || panelOpen ? 'true' : undefined}
+          aria-label={editable ? '工作室設定' : '工作室作品'}>
           {editable ? (
             <>
               <div className="studio-tabs" role="group" aria-label="工作室功能">

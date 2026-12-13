@@ -50,3 +50,118 @@
 .studio-page .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
 .studio-page .studio-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; }
 .studio-page .studio-palette button { padding: 0 8px; }
+
+/* 全螢幕工作室：地圖等比例放到最大置中，按鈕浮在上方，設定面板收進按鈕 */
+.studio-page.is-expanded {
+  --studio-inset: clamp(8px, 1.7vw, 22px);
+  --studio-top: max(var(--studio-inset), env(safe-area-inset-top));
+  --studio-bottom: max(var(--studio-inset), env(safe-area-inset-bottom));
+  --studio-left: max(var(--studio-inset), env(safe-area-inset-left));
+  --studio-right: max(var(--studio-inset), env(safe-area-inset-right));
+  --studio-surface: #fffaf0f5;
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #3a2f25;
+}
+.studio-page.is-expanded .studio-grid { display: block; position: absolute; inset: 0; }
+.studio-page.is-expanded .studio-fullscreen { order: 9; }
+.studio-page.is-expanded .studio-map {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100vw, calc(100dvh * 1586 / 992));
+  translate: -50% -50%;
+  border: 0;
+  border-radius: 0;
+}
+.studio-page.is-expanded .studio-header {
+  transform: none;
+  animation: none;
+  position: absolute;
+  z-index: 3;
+  inset: var(--studio-top) var(--studio-right) auto var(--studio-left);
+  margin: 0;
+  align-items: start;
+  pointer-events: none;
+}
+.studio-page.is-expanded .studio-header > *, .studio-page.is-expanded .studio-header .studio-tools > * { pointer-events: auto; }
+.studio-page.is-expanded .studio-header h1 { display: none; }
+.studio-page.is-expanded .studio-header a {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--studio-surface);
+  box-shadow: 0 2px 8px #1e35222c;
+}
+.studio-page.is-expanded .studio-header .studio-tools button.ghost { background: var(--studio-surface); box-shadow: 0 2px 8px #1e35222c; }
+.studio-page.is-expanded .studio-header .studio-tools { justify-content: end; }
+.studio-page.is-expanded .studio-notice {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: calc(var(--studio-top) + 46px);
+  translate: -50% 0;
+  max-width: calc(100vw - 2 * var(--studio-inset));
+  box-shadow: 0 2px 8px #1e35222c;
+}
+.studio-page.is-expanded .studio-sidebar {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--studio-top) + 48px);
+  right: var(--studio-right);
+  width: min(340px, calc(100vw - var(--studio-left) - var(--studio-right)));
+  max-height: calc(100dvh - var(--studio-top) - var(--studio-bottom) - 48px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 8px 24px #1e352240;
+}
+.studio-page.is-expanded .studio-sidebar:not([data-open]) { display: none; }
+
+@media (min-width: 651px) {
+  .studio-page.is-expanded .studio-header :is(button, a) { height: 36px; }
+}
+
+/* 手機全螢幕：上方「回校園／離開全螢幕」，其餘按鈕在右下角一欄（比照校園地圖）；
+   地圖貼齊上方，設定面板在地圖下方展開，佈置時仍看得到房間 */
+@media (max-width: 650px) {
+  .studio-page.is-expanded .studio-header { position: static; transform: none; animation: none; }
+  .studio-page.is-expanded .studio-header > div > a {
+    position: absolute;
+    z-index: 3;
+    top: var(--studio-top);
+    left: var(--studio-left);
+    height: 38px;
+  }
+  .studio-page.is-expanded .studio-header .studio-tools { display: contents; }
+  .studio-page.is-expanded .studio-header .studio-tools > button {
+    position: absolute;
+    z-index: 3;
+    right: var(--studio-right);
+    box-sizing: border-box;
+    width: 136px;
+    height: 42px;
+    padding: 0 12px;
+  }
+  .studio-page.is-expanded .studio-header .studio-tools > .studio-fullscreen { top: var(--studio-top); width: auto; height: 38px; }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(1) { bottom: var(--studio-bottom); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(2):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 48px); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(3):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 96px); }
+  .studio-page.is-expanded .studio-map { top: calc(var(--studio-top) + 48px); translate: -50% 0; }
+  .studio-page.is-expanded .studio-notice { top: calc(var(--studio-top) + 56px); }
+  .studio-page.is-expanded .studio-sidebar {
+    top: calc(var(--studio-top) + 56px + min(100vw, calc(100dvh * 1586 / 992)) * 992 / 1586);
+    left: var(--studio-left);
+    right: var(--studio-right);
+    bottom: calc(var(--studio-bottom) + 150px);
+    width: auto;
+    max-height: none;
+  }
+}
