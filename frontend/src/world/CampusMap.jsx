@@ -6,7 +6,7 @@ import { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import campusMap from './maps/campus-hd.webp'
 import {
-  advanceTo, avatarSpanOnMap, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
+  advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
   nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
 } from './movement.js'
 import { SCENES } from './story.js'
@@ -156,8 +156,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const plane = useRef(null)
   const playerMarker = useRef(null)
   const [size, setSize] = useState(null)
+  const [zoom, setZoom] = useState(() => clampZoom(recallCampus(visitKey).zoom))
+  const zoomLevel = useRef(zoom)
+  const pinch = useRef(null)
+  const justPinched = useRef(false)
   const interaction = nearbyScene(position, POINTS)
-  const followCamera = size && fitMapCamera(position, size)
+  const followCamera = size && fitMapCamera(position, size, false, zoom)
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
   const actorWidth = size?.actorWidth
@@ -223,7 +227,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
   }, [cancelRoute, navigate, onPlace, onTalk, scene.id, sceneLink])
 
-  const steer = useCallback((vector) => { stick.current = vector }, [])
+  const steer = useCallback((vector) => { stick.current = pinch.current ? null : vector }, [])
   const grabStick = useCallback(() => {
     held.current.clear()
     cancelRoute()
@@ -232,6 +236,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
 
   // 搖桿範圍內只點一下：交給底下的按鈕／連結，否則當成點地面移動
   function tapThrough(x, y) {
+    if (justPinched.current) return
     const under = document.elementsFromPoint(x, y).find((node) => !node.closest('.world-joystick-zone'))
     const control = under?.closest('a, button')
     if (control) { control.click(); return }
@@ -241,6 +246,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
 
   function chooseDestination(event) {
     if (event.target.closest('a, button, .world-joystick-zone')) return
+    if (justPinched.current) return
     const target = pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
     if (target) walkTo(target)
   }
@@ -259,6 +265,62 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     setDestination(target)
     setNotice('')
   }
+
+  // 縮放：觸控用雙指、電腦用滾輪（一般模式需按 Ctrl，避免搶走捲動頁面）；縮放程度會記住
+  useEffect(() => {
+    const node = viewport.current
+    let saveTimer
+    function apply(next) {
+      const value = clampZoom(next)
+      if (Math.abs(value - zoomLevel.current) < .001) return
+      zoomLevel.current = value
+      setZoom(value)
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => rememberCampus(visitKey, { zoom: value }), 250)
+    }
+    const spread = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
+    function touchStart(event) {
+      if (event.touches.length !== 2) return
+      pinch.current = { distance: spread(event.touches) || 1, zoom: zoomLevel.current }
+      stick.current = null
+      held.current.clear()
+      cancelRoute()
+    }
+    function touchMove(event) {
+      if (!pinch.current || event.touches.length < 2) return
+      if (event.cancelable) event.preventDefault()
+      apply(pinch.current.zoom * spread(event.touches) / pinch.current.distance)
+    }
+    function touchEnd(event) {
+      if (!pinch.current || event.touches.length >= 2) return
+      pinch.current = null
+      justPinched.current = true
+      setTimeout(() => { justPinched.current = false }, 400)
+    }
+    function wheel(event) {
+      if (!expanded && !event.ctrlKey) return
+      event.preventDefault()
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+      apply(zoomLevel.current * Math.exp(-delta * (event.ctrlKey ? .01 : .0015)))
+    }
+    function gesture(event) { event.preventDefault() }
+    const options = { passive: false }
+    node.addEventListener('touchstart', touchStart, options)
+    node.addEventListener('touchmove', touchMove, options)
+    node.addEventListener('touchend', touchEnd)
+    node.addEventListener('touchcancel', touchEnd)
+    node.addEventListener('wheel', wheel, options)
+    node.addEventListener('gesturestart', gesture, options)
+    return () => {
+      clearTimeout(saveTimer)
+      node.removeEventListener('touchstart', touchStart, options)
+      node.removeEventListener('touchmove', touchMove, options)
+      node.removeEventListener('touchend', touchEnd)
+      node.removeEventListener('touchcancel', touchEnd)
+      node.removeEventListener('wheel', wheel, options)
+      node.removeEventListener('gesturestart', gesture, options)
+    }
+  }, [cancelRoute, expanded, visitKey])
 
   useEffect(() => {
     let frame
@@ -357,8 +419,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       </div>
       <div className="world-controls">
         <div className="world-controls-info">
-          <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 互動</small>
-          <small className="world-hint-touch">在左下角拖動當搖桿，或點擊地面移動 · 靠近人物或地點即可互動</small>
+          <small className="world-hint-keys">點擊地面或用 WASD / 方向鍵移動 · 按 E 互動 · {expanded ? '滾輪' : 'Ctrl＋滾輪'}縮放</small>
+          <small className="world-hint-touch">在左下角拖動當搖桿，或點擊地面移動 · 雙指縮放 · 靠近人物或地點即可互動</small>
         </div>
         <button type="button" className="world-talk" ref={talkButton} disabled={!interaction} onClick={() => talk(interaction)}>
           {interaction?.icon ? `開啟 · ${interaction.title}` : `對話${interaction ? ` · ${cast[interaction.host].name}` : ''}`}

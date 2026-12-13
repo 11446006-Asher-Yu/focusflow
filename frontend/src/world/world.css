@@ -52,7 +52,7 @@
   overflow: hidden;
   overflow: clip;
   background: #e8e4c9;
-  touch-action: manipulation;
+  touch-action: pan-y;
   user-select: none;
 }
 .world-map-plane {
@@ -815,3 +815,70 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 /* 地圖招牌靠 transform 定位；全站「按下縮小」會把 transform 換成 scale 而讓招牌跳到右下、點擊落空。
    按住時保留原定位再縮小 */
 .world-map-plane .campus-map-sign:active:not(:disabled) { transform: translate(-50%, -100%) scale(.96); }
+
+/* 電腦版地圖：按鈕尺寸統一（36px 高、14px 字、10px 圓角），地點與活動按鈕都靠右 */
+@media (min-width: 651px) {
+  .course-world :is(.world-fullscreen, .world-menu-button, .world-talk, .world-activity-nav button, .world-campus-actions button) {
+    box-sizing: border-box;
+    height: 36px;
+    min-height: 0;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .course-world .world-heading-actions select { box-sizing: border-box; height: 36px; padding-block: 0; border-radius: 10px; }
+  .course-world .world-activity-nav { justify-content: flex-end; }
+  .is-expanded .world-back a {
+    box-sizing: border-box;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0;
+    border-radius: 10px;
+  }
+  /* 全螢幕：「學習活動」開關放在它控制的清單同一列最右邊 */
+  .is-expanded .world-side > .world-activity-menu {
+    display: flex;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    align-self: flex-end;
+    width: max-content;
+    max-width: calc(100vw - var(--world-hud-left) - var(--world-hud-right));
+  }
+  .is-expanded .world-activity-menu > .world-activity-nav { flex: 0 1 auto; }
+  .is-expanded .world-places-menu > .world-places-toggle { display: none; }
+}
+
+/* 手機一般模式：按鈕同為 40px 高、14px 字；地點與活動各排成三等分的一列 */
+@media (max-width: 650px) {
+  .course-world:not(.is-expanded) :is(.world-fullscreen, .world-talk, .world-activity-nav button, .world-campus-actions button) {
+    box-sizing: border-box;
+    height: 40px;
+    min-height: 0;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .course-world:not(.is-expanded) .world-heading-actions select { box-sizing: border-box; height: 40px; padding-block: 0; border-radius: 10px; }
+  .course-world:not(.is-expanded) :is(.world-campus-actions, .world-activity-nav) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+}

@@ -209,12 +209,20 @@ export function spawnAt(scene) {
   return { ...scene.spawn, facing: 'up' }
 }
 
+// 地圖縮放：1 約可看到整張地圖，2 為預設，3 為預設的 1.5 倍
+export const MAP_ZOOM = { min: 1, initial: 2, max: 3 }
+export function clampZoom(value) {
+  const zoom = Number(value)
+  if (value == null || !Number.isFinite(zoom)) return MAP_ZOOM.initial
+  return Math.min(MAP_ZOOM.max, Math.max(MAP_ZOOM.min, zoom))
+}
+
 // Fit the illustration to the viewport, then clamp the camera to its edges.
-export function fitMapCamera({ x, y }, { width, height }, overview = false) {
+export function fitMapCamera({ x, y }, { width, height }, overview = false, followZoom = MAP_ZOOM.initial) {
   const fit = overview ? Math.min : Math.max
   const planeWidth = fit(width, height * ASPECT)
   const planeHeight = planeWidth / ASPECT
-  const zoom = overview ? 1 : 2
+  const zoom = overview ? 1 : clampZoom(followZoom)
   const offset = (viewSize, planeSize, position) => {
     const size = planeSize * zoom
     if (size <= viewSize) return (viewSize - size) / 2

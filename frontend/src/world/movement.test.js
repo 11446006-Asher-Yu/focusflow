@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { walkingPose, WALK_CADENCE } from '../character/avatarGait.js'
 import {
-  advanceTo, avatarSpanOnMap, fitMapCamera, footfallsOnMap, movementKey, nearbyScene, playerGaitOnMap,
+  advanceTo, avatarSpanOnMap, clampZoom, fitMapCamera, footfallsOnMap, MAP_ZOOM, movementKey, nearbyScene, playerGaitOnMap,
   pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward, WALK_SPEEDS,
 } from './movement.js'
 import { SCENES } from './story.js'
@@ -187,4 +187,21 @@ test('joystick moves toward its direction at walking speed and faces the main ax
   assert.equal(upLeft.facing, 'up')
   assert.equal(walkToward(point, null, .05), point)
   assert.equal(walkToward(point, { x: 0, y: 0 }, .05), point)
+})
+
+test('map zoom stays within its range and still fills and clamps the viewport', () => {
+  assert.equal(clampZoom(undefined), MAP_ZOOM.initial)
+  assert.equal(clampZoom('abc'), MAP_ZOOM.initial)
+  assert.equal(clampZoom(0.2), MAP_ZOOM.min)
+  assert.equal(clampZoom(9), MAP_ZOOM.max)
+  assert.equal(clampZoom(2.4), 2.4)
+  const viewport = { width: 390, height: 844 }
+  assert.equal(fitMapCamera({ x: 50, y: 50 }, viewport).zoom, MAP_ZOOM.initial)
+  for (const zoom of [MAP_ZOOM.min, 2.5, MAP_ZOOM.max, 7]) {
+    const camera = fitMapCamera({ x: 100, y: 100 }, viewport, false, zoom)
+    const width = camera.width * camera.zoom
+    assert(camera.zoom <= MAP_ZOOM.max)
+    assert(width >= viewport.width)
+    assert(Math.abs(camera.left - (viewport.width - width)) < 1e-7)
+  }
 })

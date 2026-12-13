@@ -30,3 +30,23 @@
 @media (prefers-reduced-motion: reduce) {
   .studio-player { transition: none; }
 }
+
+/* 按鈕尺寸統一：上方工具、分頁、家具按鈕、微調按鈕同為 40px 高、14px 字；
+   分頁三等分，家具按鈕排成等寬格狀 */
+.studio-page :is(.studio-header, .studio-sidebar) button:not(.linkish) {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 0;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.studio-page .studio-sidebar select { box-sizing: border-box; height: 40px; border-radius: 10px; }
+.studio-page .studio-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.studio-page .studio-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; }
+.studio-page .studio-palette button { padding: 0 8px; }
