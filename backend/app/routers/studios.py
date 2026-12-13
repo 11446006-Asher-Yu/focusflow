@@ -1,8 +1,7 @@
 """Personal workspace, visit permissions and the common campus exhibition."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from psycopg.rows import dict_row
@@ -22,7 +21,7 @@ Caption = Annotated[str, StringConstraints(strip_whitespace=True, max_length=800
 MAX_ART_BYTES = 256 * 1024
 MAX_ARTWORKS = 12
 SLOTS = 4
-TAIPEI = ZoneInfo("Asia/Taipei")
+TAIPEI = timezone(timedelta(hours=8))
 
 # Membership is for visit permissions and the companion list. The physical campus is shared.
 PEERS = """
