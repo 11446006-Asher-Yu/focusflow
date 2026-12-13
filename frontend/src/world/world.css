@@ -811,3 +811,7 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   }
   .is-expanded .world-heading-actions select { padding-block: 0; }
 }
+
+/* 地圖招牌靠 transform 定位；全站「按下縮小」會把 transform 換成 scale 而讓招牌跳到右下、點擊落空。
+   按住時保留原定位再縮小 */
+.world-map-plane .campus-map-sign:active:not(:disabled) { transform: translate(-50%, -100%) scale(.96); }
