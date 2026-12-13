@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from .. import qa, youtube, youtube_link
 from ..pipeline import PipelineError, subtitles
 from ..config import resolve_path, settings
+from .. import coins
 from ..db import pool
 from ..deps import CurrentUser, require_roles
 from ..security import create_media_token, decode_media_token
@@ -606,7 +607,24 @@ def record_view(video_id: int, body: ViewIn, user: CurrentUser):
                             (user["user_id"], course_id, Jsonb({"video_id": video_id})))
         cur.execute("SELECT first_opened_at, completed_at FROM video_views WHERE student_id = %s AND video_id = %s",
                     (user["user_id"], video_id))
-        return {"recorded": True, "completed_now": completed_now, **cur.fetchone()}
+        view = cur.fetchone()
+        reward = None
+        if completed_now:
+            reward = _view_reward(cur, user["user_id"], video_id, course_id, view)
+        return {"recorded": True, "completed_now": completed_now, **view, "reward": reward}
+
+
+def _view_reward(cur, user_id: int, video_id: int, course_id: int, view: dict):
+    """看完影片的學分幣：開啟到完成的時間至少要達影片長度 × min_watch_ratio（未拍板（candidate）：0.5）。
+    時間不足照常標記完成，只是不發獎；影片長度未知時直接發。"""
+    rule = coins.effective_rule(cur, "video_complete", course_id)
+    duration = cur.execute("SELECT duration_sec FROM videos WHERE video_id = %s", (video_id,)).fetchone()["duration_sec"]
+    ratio = float(rule["params"].get("min_watch_ratio", 0) or 0)
+    if duration and ratio > 0:
+        watched = (view["completed_at"] - view["first_opened_at"]).total_seconds()
+        if watched < float(duration) * ratio:
+            return None
+    return coins.award(cur, user_id, "video_complete", f"video:{video_id}", course_id)
 
 
 @router.get("/media/videos/{video_id}")

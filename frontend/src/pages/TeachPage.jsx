@@ -2,10 +2,12 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import { announceReward } from '../coins.js'
 import { fmtDateTime, fmtTime } from '../labels.js'
 import { SectionTitle } from '../ui.jsx'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
+import '../coins.css'
 
 const JUNIOR = '小傅'
 
@@ -198,6 +200,9 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip } = {}) {
     const res = await api(path, { method: 'POST', body })
     setBusy('')
     if (!res.ok) { setError(errorMessage(res)); return null }
+    if (res.data?.status === 'finished' && res.data.coins_earned > 0) {
+      announceReward({ amount: res.data.coins_earned, label: '教 AI 學弟' })    // 評分完成的學分幣
+    }
     return res.data
   }
 
@@ -312,6 +317,7 @@ function Feedback({ s, onPlay }) {
     <section className="panel teach-feedback">
       <div className="score-row">
         <div className={`score-total ${scoreClass(s.score_total)}`}><strong>{s.score_total}</strong><span>總分</span></div>
+        {s.coins_earned > 0 && <span className="tag gold">獲得 {s.coins_earned} 學分幣</span>}
         <div className="score-bars">
           {scores.map(([label, n]) => (
             <div key={label} className="score-bar">

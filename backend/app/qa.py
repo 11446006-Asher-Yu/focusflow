@@ -17,6 +17,7 @@ import unicodedata
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from . import coins
 from .config import settings
 from .db import pool
 from .pipeline import PipelineError
@@ -171,6 +172,19 @@ def _retrieve(cur, course_id: int, qvec: str, k: int | None = None) -> list[dict
     return cur.fetchall()
 
 
+def _ask_reward(cur, question_id: int) -> None:
+    """問 AI 的學分幣：快取命中、no_match、failed 不發；同一天同一門課問題文字完全相同只發一次。"""
+    user_id, course_id, text = cur.execute(
+        "SELECT user_id, course_id, question_text FROM questions WHERE question_id = %s", (question_id,)).fetchone()
+    duplicate = cur.execute(
+        """SELECT 1 FROM coin_transactions t JOIN questions q ON t.source_ref = 'question:' || q.question_id
+           WHERE t.user_id = %s AND t.source_type = 'ask' AND q.course_id = %s AND q.question_text = %s
+             AND t.created_at >= %s LIMIT 1""",
+        (user_id, course_id, text, coins.today_start())).fetchone()
+    if not duplicate:
+        coins.award(cur, user_id, "ask", f"question:{question_id}", course_id)
+
+
 def _finish(question_id: int, status: str, answer: str | None, sources: list[dict], from_faq: bool = False,
             error_code: str | None = None, faq: dict | None = None, result=None) -> None:
     with pool.connection() as conn, conn.cursor() as cur:
@@ -183,6 +197,8 @@ def _finish(question_id: int, status: str, answer: str | None, sources: list[dic
             (status, answer, from_faq, error_code, status,
              getattr(result, "prompt_tokens", None), getattr(result, "output_tokens", None), question_id),
         )
+        if status == "answered" and not from_faq:
+            _ask_reward(cur, question_id)
         if sources:
             cur.executemany(
                 """INSERT INTO question_sources (question_id, rank, segment_id, video_id, video_title,

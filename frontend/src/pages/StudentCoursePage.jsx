@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { fmtTime, pct } from '../labels.js'
-import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconMap, IconPlay, IconPlayFill, IconTeach } from '../icons.jsx'
+import { IconChat, IconCheck, IconChevron, IconClock, IconCode, IconMail, IconMap, IconPlay, IconPlayFill, IconTeach } from '../icons.jsx'
 import { CourseCover, SectionTitle } from '../ui.jsx'
 import ClipPlayer from './ClipPlayer.jsx'
 import { AskPanel, VideoPlayer } from './AskPage.jsx'
@@ -90,6 +90,7 @@ export default function StudentCoursePage() {
       ? { onClick: openAsk, icon: <IconChat size={30} />, title: 'AI 提問', desc: '在播放器旁邊開啟，邊看邊問' }
       : { to: `/courses/${courseId}/ask`, icon: <IconChat size={30} />, title: 'AI 提問', desc: '依上課內容回答，附影片時間點' },
     { to: `/courses/${courseId}/teach`, icon: <IconTeach size={30} />, title: '教 AI 學弟', desc: '用自己的話講一遍，看懂了沒' },
+    { to: `/courses/${courseId}/mailbox`, icon: <IconMail size={30} />, title: '交流信箱', desc: '問同學、回答同學，被採納可得學分幣' },
     quizCount > 0 && { to: `/courses/${courseId}/quiz`, icon: <IconCheck size={30} />, title: '觀念測驗', desc: `${quizCount} 題，答錯可回去看影片` },
     hasPractice && { to: `/courses/${courseId}/practice`, icon: <IconCode size={30} />, title: 'SQL 練習', desc: '寫 SQL、自動批改' },
   ].filter(Boolean)

@@ -1,6 +1,6 @@
 # FocusFlow（個人實作版）資料庫設計 v0.17
 
-> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）；v0.11 YouTube 影片編號唯一、提問記錄 token 數、每日次數不含快取命中（2026-12-04）；v0.12 片段與引用加上來源（逐字稿／投影片）、影片記錄投影片擷取結果（2026-12-04）；v0.13 教 AI 學弟 teach_sessions／teach_turns／teach_sources（2026-12-10）；v0.14 SQL 實作練習 practice_sets／practice_problems／practice_attempts（2026-12-10）；v0.15 影片逐字稿來源（字幕檔／字幕軌／畫面字幕／語音辨識）與教師上傳的字幕檔（2026-12-12）；v0.16 教 AI 學弟老師出題 teach_assignments、notifications 新增 teach_assignment 類型（2026-12-12）；v0.17 課程練習區設定 courses.practice_areas、觀念測驗 quiz_questions／quiz_attempts（2026-12-12）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
+> 狀態：v0.1 經使用者同意「照草稿先走」；v0.2 已在 PostgreSQL 16.15＋pgvector 0.6.0 實際建立；v0.3 加上影片檔雜湊唯一；v0.4 加上影片語言與片段語言；v0.5 加上密碼版本與「需修改初始密碼」；v0.6 加上 LINE 對話起點與課程綁定碼；v0.7 加上 YouTube 上傳狀態（等待／上傳中／已上傳／失敗、可否重試）與頻道憑證表 youtube_credentials（2026-12-03）；v0.8 加上問題回報 feedbacks 與截圖 feedback_attachments（2026-12-04）；v0.9 加上待刪除的 YouTube 影片 youtube_deletions，youtube_credentials 記錄授權權限（2026-12-04）；v0.10 批次項目加上 pending（等待上傳）與上傳時間、批次記錄影片語言（2026-12-04）；v0.11 YouTube 影片編號唯一、提問記錄 token 數、每日次數不含快取命中（2026-12-04）；v0.12 片段與引用加上來源（逐字稿／投影片）、影片記錄投影片擷取結果（2026-12-04）；v0.13 教 AI 學弟 teach_sessions／teach_turns／teach_sources（2026-12-10）；v0.14 SQL 實作練習 practice_sets／practice_problems／practice_attempts（2026-12-10）；v0.15 影片逐字稿來源（字幕檔／字幕軌／畫面字幕／語音辨識）與教師上傳的字幕檔（2026-12-12）；v0.16 教 AI 學弟老師出題 teach_assignments、notifications 新增 teach_assignment 類型（2026-12-12）；v0.17 課程練習區設定 courses.practice_areas、觀念測驗 quiz_questions／quiz_attempts（2026-12-12）；v0.18 貨幣系統 wallets／coin_transactions／reward_rules／shop_items／shop_item_assets／user_items、交流信箱 peer_questions／peer_answers，notifications 新增 coins、peer 類型（2026-12-13，規劃見 [`currency-plan.md`](currency-plan.md)）。SQL 在 [`../db/schema.sql`](../db/schema.sql)，對既有資料庫的變更放在 [`../db/migrations/`](../db/migrations/)。
 > 依據：學長姐系統手冊第 8 章（MongoDB 21 個集合，PDF p.180–232），範圍為方案 C。
 
 ## ERD
@@ -28,6 +28,20 @@ erDiagram
     users ||--o{ video_views : ""
     videos ||--o{ video_views : "觀看"
     users ||--o{ conversations : ""
+    users ||--o| wallets : "錢包（v0.18）"
+    users ||--o{ coin_transactions : "帳本（只新增）"
+    coin_transactions |o--o| coin_transactions : "反向更正 reverses_txn_id"
+    shop_items |o--o{ coin_transactions : "購買、退款"
+    courses |o--o{ reward_rules : "課程覆寫（NULL＝全站）"
+    courses |o--o{ shop_items : "課程商品（NULL＝全站）"
+    shop_items ||--o| shop_item_assets : "CG 圖片"
+    users ||--o{ user_items : "收藏"
+    shop_items ||--o{ user_items : ""
+    courses ||--o{ peer_questions : "交流信箱"
+    users ||--o{ peer_questions : "提問"
+    peer_questions ||--o{ peer_answers : "回答"
+    users ||--o{ peer_answers : "回答者"
+    peer_questions |o--o| peer_answers : "採納 accepted_answer_id"
     courses ||--o{ conversations : ""
     conversations |o--o{ questions : "網頁多輪"
     users ||--o{ questions : "提問"
@@ -164,7 +178,7 @@ erDiagram
 | faqs、line_bind_tokens、notifications、usage_logs | 大致保留 | TTL 改為排程刪除；notifications.courseIds[] 簡化為單一 course_id |
 | video_segments_parent、video_segments_video、clips、avatars、shortscripts、shortassets | **不做** | 超出方案 C 或屬於驗證支線 |
 
-共 **33 張表＋2 個檢視表**（v0.17）。
+共 **44 張表＋3 個檢視表**（v0.18；新增 8 張表與核對用檢視表 `v_wallet_audit`，另含工作室與校園的 `studio_rooms`、`studio_artwork`、`campus_presence`）。
 
 ## 尚未拍板 / 需要確認
 
@@ -187,3 +201,4 @@ erDiagram
 17. **逐字稿來源**（v0.15）：處理影片時依序找字幕，找到可用的就不做語音辨識：教師上傳的字幕檔（`videos.subtitle_path`，.srt／.vtt，存在影片目錄、檔名為影片雜湊）→ 影片檔內的文字字幕軌（ffprobe 找 subrip／mov_text／ass／webvtt，依影片語言挑）→ 燒在畫面上的字幕（擷取畫面下方 30%，每秒一張、最多 1800 張，Gemini 辨識；先抽 8 張，至少 3 張有字才繼續）→ 都沒有才用 Whisper。字幕要至少 3 句、20 個字才算可用，簡體一律轉繁體。來源記在 `videos.transcript_source`（speech／track／file／burned）；`transcript_mode`＝speech 時教師指定一律語音辨識。字幕失敗只記錄、改做語音辨識，不讓影片處理失敗。每秒一張與上限 1800 張為暫定值（未拍板（candidate））。YouTube 播放器上的 CC 字幕不在上傳的影片檔裡，系統不從 YouTube 下載（違反 YouTube 服務條款）。
 18. **教 AI 學弟老師出題**（v0.16）：`teach_assignments` 一列一題（主題、說明、截止時間 `due_at`、關閉時間 `closed_at`）；學生作答仍是一列 `teach_sessions`，以 `assignment_id` 指回題目。回答老師出的題目時，練習結束在同一個 UPDATE 裡設定 `shared_at`（自動交給老師，學生開始前會被提醒、不能收回）。可重做：教師看每人最高分（`max(score_total)`）與次數；「遲交」不另存，以第一次完成時間 `min(finished_at) > due_at` 查詢時推導。刪除題目時練習保留（`ON DELETE SET NULL`），已交的仍看得到。出題與「提醒還沒做的學生」寫入 `notifications`（type＝teach_assignment）：出題通知 `dedupe_key` 為題目編號（同一題每人一則），提醒則帶時間戳（每按一次都發）。截止日以台灣時間當天 23:59:59 存成 timestamptz。
 19. **練習區設定與觀念測驗**（v0.17）：`courses.practice_areas` 用陣列存開啟的練習區，CHECK `practice_areas <@ ARRAY['sql','quiz']` 限制只能是這兩種（陣列而非兩個布林欄位：之後多一種練習區只要改 CHECK）。遷移時已有 SQL 題組的課程自動開啟 sql；之後建立第一個題組或題目也會自動開啟對應練習區。觀念測驗不沿用 `practice_sets`（它的 `schema_sql` 是 SQL 練習專用、NOT NULL），另開 `quiz_questions`：四種題型的標準答案放在各自的欄位，每種題型一條 CHECK 保證該填的有填（例如單選題 `correct_option` 必須小於選項數）；計算題用 `numeric_answer`＋`tolerance` 比對誤差。標準答案不傳給還沒作答的學生（API 層移除欄位）。`quiz_attempts` 每次作答一列，簡答題另存 AI 分數、評語與 token 數；簡答題每題每人每天最多 5 次（`QUIZ_SHORT_DAILY`，未拍板（candidate））。教師試作答會批改但不寫入。
+20. **貨幣系統與交流信箱**（v0.18，規劃與數值見 [`currency-plan.md`](currency-plan.md)）：帳本 `coin_transactions` 只新增不修改（觸發程序擋 UPDATE／DELETE），更正一律寫一筆反向紀錄並以 `reverses_txn_id` 指回原紀錄（部分唯一索引：每筆最多被更正一次）。`UNIQUE (user_id, source_type, source_ref)` 讓同一件事只發一次、網路重送不重複扣款；教師發放以前端產生的請求編號當 `source_ref`。`wallets.balance` 是帳本加總的快取，每次變動先 `SELECT … FOR UPDATE` 鎖錢包再寫帳本，`CHECK (balance >= 0)` 保證不透支，檢視表 `v_wallet_audit` 列出餘額與帳本不符的帳號（正常應為空）。獎勵預設值寫在程式（`backend/app/coins.py`），`reward_rules` 只存覆寫：`course_id` 為 NULL 是管理員改的全站值，有值是教師改的課程值，`UNIQUE NULLS NOT DISTINCT (course_id, source_type)` 讓全站值也只有一列（PostgreSQL 15 起支援）。**不設每日上限**（使用者決定，2026-12-13：不限制學習次數），`daily_cap` 預設 NULL，教師需要時可替自己課程設定。發獎包在 SAVEPOINT 裡，出錯只回滾獎勵、不影響影片觀看或提問紀錄。交流信箱的採納以 `peer_questions.accepted_answer_id` 表示，CHECK 保證「已解決」與「有採納的回答」同時成立，觸發程序檢查採納的回答屬於同一題、不是提問者自己寫的、未被隱藏；同一對同學每天只發一次採納獎勵（防串通互刷），回答被教師隱藏時扣回採納與推薦獎勵。帳本的使用者外鍵用 RESTRICT，有交易紀錄的帳號不能被實際刪除（目前系統也沒有刪除帳號的功能）。

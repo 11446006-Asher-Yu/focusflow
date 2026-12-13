@@ -163,7 +163,12 @@ class AskBody(BaseModel):
 def _respond(user: dict, course_id: int, question_id: int) -> dict:
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         question = _with_messages(qa.load_questions(cur, "q.question_id = %s", (question_id,)))[0]
-        return {"question": question, "status": _status(cur, user, course_id)}
+        # 這題拿到的學分幣（快取命中、沒找到、失敗、同天同題都沒有）
+        reward = cur.execute(
+            """SELECT amount, balance_after AS balance, '問 AI 問題' AS label FROM coin_transactions
+               WHERE user_id = %s AND source_type = 'ask' AND source_ref = %s""",
+            (user["user_id"], f"question:{question_id}")).fetchone()
+        return {"question": question, "status": _status(cur, user, course_id), "reward": reward}
 
 
 @router.post("/courses/{course_id}/questions", status_code=201)

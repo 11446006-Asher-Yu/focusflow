@@ -6,6 +6,7 @@ import AdminHome from './AdminHome.jsx'
 import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
+import { CoinBadge, CoinToast } from './CoinBadge.jsx'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
 let unread = 0
@@ -50,6 +51,7 @@ export function Layout({ children, hideNavigation = false }) {
           <Link className="brand-link" to="/"><span className="logo-mark" aria-hidden="true">F</span><strong>FocusFlow</strong></Link>
           {user.role === 'student' && <TopSearch />}
           <span className="spacer" />
+          {user.role === 'student' && !user.must_change_password && <CoinBadge />}
           <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`} title="通知">
             <IconBell size={22} />{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
           </Link>
@@ -65,6 +67,7 @@ export function Layout({ children, hideNavigation = false }) {
         )}
         {children}
       </main>
+      {user.role === 'student' && <CoinToast />}
     </>
   )
 }
@@ -125,6 +128,8 @@ function UserMenu({ user, from, onLogout }) {
           <Link role="menuitem" to="/profile">個人資料</Link>
           {!user.must_change_password && ['teacher', 'student'].includes(user.role) &&
             <Link role="menuitem" to="/character">我的人物</Link>}
+          {user.role === 'student' && !user.must_change_password && <Link role="menuitem" to="/wallet">我的學分幣</Link>}
+          {user.role === 'student' && !user.must_change_password && <Link role="menuitem" to="/shop">商店</Link>}
           {user.role === 'student' && <Link role="menuitem" to="/line">LINE 綁定</Link>}
           <Link role="menuitem" to="/notifications">通知</Link>
           {user.role !== 'admin' && <Link role="menuitem" to="/feedback" state={{ from }}>回報問題</Link>}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
+import { announceReward } from '../coins.js'
 import { fmtTime } from '../labels.js'
 import ClipPlayer from './ClipPlayer.jsx'
 import { Layout } from './Dashboard.jsx'
@@ -194,7 +195,11 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty 
       method: 'POST', body: { question: text.trim(), conversation_id: conversationId },
     })
     setBusy(false)
-    if (res.ok) { setText(''); onAnswered(res.data.question, res.data.status) }
+    if (res.ok) {
+      setText('')
+      onAnswered(res.data.question, res.data.status)
+      if (res.data.reward) announceReward(res.data.reward)     // 問 AI 的學分幣
+    }
     else setError(errorMessage(res))
   }
 

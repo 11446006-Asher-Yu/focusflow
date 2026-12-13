@@ -20,6 +20,8 @@ import StudentCoursePage from './pages/StudentCoursePage.jsx'
 import TeachHome, { TeachSession } from './pages/TeachPage.jsx'
 import PracticeHome, { PracticeSetPage } from './pages/PracticePage.jsx'
 import QuizHome from './pages/QuizPage.jsx'
+import WalletPage, { ShopPage } from './pages/CoinsPage.jsx'
+import PeerMailboxPage, { PeerQuestionPage } from './pages/PeerPage.jsx'
 import { Unavailable, Loading } from './pages/Status.jsx'
 
 const StudioPage = lazy(() => import('./world/StudioPage.jsx'))
@@ -94,6 +96,10 @@ export default function App() {
           <Route path="/courses/:courseId/practice" element={<RequireAuth><PracticeHome /></RequireAuth>} />
           <Route path="/practice/:setId" element={<RequireAuth><PracticeSetPage /></RequireAuth>} />
           <Route path="/courses/:courseId/quiz" element={<RequireAuth><QuizHome /></RequireAuth>} />
+          <Route path="/courses/:courseId/mailbox" element={<RequireAuth><PeerMailboxPage /></RequireAuth>} />
+          <Route path="/mailbox/:questionId" element={<RequireAuth><PeerQuestionPage /></RequireAuth>} />
+          <Route path="/wallet" element={<RequireRole role="student"><WalletPage /></RequireRole>} />
+          <Route path="/shop" element={<RequireRole role="student"><ShopPage /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

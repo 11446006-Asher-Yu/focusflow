@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from '../api.js'
+import { announceReward } from '../coins.js'
 import { useAuth } from '../auth.jsx'
 
 const DONE_RATIO = 0.8          // 看到 80% 或播完就算看完（手冊 FR-12）
@@ -36,7 +37,11 @@ export default function ClipPlayer({ videoId, start = 0, className = '', courseI
     if (completed) sent.current.done = true
     api(`/api/videos/${videoId}/views`, {
       method: 'POST', body: { completed, course_id: courseId ? Number(courseId) : null },
-    }).then((res) => { if (res.ok) onRecorded?.(completed) })  // 記錄失敗不影響播放
+    }).then((res) => {                                        // 記錄失敗不影響播放
+      if (!res.ok) return
+      if (res.data.reward) announceReward(res.data.reward)      // 看完影片的學分幣
+      onRecorded?.(completed)
+    })
   }
 
   // YouTube：透過 postMessage 收播放進度（嵌入網址加 enablejsapi=1）

@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, StringConstraints
 
-from .. import notify, teach
+from .. import coins, notify, teach
 from ..config import settings
 from ..db import pool
 from ..deps import CurrentUser
@@ -60,6 +60,10 @@ def _detail(cur, session: dict) -> dict:
     session["max_rounds"] = settings.teach_max_rounds
     session["max_chars"] = settings.teach_max_chars
     session["rounds_used"] = _student_turns(session["turns"])
+    # 這次練習拿到的學分幣（同主題同天補差額，所以可能是 0）
+    cur.execute("""SELECT COALESCE(SUM(amount), 0) AS n FROM coin_transactions
+                   WHERE source_type = 'teach' AND source_ref = %s""", (f"teach:{session['session_id']}",))
+    session["coins_earned"] = cur.fetchone()["n"]
     return session
 
 
@@ -222,6 +226,10 @@ def _finish(session_id: int, user: dict, topic: str, sources: list[dict], turns:
             (feedback["accuracy"], feedback["completeness"], feedback["clarity"], feedback["total"],
              Jsonb({k: feedback[k] for k in ("summary", "correct", "missing", "wrong")}),
              reply.prompt_tokens, reply.output_tokens, session_id))
+        # 學分幣：依分數級距；同主題同日只算最高分；老師出的題目第一次完成另加（docs/currency-plan.md 第三節）
+        cur.execute("SELECT session_id, user_id, course_id, topic, score_total, assignment_id FROM teach_sessions "
+                    "WHERE session_id = %s", (session_id,))
+        coins.teach_reward(cur, cur.fetchone())
 
 
 @router.post("/teach/{session_id}/turns")

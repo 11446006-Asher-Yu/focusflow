@@ -14,6 +14,7 @@ import { TeachAssignmentsPanel, TeachReviewPanel } from './TeachPage.jsx'
 import { QuizManagePanel } from './QuizPage.jsx'
 import { PracticePanel } from './PracticePage.jsx'
 import { FileInput } from '../ui.jsx'
+import { CourseCoinsPanel } from './CoinsManage.jsx'
 
 const MAX_MB = 500
 // 逐字稿來源（v0.15）：有字幕就直接用字幕，不做語音辨識
@@ -31,6 +32,7 @@ const TABS = [
   { key: 'practice', label: 'SQL 練習', area: 'sql' },     // 老師在「設定」開啟才顯示（v0.17）
   { key: 'quiz', label: '觀念測驗', area: 'quiz' },
   { key: 'teach', label: '教 AI 學弟' },
+  { key: 'coins', label: '學分幣' },
   { key: 'settings', label: '設定' },
 ]
 
@@ -171,6 +173,10 @@ export default function CoursePage() {
         {tab === 'practice' && <PracticePanel courseId={courseId} />}
         {tab === 'quiz' && <QuizManagePanel courseId={courseId} videos={videos} />}
         {tab === 'teach' && <><TeachAssignmentsPanel courseId={courseId} /><TeachReviewPanel courseId={courseId} /></>}
+        {tab === 'coins' && <>
+          <p className="tab-toolbar"><Link className="button-link" to={`/courses/${courseId}/mailbox`}>開啟交流信箱（推薦、隱藏回答）</Link></p>
+          <CourseCoinsPanel courseId={courseId} />
+        </>}
 
         {tab === 'settings' && <div className="narrow-page">
           <CourseInfoPanel course={course} onSaved={setCourse} />

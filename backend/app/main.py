@@ -5,8 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import check_db, pool
-from .routers import (admin, auth, courses, enrollments, feedback, line, notifications, password_reset, practice, questions, quiz, stats, studios, teach,
-                      video_batches, videos, youtube)
+from .routers import (admin, auth, coins, courses, enrollments, feedback, line, notifications, password_reset, practice, questions, quiz, stats, studios, teach,
+                      peer, video_batches, videos, youtube)
 
 
 @asynccontextmanager
@@ -39,6 +39,8 @@ app.include_router(youtube.router)
 app.include_router(notifications.router)
 app.include_router(stats.router)
 app.include_router(teach.router)
+app.include_router(coins.router)
+app.include_router(peer.router)
 app.include_router(practice.router)
 app.include_router(quiz.router)
 app.include_router(admin.router)

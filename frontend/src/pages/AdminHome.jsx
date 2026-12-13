@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { AnnouncementPanel, FeedbackPanel, OverviewPanel, UsersPanel } from './AdminPanels.jsx'
+import { AdminCoinsPanel } from './CoinsManage.jsx'
 
 const RESULT = {
   connected: { ok: true, text: 'YouTube 頻道已連線。' },
@@ -22,6 +23,7 @@ export default function AdminHome() {
       <FeedbackPanel />
       <AnnouncementPanel />
       <UsersPanel />
+      <AdminCoinsPanel />
       <YouTubePanel />
     </>
   )
