@@ -172,3 +172,5 @@
 /* 商店買的家具（上架時上傳的圖片） */
 .studio-object[data-kind="item"] { --object-size: 12%; }
 .studio-item-loading { display: block; aspect-ratio: 1; }
+.studio-confirm { flex-wrap: wrap; align-items: center; font-size: 13px; }
+.studio-confirm span { flex-basis: 100%; }

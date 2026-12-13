@@ -55,8 +55,9 @@ function Furniture({ selected, owned, onAdd, onMove, onRemove }) {
   )
 }
 
-function WorkEditor({ works, onAdd, onUpdate, onHang }) {
+function WorkEditor({ works, onAdd, onUpdate, onHang, onDelete }) {
   const [busy, setBusy] = useState(false)
+  const [removing, setRemoving] = useState(null)   // 等待確認刪除的作品
   const [message, setMessage] = useState('')
   const [adding, setAdding] = useState(true)
   const [fileName, setFileName] = useState('')
@@ -92,6 +93,16 @@ function WorkEditor({ works, onAdd, onUpdate, onHang }) {
     setBusy(false)
   }
 
+  async function remove(work) {
+    setBusy(true)
+    setMessage('')
+    const response = await api(`/api/campus/artwork/${work.artwork_id}`, { method: 'DELETE' })
+    setBusy(false)
+    setRemoving(null)
+    if (response.ok) onDelete(work.artwork_id)
+    else setMessage(errorMessage(response))
+  }
+
   return (
     <div className="studio-work-tools">
       {adding ? (
@@ -120,7 +131,14 @@ function WorkEditor({ works, onAdd, onUpdate, onHang }) {
               onChange={(event) => sharing(work, { room_public: event.target.checked })} />工作室訪客可見</label>
             <label><input type="checkbox" checked={work.exhibit} disabled={busy}
               onChange={(event) => sharing(work, { exhibit: event.target.checked })} />加入校園展覽</label>
+            {removing !== work.artwork_id && <button type="button" className="linkish" disabled={busy}
+              onClick={() => setRemoving(work.artwork_id)}>刪除作品</button>}
           </div>
+          {removing === work.artwork_id && <div className="studio-tools studio-confirm" role="group" aria-label="確認刪除作品">
+            <span>刪除後無法復原；掛在牆上的會變成空畫框，也會從校園展覽拿掉。</span>
+            <button type="button" className="danger" disabled={busy} onClick={() => remove(work)}>確定刪除</button>
+            <button type="button" className="ghost" disabled={busy} onClick={() => setRemoving(null)}>取消</button>
+          </div>}
         </div>
       ))}
     </div>
@@ -377,6 +395,14 @@ export default function StudioPage() {
     setBusy(false)
   }
 
+  // 刪除作品：作品清單拿掉，房間（已存與編輯中）掛著它的畫框變成空畫框
+  function removeWork(id) {
+    const empty = (layout) => ({ ...layout, objects: layout.objects.map((item) => item.work === id ? { ...item, work: null } : item) })
+    setState((old) => ({ ...old, artwork: old.artwork.filter((entry) => entry.artwork_id !== id), room: { ...old.room, layout: empty(old.room.layout) } }))
+    setDraft((old) => ({ ...old, layout: empty(old.layout) }))
+    if (viewed?.artwork_id === id) setViewed(null)
+  }
+
   function includeWork(work) {
     setState((old) => ({
       ...old, artwork: old.artwork.some((entry) => entry.artwork_id === work.artwork_id)
@@ -438,7 +464,7 @@ export default function StudioPage() {
                   aria-pressed={id === activeTab} disabled={busy}
                   onClick={() => setActiveTab(id)}>{label}</button>)}
               </div>
-              {activeTab === 'artwork' && <WorkEditor works={artwork} onAdd={includeWork} onUpdate={includeWork}
+              {activeTab === 'artwork' && <WorkEditor works={artwork} onAdd={includeWork} onUpdate={includeWork} onDelete={removeWork}
                 onHang={(id) => add('frame', id)} />}
               {activeTab === 'guests' && (
                 <div className="studio-panel">

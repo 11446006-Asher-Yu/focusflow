@@ -97,3 +97,29 @@ def test_campus_presence_respects_course_membership_and_expires(client, campus, 
     assert client.put(address, headers=headers["outsider"], json=pose).json()["people"] == []
     sql("UPDATE campus_presence SET seen_at = now() - interval '30 seconds' WHERE user_id = %s", (users["老師"],))
     assert client.put(address, headers=headers["learner"], json=pose).json()["people"] == []
+
+
+def test_delete_artwork_empties_frame_and_leaves_exhibition(client, campus):
+    headers, users, _ = campus
+    learner, other = headers["learner"], headers["outsider"]
+    work_id = client.post(f"{CAMPUS}/artwork", headers=learner, data={"title": "要刪的作品"},
+                          files={"file": ("work.png", PNG, "image/png")}).json()["artwork"]["artwork_id"]
+    keep_id = client.post(f"{CAMPUS}/artwork", headers=learner, data={"title": "保留的作品"}).json()["artwork"]["artwork_id"]
+    client.patch(f"{CAMPUS}/artwork/{work_id}", headers=learner, json={"room_public": True, "exhibit": True})
+    layout = {"objects": [{"id": "f1", "kind": "frame", "x": 42, "y": 32, "work": work_id},
+                          {"id": "f2", "kind": "frame", "x": 30, "y": 30, "work": keep_id},
+                          {"id": "c1", "kind": "chair", "x": 43, "y": 65}]}
+    assert save(client, learner, layout=layout).status_code == 200
+    # 別人不能刪
+    assert client.delete(f"{CAMPUS}/artwork/{work_id}", headers=other).status_code == 404
+    assert client.delete(f"{CAMPUS}/artwork/{work_id}").status_code == 401
+    assert client.delete(f"{CAMPUS}/artwork/{work_id}", headers=learner).status_code == 200
+    assert client.delete(f"{CAMPUS}/artwork/{work_id}", headers=learner).status_code == 404
+    room = client.get(MY_ROOM, headers=learner).json()
+    assert [a["artwork_id"] for a in room["artwork"]] == [keep_id]
+    objects = {o["id"]: o for o in room["room"]["layout"]["objects"]}
+    assert objects["f1"]["work"] is None and objects["f2"]["work"] == keep_id and "c1" in objects
+    assert client.get(f"{CAMPUS}/artwork/{work_id}/image", headers=learner).status_code == 404
+    assert all(a["artwork_id"] != work_id for a in client.get(f"{CAMPUS}/exhibition", headers=other).json()["artwork"])
+    # 刪除後可以照常儲存（空畫框合法）
+    assert save(client, learner, room["room"]["revision"], layout=room["room"]["layout"]).status_code == 200

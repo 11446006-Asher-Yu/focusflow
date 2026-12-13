@@ -270,6 +270,27 @@ def share_artwork(work_id: int, body: ShareArt, user: Member):
         return {"artwork": work}
 
 
+@router.delete("/artwork/{work_id}")
+def delete_artwork(work_id: int, user: Member):
+    """刪除自己的作品；掛在牆上的畫框保留、變成空畫框，校園展覽也會跟著拿掉。"""
+    owner = user["user_id"]
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("DELETE FROM studio_artwork WHERE artwork_id = %s AND owner_id = %s RETURNING artwork_id",
+                    (work_id, owner))
+        if cur.fetchone() is None:
+            raise missing()
+        cur.execute(
+            """UPDATE studio_rooms SET layout = jsonb_set(layout, '{objects}', (
+                   SELECT COALESCE(jsonb_agg(CASE WHEN (o->>'work')::bigint = %(work)s
+                                                  THEN jsonb_set(o, '{work}', 'null') ELSE o END), '[]'::jsonb)
+                   FROM jsonb_array_elements(layout->'objects') o))
+               WHERE owner_id = %(owner)s
+                 AND layout->'objects' @> jsonb_build_array(jsonb_build_object('work', %(work)s))""",
+            {"work": work_id, "owner": owner},
+        )
+        return {"artwork_id": work_id, "deleted": True}
+
+
 @router.get("/artwork/{work_id}/image")
 def artwork_image(work_id: int, user: Member):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
