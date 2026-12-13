@@ -146,7 +146,9 @@ export default function StudioPage() {
   const [expanded, setExpanded] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const fullscreenButton = useRef(null)
+  const grid = useRef(null)
   const path = `/api/campus/studios/${ownerId ?? 'me'}`
+  const loaded = Boolean(state && !state.error && state.path === path)
   const previous = location.state?.campus
   const back = typeof previous === 'string' && (/^\/campus(?:\?|$)/.test(previous) || /^\/courses\/\d+\/world(?:\?|$)/.test(previous))
     ? previous : '/campus'
@@ -166,6 +168,47 @@ export default function StudioPage() {
     })
     return () => { active = false }
   }, [path, reload])
+
+  // 手機全螢幕：房間放大到填滿螢幕高度，畫面像校園地圖一樣左右跟隨
+  // （佈置時跟隨選取中的家具，否則跟隨人物；拖曳家具時暫停，避免畫面移動造成家具跟著飄）
+  useEffect(() => {
+    const node = grid.current
+    if (!expanded || !loaded || !node) return
+    const phone = window.matchMedia('(max-width: 650px)')
+    let frame
+    let pan = null
+    let dragging = false
+    function press(event) { if (event.target instanceof Element && event.target.closest('.studio-object')) dragging = true }
+    function release() { dragging = false }
+    function follow() {
+      frame = requestAnimationFrame(follow)
+      if (!phone.matches) {
+        if (pan !== null) { node.style.removeProperty('--studio-pan'); pan = null }
+        return
+      }
+      const map = node.querySelector('.studio-map')
+      if (!map || dragging) return
+      const target = map.querySelector('.studio-object[data-selected="true"]') ?? map.querySelector('.studio-player')
+      const x = Number.parseFloat(target?.style.left)
+      if (!Number.isFinite(x)) return
+      const view = node.clientWidth
+      const width = map.offsetWidth
+      const goal = Math.min(0, Math.max(view - width, view / 2 - width * x / 100))
+      pan = pan === null || Math.abs(goal - pan) < .5 ? goal : pan + (goal - pan) * .15
+      node.style.setProperty('--studio-pan', `${pan}px`)
+    }
+    node.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    follow()
+    return () => {
+      cancelAnimationFrame(frame)
+      node.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      node.style.removeProperty('--studio-pan')
+    }
+  }, [expanded, loaded])
 
   // 全螢幕：按 Esc 離開
   useEffect(() => {
@@ -263,7 +306,7 @@ export default function StudioPage() {
       {notice && <p className="studio-notice" role={notice.error ? 'alert' : 'status'}>{notice.text}
         {notice.conflict && <button type="button" className="linkish" onClick={() => setReload((key) => key + 1)}>載入已儲存版本</button>}
       </p>}
-      <div className="studio-grid">
+      <div className="studio-grid" ref={grid}>
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
           selected={edit ? selected : null} onSelect={setSelected} onMove={move}
           onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />

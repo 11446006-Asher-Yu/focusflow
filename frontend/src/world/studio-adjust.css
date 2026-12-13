@@ -2,9 +2,13 @@
 
 /* 人物圖原本是行內元素，設定的寬度不會生效而以整張 120px 畫布顯示；改成區塊才會依寬度縮放 */
 .studio-map .studio-player .character-figure { display: block; }
-@media (max-width: 650px) {
-  .studio-map .studio-player .character-figure { width: clamp(40px, 12cqw, 60px); }
-}
+
+/* 人物與家具比例：人物完全跟著房間寬度縮放（不設像素上限，全螢幕放大時才不會相對變小），
+   家具整體縮為原本的 85%，讓人物約為椅子高度的 1.5 倍 */
+.studio-map .studio-player .character-figure { width: 13.5cqw; }
+.studio-map .studio-object { width: calc(var(--object-size, 12%) * .85); }
+/* 全站「按下縮小」會把家具定位用的 transform 換掉，按住時家具會跳開；保留定位 */
+.studio-map .studio-object:active:not(:disabled) { transform: translate(-50%, -100%); }
 
 /* 佈置時人物半透明，不擋住家具 */
 .studio-player { transition: opacity .2s ease; }
@@ -129,9 +133,17 @@
   .studio-page.is-expanded .studio-header :is(button, a) { height: 36px; }
 }
 
-/* 手機全螢幕：直拿時房間只佔上方約 1/3，下方空間給設定面板常駐顯示（不必再按「工作室設定」）；
-   上方「回校園／離開全螢幕」，下方「開始佈置／儲存工作室」各半排成一列 */
+/* 手機全螢幕（比照校園地圖）：房間放大到填滿螢幕高度，畫面左右跟隨人物或選取中的家具（--studio-pan 由程式設定）；
+   上方「回校園／離開全螢幕」，右下角一欄「工作室設定／開始佈置／儲存工作室」，設定面板從下方展開 */
 @media (max-width: 650px) {
+  .studio-page.is-expanded .studio-map {
+    top: 0;
+    left: var(--studio-pan, 50%);
+    width: auto;
+    height: 100dvh;
+    translate: none;
+  }
+  .studio-page.is-expanded .studio-grid:not([style*="--studio-pan"]) .studio-map { translate: -50% 0; }
   .studio-page.is-expanded .studio-header { position: static; transform: none; animation: none; }
   .studio-page.is-expanded .studio-header > div > a {
     position: absolute;
@@ -141,37 +153,27 @@
     height: 38px;
   }
   .studio-page.is-expanded .studio-header .studio-tools { display: contents; }
-  .studio-page.is-expanded .studio-header .studio-tools > .studio-panel-toggle { display: none; }
   .studio-page.is-expanded .studio-header .studio-tools > button {
     position: absolute;
     z-index: 3;
-    bottom: var(--studio-bottom);
+    right: var(--studio-right);
     box-sizing: border-box;
-    width: calc((100% - var(--studio-left) - var(--studio-right) - 8px) / 2);
+    width: 136px;
     height: 42px;
     padding: 0 12px;
   }
-  .studio-page.is-expanded .studio-header .studio-tools > button:last-child { right: var(--studio-right); }
-  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(2) { left: var(--studio-left); }
-  .studio-page.is-expanded .studio-header .studio-tools > .studio-fullscreen {
-    top: var(--studio-top);
-    bottom: auto;
-    left: auto;
-    right: var(--studio-right);
-    width: auto;
-    height: 38px;
-  }
-  .studio-page.is-expanded .studio-map { top: calc(var(--studio-top) + 48px); translate: -50% 0; }
-  .studio-page.is-expanded .studio-notice { top: calc(var(--studio-top) + 56px); }
-  .studio-page.is-expanded .studio-sidebar,
-  .studio-page.is-expanded .studio-sidebar:not([data-open]) {
-    display: block;
-    top: calc(var(--studio-top) + 56px + min(100vw, calc(100dvh * 1586 / 992)) * 992 / 1586);
+  .studio-page.is-expanded .studio-header .studio-tools > .studio-fullscreen { top: var(--studio-top); width: auto; height: 38px; }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(1) { bottom: var(--studio-bottom); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(2):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 48px); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(3):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 96px); }
+  .studio-page.is-expanded .studio-notice { top: calc(var(--studio-top) + 46px); }
+  .studio-page.is-expanded .studio-sidebar {
+    top: auto;
     left: var(--studio-left);
     right: var(--studio-right);
-    bottom: var(--studio-bottom);
+    bottom: calc(var(--studio-bottom) + 150px);
     width: auto;
-    max-height: none;
+    max-height: min(52dvh, calc(100dvh - var(--studio-top) - var(--studio-bottom) - 210px));
   }
-  .studio-page.is-expanded[data-owner] .studio-sidebar { bottom: calc(var(--studio-bottom) + 50px); }
+  .studio-page.is-expanded:not([data-owner]) .studio-sidebar { bottom: calc(var(--studio-bottom) + 54px); }
 }
