@@ -16,6 +16,12 @@ const full = {
 }
 const empty = Object.fromEntries(Object.keys(full).map((key) => [key, null]))
 
+test('librarian question starters apply to subjects beyond SQL', () => {
+  const prompts = getScene('library').steps.question.askStarters
+  assert(prompts.some((prompt) => prompt.label === '不知道實際怎麼做'))
+  assert(prompts.every((prompt) => !/sql/i.test(prompt.label + prompt.text)))
+})
+
 test('each character opens with its highest-priority topic', () => {
   assert.equal(topicLine(getScene('plaza'), full).topic, 'assignment')
   assert.equal(topicLine(getScene('library'), full).topic, 'video-check')

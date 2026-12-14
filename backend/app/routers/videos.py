@@ -595,6 +595,9 @@ def record_view(video_id: int, body: ViewIn, user: CurrentUser):
         if cur.fetchone() is not None:
             cur.execute("INSERT INTO usage_logs (user_id, course_id, event, metadata) VALUES (%s, %s, 'video_open', %s)",
                         (user["user_id"], course_id, Jsonb({"video_id": video_id})))
+        else:   # 重看：只更新最後打開時間（第一次打開時間留給看完影片的防刷判斷）
+            cur.execute("UPDATE video_views SET last_opened_at = now() WHERE student_id = %s AND video_id = %s",
+                        (user["user_id"], video_id))
         completed_now = False
         if body.completed:
             cur.execute("""UPDATE video_views SET completed_at = now()

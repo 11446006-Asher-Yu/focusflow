@@ -1,5 +1,6 @@
 """校園地圖對話狀態（v0.22）：依學生的進度挑出老師、阿棠、小傅的開場話題，題目不外洩答案。"""
 from psycopg.types.json import Jsonb
+import pytest
 
 from tests.test_practice import course  # noqa: F401  共用 fixture（課程、一支影片、學生）
 
@@ -112,3 +113,50 @@ def test_teach_check_reward_first_correct_try_once_per_session(client, course, s
     assert answer(q2, "0", s2_other)["reward"] is None                 # 別人的練習
     assert answer(q2, "0", None)["reward"] is None                     # 一般作答不發
     assert coins() == (1, 5)
+
+
+@pytest.mark.parametrize("previously_completed", [False, True])
+def test_rewatching_an_old_video_counts_as_recent(client, course, sql, previously_completed):
+    """以前看過的影片（第一次打開超過 7 天）今天重看，阿棠仍要出看完影片的檢查題。"""
+    c = course
+    cid, url = c["cid"], f"/api/courses/{course['cid']}/world/dialogue"
+    vid = _video(sql, cid)
+    client.patch(f"/api/courses/{cid}", json={"practice_areas": ["quiz"]}, headers=c["t"])
+    qid = _publish(client, c, {**CHOICE, "video_id": vid})
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+    sql("""INSERT INTO video_views (student_id, video_id, first_opened_at, last_opened_at, completed_at)
+           VALUES (%s, %s, now() - interval '20 days', now() - interval '20 days',
+                   CASE WHEN %s THEN now() - interval '19 days' ELSE NULL END)""", (sid, vid, previously_completed))
+    before = sql("SELECT first_opened_at, completed_at FROM video_views WHERE student_id = %s AND video_id = %s", (sid, vid))[0]
+    assert client.get(url, headers=c["s"]).json()["recent_video"] is None       # 太久以前看的
+
+    r = client.post(f"/api/videos/{vid}/views", json={"completed": False, "course_id": cid}, headers=c["s"])
+    assert r.status_code == 200
+    d = client.get(url, headers=c["s"]).json()
+    assert d["recent_video"]["video_id"] == vid and d["video_check"]["question_id"] == qid
+    after = sql("SELECT first_opened_at, completed_at, last_opened_at FROM video_views WHERE student_id = %s AND video_id = %s", (sid, vid))[0]
+    assert after[:2] == before  # 第一次打開與原完成時間不變，學分幣的判斷不受影響
+    assert after[2] > before[0]
+    assert r.json()["completed_now"] is False and r.json()["reward"] is None
+
+
+def test_rewatching_selects_the_most_recent_video_without_repeating_open_logs(client, course, sql):
+    c, cid = course, course["cid"]
+    old = _video(sql, cid)
+    new = sql("""INSERT INTO videos (uploaded_by, title, source_type, file_path, file_hash, duration_sec, status)
+                 SELECT uploaded_by, '另一支影片', 'upload', file_path, %s, 600, 'completed'
+                 FROM videos WHERE video_id = %s RETURNING video_id""", ('d' * 64, old))[0][0]
+    sql("INSERT INTO course_videos (course_id, video_id, position) VALUES (%s, %s, 2)", (cid, new))
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+    client.post(f"/api/videos/{old}/views", json={"course_id": cid}, headers=c["s"])
+    sql("""UPDATE video_views SET first_opened_at = now() - interval '20 days',
+           last_opened_at = now() - interval '20 days', completed_at = now() - interval '19 days'
+           WHERE student_id = %s AND video_id = %s""", (sid, old))
+    sql("""INSERT INTO video_views (student_id, video_id, first_opened_at, last_opened_at, completed_at)
+           VALUES (%s, %s, now() - interval '2 days', now() - interval '2 days', now() - interval '1 day')""", (sid, new))
+    url = f"/api/courses/{cid}/world/dialogue"
+    assert client.get(url, headers=c["s"]).json()["recent_video"]["video_id"] == new
+    response = client.post(f"/api/videos/{old}/views", json={"course_id": cid}, headers=c["s"])
+    assert response.status_code == 200
+    assert client.get(url, headers=c["s"]).json()["recent_video"]["video_id"] == old
+    assert sql("SELECT count(*) FROM usage_logs WHERE user_id = %s AND event = 'video_open'", (sid,))[0][0] == 1

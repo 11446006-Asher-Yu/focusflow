@@ -228,6 +228,7 @@ CREATE TABLE video_views (
     video_id         BIGINT      NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE,
     first_opened_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     completed_at     TIMESTAMPTZ,
+    last_opened_at   TIMESTAMPTZ NOT NULL DEFAULT now(),   -- 每次打開都更新（校園地圖對話判斷「最近看過」）
     PRIMARY KEY (student_id, video_id)
 );
 

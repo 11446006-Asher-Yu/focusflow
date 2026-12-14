@@ -51,6 +51,8 @@ psql -h localhost -U focusflow -d focusflow -f db/migrations/008_feedback.sql
 
 每支 migration 都同步寫進 `db/schema.sql`，新環境直接用 `schema.sql` 建立即可。
 
+`025_video_last_opened.sql` 新增影片最後開啟時間，用於校園對話的最近觀看判斷。先套用 migration，再啟用使用此欄位的後端。舊資料依首次開啟／完成時間回填；重跑只補空值，保留新增的重看紀錄。`first_opened_at` 與 `completed_at` 保持原值，觀看獎勵的規則不變。
+
 ### 建立教師與管理員帳號
 
 教師、管理員不能自助註冊，由主機上的指令建立：

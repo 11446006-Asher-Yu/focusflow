@@ -56,15 +56,15 @@ def dialogue_state(course_id: int, user: CurrentUser):
                ORDER BY (a.due_at IS NULL), a.due_at, a.created_at DESC
                LIMIT 1""", {"u": u, "c": course_id}).fetchone()
 
-        # 最近 7 天看過（看完優先）的這門課影片（阿棠檢查、小傅追問）
+        # 最近 7 天打開或看完的這門課影片，最近的優先；重看也算（阿棠檢查、小傅追問）
         state["recent_video"] = cur.execute(
             """SELECT vv.video_id, v.title, vv.completed_at
                FROM video_views vv
                JOIN course_videos cv ON cv.video_id = vv.video_id AND cv.course_id = %(c)s
                JOIN videos v ON v.video_id = vv.video_id
                WHERE vv.student_id = %(u)s
-                 AND coalesce(vv.completed_at, vv.first_opened_at) > now() - interval '7 days'
-               ORDER BY (vv.completed_at IS NULL), coalesce(vv.completed_at, vv.first_opened_at) DESC
+                 AND greatest(vv.last_opened_at, vv.completed_at) > now() - interval '7 days'
+               ORDER BY greatest(vv.last_opened_at, vv.completed_at) DESC
                LIMIT 1""", {"u": u, "c": course_id}).fetchone()
         if quiz_on and state["recent_video"]:
             state["video_check"] = _quiz(cur, course_id, u, video_id=state["recent_video"]["video_id"])
