@@ -904,9 +904,39 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
   }
   .is-expanded :is(.world-menu-button, .world-places-menu .world-campus-actions button, #world-activity-nav button) {
     width: 152px;
-    justify-content: flex-start;
     box-shadow: 0 2px 8px #1e35222c;
   }
-  .is-expanded .world-menu-button { justify-content: center; }
+  .is-expanded :is(.world-places-menu .world-campus-actions button, #world-activity-nav button) { justify-content: flex-start; }
   .is-expanded .world-fullscreen { width: 152px; justify-content: center; }
+}
+
+/* ===== 地圖按鈕排列 v3 ===== */
+/* 一般模式（平板、電腦）：每組的欄數＝按鈕數，整列填滿不留右側空白；寬螢幕兩組並排成一列 */
+@media (min-width: 651px) {
+  .course-world:not(.is-expanded) .world-campus-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .course-world:not(.is-expanded) .world-activity-nav { grid-template-columns: repeat(var(--act-count, 3), minmax(0, 1fr)); }
+}
+@media (min-width: 651px) {
+  .course-world:not(.is-expanded) :is(.world-campus-actions, .world-activity-nav) button { padding: 0 8px; }
+}
+@media (min-width: 1000px) {
+  .course-world:not(.is-expanded) .world-side {
+    grid-template-columns: var(--side-cols, minmax(0, 4fr) minmax(0, 3fr));
+    column-gap: 28px;
+    align-items: start;
+  }
+}
+/* 手機一般模式：「播放課程影片」整列（主要動作），其餘兩兩一排；字級與地點按鈕一致 */
+@media (max-width: 650px) {
+  .course-world:not(.is-expanded) .world-activity-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .course-world:not(.is-expanded) .world-activity-nav button { padding: 0 8px; gap: 5px; font-size: 14px; }
+  .course-world:not(.is-expanded) .world-activity-nav button[data-trigger="video"] { grid-column: 1 / -1; }
+}
+/* 全螢幕的「校園地點」「學習活動」開關：文字置中＋向下箭頭；展開時深綠底、箭頭翻轉，和清單項目區分 */
+.world-menu-caret { flex: none; transition: transform .2s ease; }
+.is-expanded .world-menu-button[aria-expanded="true"] .world-menu-caret { transform: rotate(180deg); }
+.is-expanded .world-grid .world-menu-button { justify-content: center; gap: 6px; font-weight: 600; }
+.is-expanded .world-grid .world-menu-button[aria-expanded="true"],
+.is-expanded .world-grid .world-menu-button[aria-expanded="true"]:hover:not(:disabled) {
+  background: #2f5a43; border-color: #2f5a43; color: #fffdf1;
 }

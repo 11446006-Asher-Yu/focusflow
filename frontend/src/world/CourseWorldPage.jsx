@@ -5,7 +5,7 @@ import { ROLE_HOME, useAuth } from '../auth.jsx'
 import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
 import { SIGNATURE } from './storyMotion.js'
-import { IconChat, IconCheck, IconChevron, IconCode, IconPlay, IconTeach } from '../icons.jsx'
+import { IconChat, IconCheck, IconChevron, IconCode, IconDown, IconPlay, IconTeach } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CampusMap from './CampusMap.jsx'
 import CampusPlaces, { PlaceIcon } from './CampusPlaces.jsx'
@@ -387,14 +387,14 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
             request={dialogueRequest} onActivity={open} onClose={closeDialogue} />
         </div>
       </div>
-      <div className="world-side">
+      <div className="world-side" style={{ '--act-count': Math.max(available.length, 1), '--side-cols': `minmax(0, 4fr) minmax(0, ${Math.max(available.length, 1)}fr)` }}>
         {/* 校園地點：手機全螢幕時收進「校園地點」按鈕（與學習活動相同），展開後垂直排列 */}
         <div className="world-places-menu">
           {expanded && (
             <button type="button" className="ghost world-menu-button world-places-toggle"
               aria-expanded={placesOpen} aria-controls="world-campus-actions"
               onClick={() => { setMenuOpen(false); setPlacesOpen((current) => !current) }}>
-              校園地點
+              <span>校園地點</span><IconDown size={15} className="world-menu-caret" />
             </button>
           )}
           <nav id="world-campus-actions" className="world-campus-actions" data-open={placesOpen ? 'true' : undefined} aria-label="校園地點">
@@ -409,7 +409,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
             {expanded && (
               <button type="button" className="ghost world-menu-button" ref={menuButton}
                 aria-expanded={menuOpen} aria-controls="world-activity-nav" onClick={() => { setPlacesOpen(false); setMenuOpen((current) => !current) }}>
-                學習活動
+                <span>學習活動</span><IconDown size={15} className="world-menu-caret" />
               </button>
             )}
             <div hidden={!showMenu}>
