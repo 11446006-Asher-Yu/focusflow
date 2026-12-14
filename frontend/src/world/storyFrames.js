@@ -4,22 +4,38 @@ import juniorWaveMask from './actors/layers/junior-wave.png'
 import { FRAME_COLUMNS, FRAME_ROWS, framePosition } from './storyMotion.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
+const nativeWalks = import.meta.glob('./actors/native-walks/*.webp', { eager: true, import: 'default', query: '?url' })
 const partMaps = import.meta.glob('./actors/layers/academy-*.png', { eager: true, import: 'default', query: '?url' })
 const wearables = import.meta.glob('./actors/wearables/*.png', { eager: true, import: 'default', query: '?url' })
 const images = new Map()
+const nativeImages = new Map()
 const waveSheets = new Map()
 const wardrobeSheets = new Map()
 
-function cachedImage(url) {
-  if (!images.has(url)) {
+function cachedImage(url, cache = images) {
+  if (!cache.has(url)) {
     const image = new Image()
     const asset = { image, ready: false }
     image.src = url
     asset.loaded = image.decode()
     asset.loaded.then(() => { asset.ready = true }, () => {})
-    images.set(url, asset)
+    cache.set(url, asset)
   }
-  return images.get(url)
+  return cache.get(url)
+}
+
+function nativeWalk(clip) {
+  const url = nativeWalks[`./actors/native-walks/player-${clip}.webp`]
+  if (!url) return null
+  const cached = nativeImages.get(url)
+  if (cached) {
+    nativeImages.delete(url)
+    nativeImages.set(url, cached)
+    return cached
+  }
+  // A decoded atlas uses about 26 MB. Retain the two most recently used directions.
+  if (nativeImages.size >= 2) nativeImages.delete(nativeImages.keys().next().value)
+  return cachedImage(url, nativeImages)
 }
 
 export function authoredStorySheet(motion, clip) {
@@ -119,12 +135,16 @@ function academySheet(clip, outfit) {
   return wardrobeSheets.get(key)
 }
 
-export function storySheet(motion, clip, outfit) {
+export function storySheet(motion, clip, outfit, preferNative = false) {
   if (motion === 'player' && outfit?.style === 'academy') {
     const named = clip === 'glance' ? 'listen' : clip
     return academySheet(named, outfit)
   }
   const original = authoredStorySheet(motion, clip)
+  if (motion === 'player' && preferNative && clip.startsWith('walk-')) {
+    const higherResolution = nativeWalk(clip)
+    if (higherResolution?.ready) return higherResolution
+  }
   if (motion !== 'junior' || clip !== 'wave') return original
   const layered = layeredJuniorWave()
   return layered.ready ? layered : original

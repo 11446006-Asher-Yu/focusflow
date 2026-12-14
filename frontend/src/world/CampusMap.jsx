@@ -387,7 +387,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
-          <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks />
+          <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks nativeWalk />
         </span>
         <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} />
         </div>

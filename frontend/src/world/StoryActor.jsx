@@ -7,6 +7,7 @@ const GLANCE_PERIOD = 8 * STORY_FRAMES
 
 export default function StoryActor({
   motion, facing = 'down', walking = false, action = 'rest', cue, outfit, previewFrame, preloadWalks = false,
+  nativeWalk = false,
 }) {
   const canvas = useRef(null)
   const isPreview = previewFrame !== undefined
@@ -17,14 +18,14 @@ export default function StoryActor({
     if (!isPreview) return
     const context = canvas.current.getContext('2d')
     if (!context) return
-    const sheet = storySheet(motion, requestedClip, outfit)
+    const sheet = storySheet(motion, requestedClip, outfit, nativeWalk)
     let active = true
     if (sheet.ready) paintStoryFrame(context, sheet, previewFrame)
     else sheet.loaded.then(() => {
       if (active) paintStoryFrame(context, sheet, previewFrame)
     }).catch(() => {})
     return () => { active = false }
-  }, [isPreview, motion, outfit, previewFrame, requestedClip])
+  }, [isPreview, motion, outfit, previewFrame, requestedClip, nativeWalk])
 
   useEffect(() => {
     if (isPreview) return
@@ -44,7 +45,7 @@ export default function StoryActor({
 
     if (preloadWalks && !reduce.matches) {
       const { outfit: initialOutfit } = currentPose()
-      for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit)
+      for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit, false)
     }
 
     function show(frame, pose) {
@@ -64,7 +65,7 @@ export default function StoryActor({
 
       staticSheet = undefined
       if (pose.walking) {
-        const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit)
+        const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit, nativeWalk)
         if (stride.ready) {
           sheet = stride
           index = (frame - walkStart) % STORY_FRAMES
@@ -114,7 +115,7 @@ export default function StoryActor({
 
     request = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(request)
-  }, [isPreview, motion, preloadWalks])
+  }, [isPreview, motion, preloadWalks, nativeWalk])
 
   return (
     <span className="character-figure story-actor" aria-hidden="true"

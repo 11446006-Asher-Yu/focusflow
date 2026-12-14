@@ -21,7 +21,7 @@ test('a 480 × 600 atlas keeps all 24 source rectangles on the native pixel grid
   assert.deepEqual(positions[23], { x: 2400, y: 1800 })
 })
 
-function assertAtlasSize(file) {
+function assertAtlasSize(file, frameWidth = FRAME_WIDTH, frameHeight = FRAME_HEIGHT) {
   assert.equal(file.toString('ascii', 8, 12), 'WEBP')
   const chunk = file.toString('ascii', 12, 16)
   let width
@@ -36,9 +36,16 @@ function assertAtlasSize(file) {
     width = file.readUIntLE(24, 3) + 1
     height = file.readUIntLE(27, 3) + 1
   }
-  assert.equal(width, FRAME_COLUMNS * FRAME_WIDTH)
-  assert.equal(height, FRAME_ROWS * FRAME_HEIGHT)
+  assert.equal(width, FRAME_COLUMNS * frameWidth)
+  assert.equal(height, FRAME_ROWS * frameHeight)
 }
+
+test('native player walking atlases provide 480 × 600 frames in all four directions', () => {
+  for (const facing of DIRECTIONS_DRAWN) {
+    const path = `./actors/native-walks/player-walk-${facing}.webp`
+    assertAtlasSize(readFileSync(new URL(path, import.meta.url)), 480, 600)
+  }
+})
 
 test('each actor motion has an atlas containing 24 individually addressable images', () => {
   assert.equal(FRAME_COLUMNS * FRAME_ROWS, STORY_FRAMES)

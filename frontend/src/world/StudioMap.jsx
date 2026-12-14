@@ -170,7 +170,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         )
       })}
       <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y) }}>
-        <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={animationAppearance(outfit)} preloadWalks />
+        <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={animationAppearance(outfit)} preloadWalks nativeWalk />
       </span>
       <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND}>
         <div className="studio-wall-tint" />
