@@ -268,3 +268,23 @@
 @media (max-width: 650px) {
   .studio-page.is-expanded .studio-sidebar { animation-name: studio-rise-in; }
 }
+
+/* Larger map controls; kept here so lazy-loaded studio styles retain their intended order. */
+.studio-page :is(.studio-header, .studio-sidebar) button:not(.linkish),
+.studio-page .studio-header a,
+.studio-page .studio-sidebar button:not(.linkish),
+.studio-page .studio-quickbar button { min-height: 48px; height: 48px; font-size: 16px; }
+.studio-page.is-expanded .studio-header :is(button, a),
+.studio-page.is-expanded .studio-header .studio-tools > button { min-height: 48px; height: 48px; font-size: 16px; }
+.studio-page.is-expanded .studio-sidebar { top: calc(var(--studio-top) + 64px); max-height: calc(100dvh - var(--studio-top) - var(--studio-bottom) - 64px); }
+.studio-page.is-expanded .studio-notice { top: calc(var(--studio-top) + 60px); }
+
+
+@media (max-width: 650px) {
+  .studio-page.is-expanded .studio-header .studio-tools > button { width: 152px; }
+  .studio-page.is-expanded .studio-header .studio-tools > .studio-fullscreen { width: auto; }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(2):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 56px); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(3):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 112px); }
+  .studio-page.is-expanded .studio-sidebar { top: auto; bottom: calc(var(--studio-bottom) + 176px); max-height: min(52dvh, calc(100dvh - var(--studio-top) - var(--studio-bottom) - 236px)); }
+  .studio-page.is-expanded .studio-quickbar { width: calc(100% - var(--studio-left) - var(--studio-right) - 160px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

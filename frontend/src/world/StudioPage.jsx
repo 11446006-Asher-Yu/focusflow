@@ -13,7 +13,6 @@ import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studi
 import { freeFurniturePosition, placementIssue } from './studioGeometry.js'
 import './studio.css'
 import './studio-adjust.css'
-import './map-controls.css'
 
 // 「作品與訪客」面板的分頁；房間外觀與家具的操作都集中在「開始佈置」
 const tabs = { artwork: '作品', guests: '訪客' }

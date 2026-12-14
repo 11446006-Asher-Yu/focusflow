@@ -34,10 +34,16 @@ function Preview() {
         {Object.entries(CAMPUS_CONTOURS).map(([id, { contour }]) => <path key={id} d={contour}
           fill="#c8000020" stroke="#c80000" strokeWidth="1.5" fillRule="evenodd" />)}
       </svg>
-    </div> : room ? <main className="studio-page is-expanded"><div className="studio-grid">
+    </div> : room ? <main className="studio-page is-expanded" data-owner="true" data-edit={editing ? 'true' : undefined}>
+      <header className="studio-header"><div><a href="#preview">回校園</a></div><div className="studio-tools">
+        <button className="ghost studio-fullscreen" type="button">離開全螢幕</button>
+        <button className="ghost studio-panel-toggle" type="button" onClick={() => setControls(!controls)}>作品與訪客</button>
+        <button className="ghost studio-edit-toggle" type="button" onClick={() => setEditing(!editing)}>{editing ? '完成佈置' : '開始佈置'}</button>
+      </div></header><div className="studio-grid">
       <StudioMap layout={layout} works={[]} editable={editing} selected={selected} onSelect={setSelected}
         onMove={(id, point) => setLayout((current) => ({ ...current, objects: current.objects.map((item) => item.id === id ? { ...item, ...point } : item) }))}
         onDetails={() => {}} />
+      {controls && <aside className="studio-sidebar" data-open="true"><button type="button">作品</button><button type="button">訪客</button></aside>}
     </div></main> : <main className="course-world is-expanded"><div className="world-grid"><div className="world-map-stage">
       <CampusMap scene={scene} cast={cast} sceneLink={(id) => '?scene=' + id} visitKey="ff_dev_campus_geometry_v2" expanded
         onTalk={() => setMessage('人物對話：' + cast[scene.host].name)} onPlace={(place) => setMessage('互動：' + place.title)} />
