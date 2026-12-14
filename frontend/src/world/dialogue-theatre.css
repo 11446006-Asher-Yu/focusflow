@@ -65,6 +65,13 @@
   font-size: clamp(17px, 3vw, 22px);
 }
 .novel-scene > .world-activity-header button { min-height: 44px; pointer-events: auto; background: #fff9ec; }
+.novel-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.novel-scene[data-portrait-only] h2 { opacity: 0; }
+.novel-scene[data-portrait-only] .novel-portrait {
+  left: 50%;
+  bottom: 0;
+  width: min(88vw, 66dvh);
+}
 .novel-textbox {
   align-self: end;
   justify-self: center;
@@ -84,6 +91,7 @@
   pointer-events: auto;
 }
 .novel-textbox .world-dialogue { background: transparent; border: 0; padding: 0; }
+.novel-textbox[hidden] { display: none; }
 .novel-textbox .world-dialogue strong { color: #315440; }
 .novel-textbox .world-dialogue p { margin-top: 6px; font-size: clamp(16px, 2vw, 20px); }
 .novel-textbox button, .novel-textbox .world-choices a { min-height: 44px; }

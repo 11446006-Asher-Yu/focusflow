@@ -106,23 +106,30 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
 function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose, switchCourse,
   courseId, onAction, onAsk, onQuizAnswered, actionState, onBranch, followUp, suspended }) {
   const title = useRef(null)
+  const textbox = useRef(null)
+  const [textHidden, setTextHidden] = useState(false)
   const [picking, setPicking] = useState(false)
   const [reaction, setReaction] = useState(null)
   useEffect(() => {
     if (!focusOnEntry) return
     title.current.focus({ preventScroll: true })
-    title.current.parentElement.nextElementSibling?.scrollTo({ top: 0 })
+    textbox.current?.scrollTo({ top: 0 })
   }, [scene, line, focusOnEntry, followUp])
 
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
   const expression = followUp || (reaction?.quiz === line.quiz && reaction?.correct) ? 'warm' : line.expression
   return (
-    <section className="novel-scene" aria-labelledby="world-scene-title" inert={suspended}>
+    <section className="novel-scene" aria-labelledby="world-scene-title" inert={suspended}
+      data-portrait-only={textHidden ? 'true' : undefined}>
       <div className="world-activity-header">
         <h2 id="world-scene-title" ref={title} tabIndex={-1}>{scene.title}</h2>
-        <button type="button" className="ghost" onClick={onClose}>回地圖</button>
+        <div className="novel-controls">
+          <button type="button" className="ghost" aria-controls="novel-textbox" aria-expanded={!textHidden}
+            onClick={() => setTextHidden((hidden) => !hidden)}>{textHidden ? '顯示對話' : '隱藏對話'}</button>
+          {!textHidden && <button type="button" className="ghost" onClick={onClose}>回地圖</button>}
+        </div>
       </div>
-      <div className="novel-textbox">
+      <div className="novel-textbox" id="novel-textbox" ref={textbox} hidden={textHidden}>
       {picking ? (
         <>
           <div className="world-dialogue" aria-live="polite">

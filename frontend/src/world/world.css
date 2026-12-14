@@ -105,7 +105,7 @@
 .world-map-marker:focus-visible, .course-world a:focus-visible { outline: 3px solid #214c92; outline-offset: 3px; }
 
 .world-player-marker, .world-resident {
-  --actor-width: clamp(26px, 6.1cqw, 56px);
+  --actor-width: clamp(34px, 7.9cqw, 73px);
   display: flex;
   /* The sole is at 144px in each 150px animation frame. */
   transform: translate(-50%, -96%) scale(calc(var(--ground-scale) * 1.26));
@@ -241,7 +241,7 @@
 @media (max-width: 470px) {
   .world-heading { margin-bottom: 14px; }
   .world-map-marker { padding: 2px 5px; font-size: 11px; }
-  .world-player-marker, .world-resident { --actor-width: clamp(23px, 9.8cqw, 37px); }
+  .world-player-marker, .world-resident { --actor-width: clamp(30px, 12.7cqw, 48px); }
   .world-heading { display: grid; }
   .world-heading-actions { justify-content: start; }
   .world-controls { gap: 7px; }
@@ -518,7 +518,7 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
     inset: auto var(--world-hud-right) calc(var(--world-hud-bottom) + 44px) auto;
     transform: none;
   }
-  .is-expanded .world-player-marker, .is-expanded .world-resident { --actor-width: clamp(34px, 9cqw, 48px); }
+  .is-expanded .world-player-marker, .is-expanded .world-resident { --actor-width: clamp(44px, 11.7cqw, 62px); }
 }
 
 /* 全部課程模式：開活動前選課程，選好後顯示目前用的課 */

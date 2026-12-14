@@ -3,9 +3,8 @@
 /* 人物圖原本是行內元素，設定的寬度不會生效而以整張 120px 畫布顯示；改成區塊才會依寬度縮放 */
 .studio-map .studio-player .character-figure { display: block; }
 
-/* 人物與家具比例：人物完全跟著房間寬度縮放（不設像素上限，全螢幕放大時才不會相對變小），
-   家具整體縮為原本的 85%，讓人物約為椅子高度的 1.5 倍 */
-.studio-map .studio-player .character-figure { width: 13.5cqw; }
+/* 人物隨房間縮放；家具維持原有尺寸。 */
+.studio-map .studio-player .character-figure { width: 16cqw; }
 .studio-map .studio-object { width: calc(var(--object-size, 12%) * .85); }
 /* 全站「按下縮小」會把家具定位用的 transform 換掉，按住時家具會跳開；保留定位 */
 .studio-map .studio-object:active:not(:disabled) { transform: translate(-50%, -100%); }
