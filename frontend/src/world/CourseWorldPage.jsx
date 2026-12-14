@@ -13,6 +13,8 @@ import { CAMPUS_PLACES } from './campusPlaces.js'
 import WorldActivities from './WorldActivities.jsx'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 import { getScene, getStep } from './story.js'
+import { topicLine } from './dialogueTopics.js'
+import { fmtTime } from '../labels.js'
 import './world.css'
 
 
@@ -47,7 +49,67 @@ function CastMember({ person, motion, speaking, line }) {
   )
 }
 
-function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, onActivity, onClose, switchCourse }) {
+const ASSIGNMENT_CONSENT = (topic) => `開始「${topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`
+
+// 對話裡的題目（老師抽考、驗收，阿棠的看完檢查）：選擇或是非題，點一下就作答。
+// 沿用觀念測驗的作答 API，所以也會記在觀念測驗的作答紀錄裡。
+function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
+  const q = quiz.question
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const options = q.qtype === 'truefalse'
+    ? [['true', '是（正確）'], ['false', '否（錯誤）']]
+    : (q.options ?? []).map((text, index) => [String(index), text])
+
+  async function answer(value) {
+    if (busy || result) return
+    setBusy(true)
+    setError('')
+    const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body: { answer: value } })
+    setBusy(false)
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setResult({ ...res.data, picked: value })
+    onAnswered?.(quiz)
+  }
+
+  const start = Math.floor(Number(result?.start_sec) || 0)
+  return (
+    <div className="dialogue-quiz">
+      <p className="dialogue-quiz-prompt">{q.prompt}</p>
+      <div className="dialogue-quiz-options" role="group" aria-label="作答">
+        {options.map(([value, text]) => (
+          <button key={value} type="button" disabled={busy || Boolean(result)} onClick={() => answer(value)}
+            data-state={result && result.picked === value ? (result.is_correct ? 'right' : 'wrong') : undefined}>
+            {text}
+          </button>
+        ))}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {result && (
+        <div className="dialogue-quiz-result" data-correct={result.is_correct ? 'true' : 'false'} role="status">
+          <strong>{result.is_correct ? quiz.right : quiz.wrong}</strong>
+          {!result.is_correct && result.answer_text && <p>正確答案：{result.answer_text}</p>}
+          {result.explanation && <p className="muted">{result.explanation}</p>}
+          <div className="dialogue-quiz-next">
+            {result.video_id && (
+              <Link to={`/videos/${result.video_id}?course=${courseId}&t=${start}`}>
+                看影片解說（{result.video_title} {fmtTime(start)}）
+              </Link>
+            )}
+            {!result.is_correct && quiz.wrongActivity && (
+              <button type="button" className="linkish" onClick={() => onActivity(quiz.wrongActivity)}>再看一次影片</button>
+            )}
+            {!result.is_correct && quiz.wrongScene && <Link to={sceneLink(quiz.wrongScene)}>去圖書館找阿棠</Link>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, onActivity, onClose, switchCourse,
+  courseId, onAction, onAsk, onQuizAnswered, actionState }) {
   const title = useRef(null)
   const [picking, setPicking] = useState(false)
   const lastRequest = useRef(0)
@@ -99,6 +161,29 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, request, o
         <strong>{cast[line.speaker].name}</strong>
         <p>{line.text}</p>
       </div>
+      {line.quiz && <DialogueQuiz key={line.quiz.question.question_id} quiz={line.quiz} courseId={courseId}
+        onActivity={onActivity} onAnswered={onQuizAnswered} />}
+      {line.actions && (
+        <div className="world-activities">
+          {line.actions.map((action) => (
+            <button key={action.label} type="button" className="world-action" disabled={actionState?.busy}
+              onClick={() => onAction(action)}>
+              <span><strong>{actionState?.busy ? '準備中…' : action.label}</strong></span>
+              <IconChevron size={18} />
+            </button>
+          ))}
+          {actionState?.error && <p className="error" role="alert">{actionState.error}</p>}
+        </div>
+      )}
+      {line.askStarters && (
+        activities.ask
+          ? <div className="world-ask-starters" role="group" aria-label="你卡在哪一步">
+              {line.askStarters.map(({ label, text }) => (
+                <button key={label} type="button" data-trigger="ask" onClick={() => onAsk(text)}>{label}<IconChevron size={16} /></button>
+              ))}
+            </div>
+          : <p className="world-empty">這門課目前還不能問 AI。你可以先看影片，或到交流信箱問同學。</p>
+      )}
       {line.activities && (
         <div className="world-activities">
           {links.length > 0
@@ -307,6 +392,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const [dialogueRequest, setDialogueRequest] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [placesOpen, setPlacesOpen] = useState(false)
+  const [topic, setTopic] = useState(null)          // 依學習狀態挑的開場話題 { sceneId, line }
+  const [launch, setLaunch] = useState(null)        // 對話直接帶進活動的內容（教小傅的題目、問句開頭）
+  const [actionState, setActionState] = useState(null)
   const dialogue = useRef(null)
   const toolbar = useRef(null)
   const menuButton = useRef(null)
@@ -316,6 +404,18 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const showDialogue = dialogueOpen          // 對話只在和人物互動時，以地圖下方的對話框出現
   const showMenu = !expanded || menuOpen
   const showActivityMenu = available.length > 0
+  const personal = Boolean(courseId) && courseId !== 'all' && user.role === 'student'
+
+  // 每次打開對話都重新看一次學習狀態（剛看完影片、教完小傅、老師出了新題目……），決定角色先說什麼
+  useEffect(() => {
+    if (!personal || !dialogueOpen) return undefined
+    let current = true
+    api(`/api/courses/${courseId}/world/dialogue`).then((result) => {
+      if (current && result.ok) setTopic({ sceneId: scene.id, line: topicLine(scene, result.data, recallCampus(visitKey)) })
+    })
+    return () => { current = false }
+  }, [personal, courseId, scene, visitKey, dialogueOpen, dialogueRequest])
+  const shownLine = line === scene.steps.arrival && topic?.sceneId === scene.id && topic.line ? topic.line : line
 
   const openPlace = useCallback((next) => {
     setActive(null)
@@ -360,6 +460,36 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     setActive(id)
   }
 
+  async function runAction(action) {
+    if (action.kind === 'mailbox') {
+      openPlace({ ...CAMPUS_PLACES.find((point) => point.id === 'mailbox'), questionId: action.questionId })
+      return
+    }
+    if (action.kind !== 'assignment') return
+    const a = action.assignment
+    let sessionId = a.active_session_id
+    if (!sessionId) {
+      if (!window.confirm(ASSIGNMENT_CONSENT(a.topic))) return
+      setActionState({ busy: true })
+      const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { assignment_id: a.assignment_id } })
+      if (!res.ok) { setActionState({ error: errorMessage(res) }); return }
+      sessionId = res.data.session_id
+    }
+    setActionState(null)
+    rememberCampus(visitKey, { teachSession: sessionId })
+    setLaunch({ id: 'teach', sessionId, n: Date.now() })
+    open('teach')
+  }
+
+  function askWith(text) {
+    setLaunch({ id: 'ask', text, n: Date.now() })
+    open('ask')
+  }
+
+  function rememberAnswer(quiz) {
+    if (quiz.remember) rememberCampus(visitKey, quiz.remember)
+  }
+
   function close() {
     setActive(null)
     requestAnimationFrame(() => {
@@ -382,7 +512,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
           visitKey={visitKey}
           expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} />
         <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
-          <SceneDialogue key={dialogueRequest} switchCourse={switchCourse} scene={scene} line={line} cast={cast} activities={activities}
+          <SceneDialogue key={dialogueRequest} switchCourse={switchCourse} scene={scene} line={shownLine} cast={cast} activities={activities}
+            courseId={courseId} onAction={runAction} onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState}
             focusOnEntry={showDialogue && !active && (focusOnEntry || dialogueRequest > 0)}
             request={dialogueRequest} onActivity={open} onClose={closeDialogue} />
         </div>
@@ -434,7 +565,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
       <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
         <div className="world-modal-window" role="dialog" aria-modal="true" aria-labelledby="campus-activity-title">
           {courseId && (courseId !== 'all' || world.courses) && <WorldActivities active={active} opened={opened} courseId={courseId} courses={world.courses} firstVideo={world.resources.video}
-            visitKey={visitKey} onClose={close} />}
+            visitKey={visitKey} onClose={close} launch={launch} />}
         </div>
       </div>
     </div>

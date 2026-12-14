@@ -69,10 +69,16 @@ export const SCENES = [
         activities: ['video'],
         choices: [{ label: '回成果展廣場練習', scene: 'plaza' }],
       },
+      // 阿棠先反問卡在哪一步，幫學生把問題問清楚（選了之後開啟 AI 提問並帶入問句開頭）
       question: {
-        speaker: 'player',
-        text: '我先把卡住的地方問清楚，再把找到的答案改成訪客聽得懂的說法。',
-        activities: ['ask'],
+        speaker: 'librarian',
+        text: '先別急著問。你卡在哪一步？把問題說清楚，AI 才找得到對的影片片段。',
+        askStarters: [
+          { label: '名詞定義看不懂', text: '請用簡單的話說明「」是什麼？' },
+          { label: '想看實際的例子', text: '可以舉一個「」的實際例子嗎？' },
+          { label: '不知道 SQL 怎麼寫', text: '如果要查詢「」，SQL 應該怎麼寫？' },
+          { label: '我自己問', text: '' },
+        ],
         choices: [{ label: '回成果展廣場', scene: 'plaza' }],
       },
     },

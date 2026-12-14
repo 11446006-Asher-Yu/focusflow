@@ -45,10 +45,16 @@ export default function AskPage() {
 // 問答面板：對話列表、一問一答、提問框。問答頁與課程頁（播放器旁）共用。
 // compact：放在播放器旁的窄版——對話列表改成下拉選單，對話區自己捲動
 // onPlay(source)：點回答裡的影片片段；onStatus(status)：剩餘提問次數更新時通知外層
-export function AskPanel({ courseId, onPlay, onStatus = null, compact = false }) {
+// starter：地圖對話裡阿棠幫忙起頭的問句 { text, n }；n 變了就開新對話並填入輸入框
+export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, starter = null }) {
   const [status, setStatusState] = useState(null)
   const [conversations, setConversations] = useState([])
   const [active, setActive] = useState(null)          // 目前對話 id；null = 新對話
+  const [seenStarter, setSeenStarter] = useState(null)
+  if (starter && starter.n !== seenStarter) {      // 阿棠幫忙起頭的問句：開新對話
+    setSeenStarter(starter.n)
+    setActive(null)
+  }
   const [questions, setQuestions] = useState([])
   const [error, setError] = useState('')
   const endRef = useRef(null)
@@ -122,7 +128,7 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false })
   )
   const box = (
     <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered} empty={questions.length === 0}
-            disabled={!status.ready || status.remaining === 0} />
+            disabled={!status.ready || status.remaining === 0} starter={starter} />
   )
 
   if (compact) {
@@ -173,9 +179,25 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false })
   )
 }
 
-function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty }) {
+function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty, starter = null }) {
   const { user } = useAuth()
   const [text, setText] = useState('')
+  const input = useRef(null)
+  const [seenStarter, setSeenStarter] = useState(null)
+  if (starter && starter.n !== seenStarter) {      // 帶入問句開頭
+    setSeenStarter(starter.n)
+    setText(starter.text)
+  }
+  useEffect(() => {          // 游標放在「」中間，讓學生直接補上名詞
+    if (!starter) return
+    requestAnimationFrame(() => {
+      const node = input.current
+      if (!node) return
+      const at = starter.text.indexOf('」')
+      node.focus({ preventScroll: true })
+      if (at >= 0) node.setSelectionRange(at, at)
+    })
+  }, [starter])
   const [topics, setTopics] = useState(null)
   // 還沒問過時，用課程整理出的主題當起頭（點了只填入輸入框，不會直接送出、不扣次數）
   const showStarters = empty && !conversationId && !disabled
@@ -207,7 +229,7 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty 
   return (
     <form className="askbox" onSubmit={submit}>
       <div className="askrow">
-        <input value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
+        <input ref={input} value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
                placeholder={conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>
       </div>

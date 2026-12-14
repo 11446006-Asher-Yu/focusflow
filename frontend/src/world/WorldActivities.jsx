@@ -97,7 +97,8 @@ function CoursePicker({ courses, onPick }) {
 }
 
 // 單一活動的內容；狀態（進行中的教 AI 學弟、練習題組）記在該課程自己的地圖紀錄裡
-function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip }) {
+// launch：地圖對話直接帶進來的內容（{ id: 'teach', sessionId, n } 或 { id: 'ask', text, n }）
+function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip, launch }) {
   const [sessionId, setSessionId] = useState(() => recallCampus(visitKey).teachSession ?? null)
   const [practiceId, setPracticeId] = useState(() => recallCampus(visitKey).practiceSet ?? null)
 
@@ -111,8 +112,15 @@ function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip }
     rememberCampus(visitKey, { practiceSet: next })
   }
 
+  // 對話裡按「教小傅這題」：直接打開那一次練習（每次 launch.n 不同就換一次）
+  const [seenLaunch, setSeenLaunch] = useState(null)
+  if (id === 'teach' && launch?.id === 'teach' && launch.n !== seenLaunch) {
+    setSeenLaunch(launch.n)
+    setSessionId(launch.sessionId)
+  }
+
   if (id === 'video') return <CampusVideo courseId={courseId} initialVideo={firstVideo} visitKey={visitKey} active={active} />
-  if (id === 'ask') return <AskPanel courseId={courseId} onPlay={onPlayClip} compact />
+  if (id === 'ask') return <AskPanel courseId={courseId} onPlay={onPlayClip} compact starter={launch?.id === 'ask' ? launch : null} />
   if (id === 'teach') {
     return sessionId
       ? <TeachSession key={sessionId} embeddedSessionId={sessionId} onBack={() => openLesson(null)} onPlayClip={onPlayClip} />
@@ -125,7 +133,7 @@ function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip }
 }
 
 // courses：全部課程模式時傳入各課的地圖資料；單一課程時為 undefined
-export default function WorldActivities({ active, opened, courseId, courses, firstVideo, visitKey, onClose }) {
+export default function WorldActivities({ active, opened, courseId, courses, firstVideo, visitKey, onClose, launch = null }) {
   const title = useRef(null)
   const all = Boolean(courses)
   const [picks, setPicks] = useState({})   // 全部課程模式：每個活動選了哪一門課（重新整理後會再問一次）
@@ -192,7 +200,7 @@ export default function WorldActivities({ active, opened, courseId, courses, fir
             )}
             {cid
               ? <ActivityBody key={cid} id={id} courseId={cid} visitKey={keyOf(cid)} active={active === id} onPlayClip={playClip}
-                  firstVideo={all ? course.resources.video : firstVideo} />
+                  firstVideo={all ? course.resources.video : firstVideo} launch={all ? null : launch} />
               : <CoursePicker courses={eligible(id)} onPick={(next) => pick(id, next)} />}
           </div>
         )

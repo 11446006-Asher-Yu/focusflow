@@ -18,9 +18,9 @@ function placeEndpoint(id) {
   return id === 'mailbox' ? '/api/courses' : endpoints[id]
 }
 
-function MailboxPreview({ data, courseId }) {
+function MailboxPreview({ data, courseId, questionId }) {
   const [picked, setPicked] = useState(null)
-  if (singleCourse(courseId)) return <CampusMailbox courseId={courseId} />
+  if (singleCourse(courseId)) return <CampusMailbox courseId={courseId} initialQuestion={questionId ?? null} />
   const courses = (data.courses ?? []).filter((course) => course.status !== 'archived')
   if (picked) return <>
     <button type="button" className="mail-back" onClick={() => setPicked(null)}>← 選擇課程</button>
@@ -95,7 +95,7 @@ export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
           </div>)}
         </div> : <p>本週尚無展出作品。可以在自己的工作室選擇作品投稿。</p>}
       </>}
-      {result?.ok && place.id === 'mailbox' && <MailboxPreview data={data} courseId={courseId} />}
+      {result?.ok && place.id === 'mailbox' && <MailboxPreview data={data} courseId={courseId} questionId={place.questionId} />}
       {result?.ok && place.id === 'studios' && <>
         <h3>可參觀的工作室</h3>
         {visitors.length ? <ul className="campus-visit-list">{visitors.map((person) =>

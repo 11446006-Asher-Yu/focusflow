@@ -940,3 +940,29 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 .is-expanded .world-grid .world-menu-button[aria-expanded="true"]:hover:not(:disabled) {
   background: #2f5a43; border-color: #2f5a43; color: #fffdf1;
 }
+
+/* ===== 對話融入學習功能（v0.22）：對話裡的題目、阿棠幫忙起頭的問句 ===== */
+.dialogue-quiz { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--world-line); border-radius: 12px; background: #fffdf7; }
+.dialogue-quiz-prompt { margin: 0; font-weight: 600; color: var(--world-ink); line-height: 1.6; white-space: pre-wrap; }
+.dialogue-quiz-options { display: grid; gap: 6px; }
+.dialogue-quiz-options button {
+  justify-content: flex-start; text-align: start; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--world-line); background: #fff; color: var(--world-ink); font-size: 14px; font-weight: 400;
+}
+.dialogue-quiz-options button:hover:not(:disabled) { background: #edf3e8; border-color: var(--world-leaf); }
+.dialogue-quiz-options button:disabled { opacity: 1; cursor: default; color: var(--world-muted); }
+.dialogue-quiz-options button[data-state="right"] { background: #e7f4ea; border-color: #2f7d4f; color: #1f5c38; font-weight: 600; }
+.dialogue-quiz-options button[data-state="wrong"] { background: #fdeceb; border-color: #c2412d; color: #9b2c1c; font-weight: 600; }
+.dialogue-quiz-result { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #f4f7f1; }
+.dialogue-quiz-result[data-correct="true"] strong { color: #1f5c38; }
+.dialogue-quiz-result[data-correct="false"] strong { color: #9b2c1c; }
+.dialogue-quiz-result p { margin: 0; font-size: 13px; line-height: 1.6; }
+.dialogue-quiz-next { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.dialogue-quiz-next a, .dialogue-quiz-next .linkish { color: var(--world-leaf); font-weight: 600; }
+.world-ask-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.world-ask-starters button {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--world-leaf); background: #fff; color: var(--world-leaf); font-size: 14px; font-weight: 600; text-align: start;
+}
+.world-ask-starters button:hover:not(:disabled) { background: #edf3e8; }
+@media (max-width: 420px) { .world-ask-starters { grid-template-columns: minmax(0, 1fr); } }

@@ -14,9 +14,10 @@ function StatusTag({ status }) {
 }
 
 // 地圖上的交流信箱：在視窗裡就能看問題、提問、回答、採納（老師的推薦／隱藏在課程頁的「交流信箱」分頁）
-export default function CampusMailbox({ courseId }) {
+// initialQuestion：從地圖對話（阿棠邀請回答）進來時，直接打開那一題
+export default function CampusMailbox({ courseId, initialQuestion = null }) {
   const { user } = useAuth()
-  const [view, setView] = useState({ name: 'list' })     // list | ask | question
+  const [view, setView] = useState(() => initialQuestion ? { name: 'question', id: initialQuestion } : { name: 'list' })     // list | ask | question
   const [filter, setFilter] = useState('open')
   const [list, setList] = useState(null)
   const [message, setMessage] = useState(null)
