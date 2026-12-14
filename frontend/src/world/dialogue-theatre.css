@@ -15,18 +15,13 @@
 .novel-theatre::backdrop { background: #111b174d; }
 .novel-theatre[data-talking] { background: #222f2b; }
 .novel-art {
-  grid-row: 2;
-  display: flex;
-  justify-content: center;
-  align-items: end;
-  gap: clamp(24px, 12vw, 200px);
-  min-height: 0;
-  padding-top: 10px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 .novel-background {
   position: absolute;
   inset: 0;
-  z-index: -1;
   display: block;
   width: 100%;
   height: 100%;
@@ -35,14 +30,16 @@
   filter: brightness(.79);
 }
 .novel-portrait {
-  --portrait-max-width: min(37vw, 500px);
-  position: relative;
-  flex: none;
-  height: 100%;
-  max-height: min(71dvh, calc(var(--portrait-max-width) / var(--portrait-max-aspect)));
+  position: absolute;
+  top: clamp(72px, 12dvh, 132px);
+  bottom: -14px;
+  left: 73%;
+  translate: -50% 0;
   aspect-ratio: var(--portrait-max-aspect);
   filter: drop-shadow(0 5px 14px #1b201a48);
 }
+.novel-portrait[data-role="player"] { left: 27%; }
+.novel-portrait-motion { position: absolute; inset: 0; }
 .novel-portrait-frame {
   position: absolute;
   inset: 0 auto 0 50%;
@@ -50,7 +47,6 @@
   overflow: hidden;
   opacity: 0;
   transition: opacity 230ms ease-in-out;
-  mask-image: linear-gradient(#000 91%, transparent);
 }
 .novel-portrait-frame[data-current="true"] { opacity: 1; }
 .novel-portrait-frame img {
@@ -62,13 +58,13 @@
   position: absolute;
   inset: 0;
   isolation: isolate;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
   padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   pointer-events: none;
 }
 .novel-scene[hidden] { display: none; }
 .novel-scene > .world-activity-header {
+  position: relative;
+  z-index: 1;
   align-items: center;
   justify-content: space-between;
   color: #fff6e3;
@@ -85,14 +81,16 @@
 .novel-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .novel-scene[data-portrait-only] h2 { opacity: 0; }
 .novel-textbox {
-  grid-row: 3;
-  align-self: end;
-  justify-self: center;
+  position: absolute;
+  z-index: 1;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
   display: grid;
   gap: 12px;
-  width: min(880px, 100%);
+  width: min(880px, calc(100% - max(36px, env(safe-area-inset-left) + env(safe-area-inset-right))));
   min-height: 0;
-  max-height: 43dvh;
+  max-height: 32dvh;
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
@@ -125,8 +123,8 @@
 @media (max-width: 760px) and (orientation: portrait),
   (hover: none) and (pointer: coarse) and (max-height: 500px) {
   .novel-portrait[data-role="player"] { display: none; }
-  .novel-portrait { --portrait-max-width: min(93vw, 560px); }
-  .novel-textbox { max-height: 42dvh; }
+  .novel-portrait { left: 50%; top: clamp(68px, 16dvh, 145px); }
+  .novel-textbox { max-height: 35dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .novel-portrait-frame { transition: none; }

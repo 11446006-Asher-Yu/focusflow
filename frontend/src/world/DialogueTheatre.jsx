@@ -19,7 +19,7 @@ export function TypedDialogue({ speaker, text, paused = false }) {
   const done = count >= characters.length
   useEffect(() => {
     if (paused || done) return
-    const delay = /[，。、！？；：]/u.test(characters[count - 1]) ? 95 : 26
+    const delay = /[，。、！？；：]/u.test(characters[count - 1]) ? 165 : 48
     const timer = window.setTimeout(() => setCount((current) => Math.max(current, count + 1)), delay)
     return () => window.clearTimeout(timer)
   }, [characters, count, done, paused])
@@ -39,54 +39,55 @@ export function TypedDialogue({ speaker, text, paused = false }) {
   )
 }
 
-function Portrait({ actor, expression, role, cue, paused }) {
-  const figure = useRef(null)
-  const lastCue = useRef(null)
+function Portrait({ actor, expression, role, speaking }) {
   const sheet = PORTRAIT_ATLASES[actor]
   const [sheetWidth, sheetHeight] = sheet.size
   const maxAspect = Math.max(...Object.values(sheet.frames).map(([, , w, h]) => w / Math.round(h * .59)))
-  useEffect(() => {
-    if (!cue) {
-      lastCue.current = null
-      return
-    }
-    if (paused || lastCue.current === cue || prefersReducedMotion()) return
-    if (!figure.current.getClientRects().length) return
-    lastCue.current = cue
-    const hop = figure.current.animate(
-      [{ transform: 'translateY(0)' }, { transform: 'translateY(-7px)', offset: .4 }, { transform: 'translateY(0)' }],
-      { duration: 270, easing: 'ease-in-out' },
-    )
-    return () => hop.cancel()
-  }, [cue, paused])
   return (
-    <div ref={figure} className="novel-portrait" data-role={role} data-actor={actor} data-expression={expression}
+    <div className="novel-portrait" data-role={role} data-actor={actor} data-expression={expression} data-speaking={speaking}
       style={{ '--portrait-max-aspect': maxAspect }}>
-      {Object.entries(sheet.frames).map(([pose, [left, top, width, fullHeight]]) => {
-        const height = Math.round(fullHeight * .59)
-        return (
-          <div key={pose} className="novel-portrait-frame" data-current={pose === expression}
-            style={{ width: `${width / height / maxAspect * 100}%` }}>
-            <img src={art[`./dialogue-art/${actor}-full.png`]} alt="" draggable={false} style={{
-              width: `${sheetWidth / width * 100}%`,
-              height: `${sheetHeight / height * 100}%`,
-              left: `${-left / width * 100}%`,
-              top: `${-top / height * 100}%`,
-            }} />
-          </div>
-        )
-      })}
+      <div className="novel-portrait-motion">
+        {Object.entries(sheet.frames).map(([pose, [left, top, width, fullHeight]]) => {
+          const height = Math.round(fullHeight * .59)
+          return (
+            <div key={pose} className="novel-portrait-frame" data-current={pose === expression}
+              style={{ width: `${width / height / maxAspect * 100}%` }}>
+              <img src={art[`./dialogue-art/${actor}-full.png`]} alt="" draggable={false} style={{
+                width: `${sheetWidth / width * 100}%`,
+                height: `${sheetHeight / height * 100}%`,
+                left: `${-left / width * 100}%`,
+                top: `${-top / height * 100}%`,
+              }} />
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
 export function DialogueArt({ scene, expression, playerExpression, speaker, cue, paused }) {
+  const stage = useRef(null)
+  const lastSpoken = useRef(null)
   const background = art[`./dialogue-art/${scene.id}.png`]
+  useLayoutEffect(() => {
+    if (!cue || paused || prefersReducedMotion()) return
+    if (lastSpoken.current?.speaker === speaker && lastSpoken.current.cue === cue) return
+    const figure = stage.current.querySelector('[data-speaking="true"] .novel-portrait-motion')
+    if (!figure?.getClientRects().length) return
+    lastSpoken.current = { speaker, cue }
+    const hop = figure.animate(
+      [{ transform: 'translateY(0)' }, { transform: 'translateY(-8px)', offset: .4 }, { transform: 'translateY(0)' }],
+      { duration: 300, easing: 'ease-in-out' },
+    )
+    // React cancels the previous speaker's hop before starting the next one.
+    return () => hop.cancel()
+  }, [speaker, cue, paused])
   return (
-    <div className="novel-art" data-scene={scene.id} aria-hidden="true">
+    <div ref={stage} className="novel-art" aria-hidden="true">
       {background && <img className="novel-background" src={background} alt="" />}
-      <Portrait actor="player" expression={playerExpression} role="player" cue={speaker === 'player' ? cue : null} paused={paused} />
-      <Portrait actor={scene.host} expression={expression} role="host" cue={speaker === scene.host ? cue : null} paused={paused} />
+      <Portrait actor="player" expression={playerExpression} role="player" speaking={speaker === 'player'} />
+      <Portrait actor={scene.host} expression={expression} role="host" speaking={speaker === scene.host} />
     </div>
   )
 }

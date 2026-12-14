@@ -215,7 +215,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       )}
       </div>
       <DialogueArt scene={scene} expression={expression} playerExpression={playerExpression}
-        speaker={speaker} cue={reactionText ?? spokenText} paused={voicePaused} />
+        speaker={speaker} cue={reactionText ?? spokenText} paused={suspended} />
     </section>
   )
 }
