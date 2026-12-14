@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { topicLine } from './dialogueTopics.js'
-import { getScene } from './story.js'
+import { returnLine, topicLine } from './dialogueTopics.js'
+import { getScene, SCENES } from './story.js'
 
 const quiz = { question_id: 7, qtype: 'choice', prompt: 'WHERE 的用途？', options: ['篩選', '排序'] }
 const full = {
@@ -49,4 +49,23 @@ test('topics keep the original choices so students can still pick freely', () =>
   const line = topicLine(plaza, full)
   for (const choice of plaza.steps.arrival.choices) assert.ok(line.choices.includes(choice))
   assert.match(topicLine(getScene('library'), { ...empty, open_peer: full.open_peer }).text, /還有 1 題/)
+})
+
+test('every story option reaches an authored scene and step', () => {
+  for (const scene of SCENES) {
+    for (const line of Object.values(scene.steps)) {
+      for (const choice of line.choices) {
+        const destination = choice.scene ? SCENES.find((item) => item.id === choice.scene) : scene
+        assert.ok(destination?.steps[choice.step ?? 'arrival'], choice.label)
+      }
+    }
+  }
+})
+
+test('both of 小傅’s rehearsal branches lead to the learning activity with distinct lines', () => {
+  const { steps } = getScene('plaza')
+  const branches = steps.stuck.choices.map((choice) => steps[choice.step])
+  assert.equal(new Set(branches.map((line) => line.text)).size, 2)
+  assert.ok(branches.every((line) => line.activities.includes('teach')))
+  assert.notEqual(returnLine({ id: 'teach', outcome: 'done' }), returnLine({ id: 'teach', outcome: null }))
 })

@@ -5,18 +5,39 @@ export const SCENES = [
     steps: {
       arrival: {
         speaker: 'junior',
-        text: '成果展的展桌準備好了，還缺一段讓訪客看得懂的解說。你想先了解展出的目標，還是先到圖書館找材料？',
+        text: '欸，你來得正好！我剛對著空椅子練展覽解說，講了兩句就卡住了。你要先聽我卡在哪，還是換你講一次給我聽？',
         choices: [
+          { label: '你剛才卡在哪？', step: 'stuck' },
           { label: '先去教學館找老師', scene: 'studio' },
           { label: '先去圖書館找線索', scene: 'library' },
-          { label: '我想先試著解說', step: 'rehearse' },
+          { label: '換我講，你來挑哪裡聽不懂', step: 'rehearse' },
         ],
       },
       rehearse: {
-        speaker: 'player',
-        text: '我想試著用自己的話說明一個觀念，再請小傅聽聽哪個地方需要補充。',
+        speaker: 'junior', expression: 'warm',
+        text: '換你講喔？好啊！我聽到哪裡跟丟就舉手。先挑一個你覺得我也聽得懂的例子吧。',
         activities: ['teach'],
         choices: [{ label: '先到圖書館找個例子', scene: 'library' }],
+      },
+      stuck: {
+        speaker: 'junior',
+        text: '我把講義那句背起來了，可是一想像有個沒上過課的人站在我面前，我就不知道下一句要講什麼。你會先講個故事，還是直接拿東西示範？',
+        choices: [
+          { label: '先講生活裡遇到的事', step: 'storyFirst' },
+          { label: '拿一樣東西來示範', step: 'demoFirst' },
+        ],
+      },
+      storyFirst: {
+        speaker: 'junior', expression: 'warm',
+        text: '這個我會！我先想一件自己真的遇過的事。你講一次給我聽，我想知道你會在哪裡提到課堂上的那個觀念。',
+        activities: ['teach'],
+        choices: [{ label: '換個方式想', step: 'stuck' }],
+      },
+      demoFirst: {
+        speaker: 'junior', expression: 'warm',
+        text: '那就把展桌當成你的工作檯吧！我站旁邊看。你先告訴我第一步，然後讓我猜下一步。',
+        activities: ['teach'],
+        choices: [{ label: '換個方式想', step: 'stuck' }],
       },
     },
   },
@@ -26,23 +47,23 @@ export const SCENES = [
     steps: {
       arrival: {
         speaker: 'teacher',
-        text: '想讓訪客看懂一個觀念，可以先想一個具體例子，再找一題驗證你的解釋。你想從哪一步開始？',
+        text: '我剛看了小傅排的展桌。他挑了三份講義，卻留不出一個位置放例子。你會先拿掉哪一份？還是我先出一題，看看你手上的例子夠不夠用？',
         choices: [
-          { label: '請老師說明怎麼挑例子', step: 'example' },
-          { label: '我想先做一題', step: 'practice' },
+          { label: '我想先挑一個訪客聽得懂的例子', step: 'example' },
+          { label: '先出題吧，我想試試看', step: 'practice' },
         ],
       },
       example: {
         speaker: 'teacher',
-        text: '選一個觀眾容易想像的情境，說清楚原本遇到的問題，以及改變做法後的結果。課程影片是找範例的好起點。',
+        text: '那就先把講義闔上。想一件你自己遇過的事，告訴我原本卡在哪裡，換了做法以後又怎麼樣。你如果得先解釋五個名詞，這個例子就得再挑。',
         choices: [
           { label: '到圖書館看教材', scene: 'library' },
           { label: '我想先做一題', step: 'practice' },
         ],
       },
       practice: {
-        speaker: 'player',
-        text: '我先做一題，看看自己能不能把這個觀念用在不同的情境，再回廣場整理解說。',
+        speaker: 'teacher', expression: 'warm',
+        text: '好，手上的筆留著。做完先想一件事：如果我把題目裡的人或東西換掉，你這個解法還能用嗎？',
         activities: ['quiz', 'practice'],
         choices: [
           { label: '先到圖書館看教材', scene: 'library' },
@@ -57,7 +78,7 @@ export const SCENES = [
     steps: {
       arrival: {
         speaker: 'librarian',
-        text: '我是阿棠，負責整理展覽資料。我留了課程的影片線索，也可以先陪你把疑問整理清楚。',
+        text: '你也在找展覽要用的材料嗎？窗邊有位置，坐吧。我剛整理好影片。要是你已經有個想不通的地方，我們也可以從那裡找。',
         choices: [
           { label: '我想找一段影片', step: 'source' },
           { label: '我有一個問題', step: 'question' },
@@ -65,14 +86,15 @@ export const SCENES = [
       },
       source: {
         speaker: 'librarian',
-        text: '看片段時，留意老師先描述了什麼問題，再看他怎麼解決。這兩件事就可以當成你的解說開頭。',
+        expression: 'warm',
+        text: '我會先看老師是在哪裡遇到麻煩的。看到「原來可以這樣做」的那一刻，記個時間。等你去找小傅，就從那裡講起。',
         activities: ['video'],
         choices: [{ label: '回成果展廣場練習', scene: 'plaza' }],
       },
       // 阿棠先反問卡在哪一步，幫學生把問題問清楚（選了之後開啟 AI 提問並帶入問句開頭）
       question: {
         speaker: 'librarian',
-        text: '先別急著問。你卡在哪一步？把問題說清楚，AI 才找得到對的影片片段。',
+        text: '你是看到某一句就跟丟了，還是懂了字面，輪到自己做就卡住？慢慢說，我們把問題縮到一件事。',
         askStarters: [
           { label: '名詞定義看不懂', text: '請用簡單的話說明「」是什麼？' },
           { label: '想看實際的例子', text: '可以舉一個「」的實際例子嗎？' },

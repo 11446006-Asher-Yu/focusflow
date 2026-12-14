@@ -276,7 +276,7 @@ function QuestionEditor({ courseId, videos, initial, onSaved, onCancel }) {
 
 // ---------------------------------------------------------------- 學生：作答
 
-export default function QuizHome({ embeddedCourseId, onPlayClip } = {}) {
+export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer } = {}) {
   const { courseId: routeCourseId } = useParams()
   const courseId = embeddedCourseId ?? routeCourseId
   const Frame = embeddedCourseId ? Fragment : Layout
@@ -310,14 +310,14 @@ export default function QuizHome({ embeddedCourseId, onPlayClip } = {}) {
             : '老師預覽：作答會批改但不記錄。'}
         </p>
         {items.length === 0 && <p className="muted">老師還沒有上架題目。</p>}
-        {items.map((q, i) => <QuizItem key={q.question_id} q={q} n={i + 1} onPlay={onPlayClip ?? setPlayer} />)}
+        {items.map((q, i) => <QuizItem key={q.question_id} q={q} n={i + 1} onPlay={onPlayClip ?? setPlayer} onAnswer={onAnswer} />)}
       </section>
       {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
     </Frame>
   )
 }
 
-function QuizItem({ q, n, onPlay }) {
+function QuizItem({ q, n, onPlay, onAnswer }) {
   const [answer, setAnswer] = useState('')
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -330,7 +330,10 @@ function QuizItem({ q, n, onPlay }) {
     setError('')
     const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body: { answer } })
     setBusy(false)
-    if (res.ok) setResult(res.data)
+    if (res.ok) {
+      setResult(res.data)
+      onAnswer?.(res.data.is_correct ? 'done' : 'wrong')
+    }
     else setError(errorMessage(res))
   }
 

@@ -189,7 +189,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       onPlace(target)
       return
     }
-    onTalk()
+    onTalk(target.id)
     if (target.id !== scene.id) navigate(sceneLink(target.id), { state: { campusArrival: player.current } })
   }, [cancelRoute, navigate, onPlace, onTalk, scene.id, sceneLink])
 

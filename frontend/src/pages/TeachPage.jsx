@@ -173,7 +173,7 @@ function scoreClass(n) {
 }
 
 // 單一練習：學生進行中／看回饋；教師檢視學生交來的練習（唯讀）
-export function TeachSession({ embeddedSessionId, onBack, onPlayClip } = {}) {
+export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished } = {}) {
   const { sessionId: routeSessionId } = useParams()
   const sessionId = embeddedSessionId ?? routeSessionId
   const Frame = embeddedSessionId ? Fragment : Layout
@@ -200,6 +200,7 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip } = {}) {
     const res = await api(path, { method: 'POST', body })
     setBusy('')
     if (!res.ok) { setError(errorMessage(res)); return null }
+    if ((kind === 'turn' || kind === 'finish') && res.data?.status === 'finished') onFinished?.()
     if (res.data?.status === 'finished' && res.data.coins_earned > 0) {
       announceReward({ amount: res.data.coins_earned, label: '教 AI 學弟' })    // 評分完成的學分幣
     }

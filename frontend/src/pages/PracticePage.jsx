@@ -129,7 +129,7 @@ export default function PracticeHome({ embeddedCourseId, onOpenSet } = {}) {
 
 // ---------------------------------------------------------------- 題組頁：學生作答／教師編輯
 
-export function PracticeSetPage({ embeddedSetId, onBack, onPlayClip } = {}) {
+export function PracticeSetPage({ embeddedSetId, onBack, onPlayClip, onAnswer } = {}) {
   const { setId: routeSetId } = useParams()
   const setId = embeddedSetId ?? routeSetId
   const Frame = embeddedSetId ? Fragment : Layout
@@ -147,14 +147,14 @@ export function PracticeSetPage({ embeddedSetId, onBack, onPlayClip } = {}) {
   if (!data) return <Frame><p className="muted">載入中…</p></Frame>
   if (embeddedSetId) {
     const visibleData = data.viewer === 'manager' ? { ...data, problems: data.problems.filter((p) => p.status === 'published') } : data
-    return <PracticeSolver data={visibleData} reload={load} onBack={onBack} onPlayClip={onPlayClip} />
+    return <PracticeSolver data={visibleData} reload={load} onBack={onBack} onPlayClip={onPlayClip} onAnswer={onAnswer} />
   }
   return data.viewer === 'manager'
     ? <PracticeEditor data={data} setData={setData} reload={load} />
     : <PracticeSolver data={data} reload={load} />
 }
 
-function PracticeSolver({ data, reload, onBack, onPlayClip }) {
+function PracticeSolver({ data, reload, onBack, onPlayClip, onAnswer }) {
   const Frame = onBack ? Fragment : Layout
   const [index, setIndex] = useState(() => Math.max(0, data.problems.findIndex((p) => !p.solved)))
   const problem = data.problems[index]
@@ -191,6 +191,7 @@ function PracticeSolver({ data, reload, onBack, onPlayClip }) {
     setBusy('')
     if (!r.ok) { setError(errorMessage(r)); return }
     setGrade(r.data)
+    onAnswer?.(r.data.correct ? 'done' : 'wrong')
     reload()
   }
 

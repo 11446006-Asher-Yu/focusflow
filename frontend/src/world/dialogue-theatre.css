@@ -1,0 +1,97 @@
+.novel-theatre {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+}
+.novel-theatre::backdrop { background: #111b174d; }
+.novel-theatre[data-talking] { background: #222f2b; }
+.novel-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.novel-background { width: 100%; height: 100%; object-fit: cover; }
+.novel-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #14261e70, transparent 25%, transparent 48%, #101d18b3);
+}
+.novel-portrait {
+  position: absolute;
+  z-index: 1;
+  bottom: 12dvh;
+  left: 61%;
+  translate: -50% 0;
+  width: min(55vw, 52dvh);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  filter: drop-shadow(0 4px 18px #15211c50);
+}
+.novel-portrait img {
+  display: block;
+  width: 200%;
+  height: 100%;
+  max-width: none;
+  mask-image: linear-gradient(#000 90%, transparent);
+}
+.novel-portrait[data-expression="warm"] img { translate: -50% 0; }
+.novel-scene {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.novel-scene[hidden] { display: none; }
+.novel-scene > .world-activity-header {
+  align-items: center;
+  justify-content: space-between;
+  color: #fff6e3;
+}
+.novel-scene > .world-activity-header h2 {
+  margin: 0;
+  padding: 7px 13px;
+  border-radius: 10px;
+  color: #fff6e3;
+  background: #17251edb;
+  font-size: clamp(17px, 3vw, 22px);
+}
+.novel-scene > .world-activity-header button { min-height: 44px; pointer-events: auto; background: #fff9ec; }
+.novel-textbox {
+  align-self: end;
+  justify-self: center;
+  display: grid;
+  gap: 12px;
+  width: min(880px, 100%);
+  max-height: min(52dvh, 100%);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(15px, 3vw, 27px);
+  border: 1px solid #c5bc9a;
+  border-radius: 20px;
+  background: #fffaf0f5;
+  color: #222e28;
+  box-shadow: 0 9px 36px #16252073;
+  pointer-events: auto;
+}
+.novel-textbox .world-dialogue { background: transparent; border: 0; padding: 0; }
+.novel-textbox .world-dialogue strong { color: #315440; }
+.novel-textbox .world-dialogue p { margin-top: 6px; font-size: clamp(16px, 2vw, 20px); }
+.novel-textbox button, .novel-textbox .world-choices a { min-height: 44px; }
+@media (max-width: 650px) {
+  .novel-portrait { left: 54%; width: min(92vw, 46dvh); bottom: 26dvh; }
+  .novel-textbox { max-height: min(54dvh, 100%); }
+}
+@media (max-height: 480px) {
+  .novel-portrait { bottom: 0; }
+  .novel-textbox { max-height: min(62dvh, 100%); }
+}
