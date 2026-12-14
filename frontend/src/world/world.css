@@ -764,7 +764,7 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 
 /* 地圖招牌靠 transform 定位；全站「按下縮小」會把 transform 換成 scale 而讓招牌跳到右下、點擊落空。
    按住時保留原定位再縮小 */
-.world-map-plane .campus-map-sign:active:not(:disabled) { transform: translate(-50%, -100%) scale(.96); }
+.world-map-plane .campus-map-sign:active:not(:disabled) { transform: translate(calc(-50% + var(--sign-shift, 0px)), -100%) scale(.96); }
 
 /* 電腦版地圖：按鈕尺寸統一（36px 高、14px 字、10px 圓角），地點與活動按鈕都靠右 */
 @media (min-width: 651px) {
@@ -850,3 +850,63 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 @keyframes world-menu-in { from { opacity: 0; translate: 0 8px; } }
 .is-expanded .world-activity-nav,
 .is-expanded .world-places-menu .world-campus-actions { animation: world-menu-in .2s ease-out; }
+
+/* ===== 地圖按鈕排列 v2：分組標題、等寬格線、全螢幕三顆開關垂直一列 ===== */
+.world-group-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--world-muted); letter-spacing: .04em; }
+.is-expanded .world-group-title { display: none; }
+.course-world .world-activity-nav button svg,
+.course-world .world-campus-actions button svg { flex: none; width: 16px; height: 16px; }
+.course-world :is(.world-activity-nav, .world-campus-actions) button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 主要動作「播放課程影片」：橘底實心（選取中仍維持深綠） */
+.course-world .world-activity-nav button[data-trigger="video"]:not([aria-pressed="true"]) {
+  background: var(--primary); border-color: var(--primary); color: #fff;
+}
+.course-world .world-activity-nav button[data-trigger="video"]:not([aria-pressed="true"]):hover:not(:disabled) {
+  background: var(--primary-dark); border-color: var(--primary-dark); color: #fff;
+}
+
+/* 一般模式（地圖下方）：兩組各自一區，按鈕等寬、靠左與地圖切齊，不再靠右換行 */
+.course-world:not(.is-expanded) .world-side { gap: 14px; }
+.course-world:not(.is-expanded) :is(.world-campus-actions, .world-activity-nav) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 8px;
+  justify-content: stretch;
+}
+.course-world:not(.is-expanded) :is(.world-campus-actions, .world-activity-nav) button { width: 100%; justify-content: center; }
+@media (max-width: 650px) {
+  .course-world:not(.is-expanded) .world-campus-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .course-world:not(.is-expanded) .world-activity-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .course-world:not(.is-expanded) .world-activity-nav button { padding: 0 4px; gap: 4px; font-size: 13px; }
+}
+
+/* 全螢幕：地點也收進「校園地點」開關（電腦版比照手機）；開關與清單同寬、垂直一列 */
+.is-expanded .world-places-menu > .world-places-toggle { display: inline-flex; }
+.is-expanded .world-places-menu .world-campus-actions:not([data-open]) { display: none; }
+@media (min-width: 651px) {
+  .is-expanded .world-side > :is(.world-places-menu, .world-activity-menu) {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    align-self: flex-end;
+    gap: 6px;
+    width: auto;
+    max-width: none;
+    pointer-events: none;
+  }
+  .is-expanded :is(.world-places-menu .world-campus-actions, .world-activity-menu .world-activity-nav) {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .is-expanded :is(.world-menu-button, .world-places-menu .world-campus-actions button, #world-activity-nav button) {
+    width: 152px;
+    justify-content: flex-start;
+    box-shadow: 0 2px 8px #1e35222c;
+  }
+  .is-expanded .world-menu-button { justify-content: center; }
+  .is-expanded .world-fullscreen { width: 152px; justify-content: center; }
+}

@@ -127,7 +127,7 @@
   position: absolute;
   left: var(--map-x);
   top: var(--map-y);
-  transform: translate(-50%, -100%);
+  transform: translate(calc(-50% + var(--sign-shift, 0px)), -100%);
   display: inline-flex;
   align-items: center;
   gap: 3px;

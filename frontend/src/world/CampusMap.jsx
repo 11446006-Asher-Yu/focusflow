@@ -21,6 +21,17 @@ function markerStyle({ x, y }) {
 
 function arrivalAt(scene, previous, visitKey) {
   const arrival = previous?.campusArrival
+// 地點招牌被畫面左右邊緣切到一部分時往內推，文字不會只露出一半（整塊都在畫面外就不推）
+function signShift(x, width, camera, view) {
+  if (!camera || !view || !width) return 0
+  const center = camera.left + camera.zoom * camera.width * x / 100
+  const half = width * camera.zoom / 2
+  if (center + half <= 0 || center - half >= view.width) return 0
+  const margin = 6
+  const inside = Math.min(Math.max(center, margin + half), view.width - margin - half)
+  return (inside - center) / camera.zoom
+}
+
   if (arrival && walkable(arrival) && nearbyScene(arrival, [scene])) return arrival
   const saved = recallCampus(visitKey)
   if (!previous?.campusShortcut && saved.positionScene === scene.id && saved.position && walkable(saved.position)) return saved.position
@@ -112,6 +123,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     const figure = playerMarker.current.firstElementChild
     function measure() {
       const { width, height } = node.getBoundingClientRect()
+  const signs = useRef({})
+  const [signWidths, setSignWidths] = useState({})
+  useLayoutEffect(() => {      // 招牌寬度（地圖平面座標，不受縮放影響）；只量一次
+    const widths = Object.fromEntries(Object.entries(signs.current).map(([id, node]) => [id, node?.offsetWidth ?? 0]))
+    setSignWidths((current) => Object.keys(widths).every((id) => current[id] === widths[id]) ? current : widths)
+  }, [expanded])
       const actorWidth = Number.parseFloat(window.getComputedStyle(figure).width)
       if (!width || !height || !actorWidth) return
       setSize((current) => current?.width === width && current.height === height && current.actorWidth === actorWidth
@@ -343,7 +360,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         } : undefined}>
         <img src={campusMap} alt="" width="3344" height="1882" draggable="false" />
         {CAMPUS_PLACES.map((place) => <button key={place.id} className="campus-map-sign" type="button"
-          data-icon={place.icon} style={markerStyle(place.npc)}
+          data-icon={place.icon} ref={(node) => { signs.current[place.id] = node }}
+          style={{ ...markerStyle(place.npc), '--sign-shift': `${signShift(place.npc.x, signWidths[place.id], camera, size)}px` }}
           onClick={() => talk(place)}>
           <PlaceIcon name={place.icon} />{place.title}
         </button>)}

@@ -5,7 +5,7 @@ import { ROLE_HOME, useAuth } from '../auth.jsx'
 import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
 import { SIGNATURE } from './storyMotion.js'
-import { IconChevron } from '../icons.jsx'
+import { IconChat, IconCheck, IconChevron, IconCode, IconPlay, IconTeach } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
 import CampusMap from './CampusMap.jsx'
 import CampusPlaces, { PlaceIcon } from './CampusPlaces.jsx'
@@ -36,6 +36,9 @@ function activitiesFor(resources) {
 }
 
 function CastMember({ person, motion, speaking, line }) {
+// 學習活動按鈕的圖示（與校園地點按鈕一致都有圖示）
+const ACTIVITY_ICONS = { video: IconPlay, ask: IconChat, teach: IconTeach, quiz: IconCheck, practice: IconCode }
+
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
       <StoryActor cue={line} motion={motion} outfit={person.outfit} action={speaking ? SIGNATURE[motion] : 'listen'} />
@@ -396,6 +399,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
           )}
           <nav id="world-campus-actions" className="world-campus-actions" data-open={placesOpen ? 'true' : undefined} aria-label="校園地點">
             {CAMPUS_PLACES.map((point) => <button type="button" className="ghost" key={point.id} onClick={() => openPlace(point)}>
+          <h3 className="world-group-title">校園地點</h3>
               <PlaceIcon name={point.icon} /><span>{point.title}</span>
             </button>)}
           </nav>
@@ -410,9 +414,15 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
             )}
             <div hidden={!showMenu}>
               <nav id="world-activity-nav" className="world-activity-nav" ref={toolbar} aria-label="地圖中的學習活動">
-                {available.map(({ id, label }) => (
-                  <button key={id} type="button" className="ghost" data-trigger={id} aria-pressed={active === id} onClick={() => open(id)}>{label}</button>
-                ))}
+            <h3 className="world-group-title">學習活動</h3>
+                {available.map(({ id, label }) => {
+                  const Icon = ACTIVITY_ICONS[id]
+                  return (
+                    <button key={id} type="button" className="ghost" data-trigger={id} aria-pressed={active === id} onClick={() => open(id)}>
+                      {Icon && <Icon size={16} />}<span>{label}</span>
+                    </button>
+                  )
+                })}
               </nav>
             </div>
           </div>
