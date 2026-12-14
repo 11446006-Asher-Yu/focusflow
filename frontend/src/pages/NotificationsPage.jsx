@@ -59,7 +59,25 @@ export default function NotificationsPage() {
     }
   }
 
+  // 刪除（標記刪除）：單則、或一次清除所有已讀
+  async function remove(n) {
+    const res = await api(`/api/notifications/${n.notification_id}`, { method: 'DELETE' })
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setItems((list) => list.filter((x) => x.notification_id !== n.notification_id))
+    setUnread(res.data.unread_count)
+    if (open === n.notification_id) setOpen(null)
+  }
+
+  async function clearRead() {
+    const res = await api('/api/notifications/clear-read', { method: 'POST' })
+    if (!res.ok) { setError(errorMessage(res)); return }
+    setItems((list) => list.filter((x) => !x.read_at))
+    setUnread(res.data.unread_count)
+    load()          // 補回被清掉後空出來的位置
+  }
+
   const hasUnread = items?.some((n) => !n.read_at)
+  const hasRead = items?.some((n) => n.read_at)
 
   return (
     <Layout>
@@ -68,6 +86,7 @@ export default function NotificationsPage() {
         <h2>通知</h2>
         <span className="spacer" />
         {hasUnread && <button className="ghost" onClick={readAll}>全部標為已讀</button>}
+        {hasRead && <button className="ghost" onClick={clearRead}>清除已讀通知</button>}
       </div>
       {error && <p className="error">{error}</p>}
       {items === null && !error && <p className="muted">載入中…</p>}
@@ -86,6 +105,7 @@ export default function NotificationsPage() {
                 </span>
                 {(open === n.notification_id || n.type !== 'announcement') && <span className="notif-body">{n.content}</span>}
               </button>
+              <button type="button" className="notif-delete" onClick={() => remove(n)} aria-label={`刪除通知：${n.title}`} title="刪除通知">刪除</button>
             </li>
           ))}
         </ul>

@@ -287,3 +287,32 @@ def test_teacher_reads_ai_answer_of_own_course(course, client, sql, auth):
     assert client.get(url, headers=auth("t2@example.com", "teacher")).status_code == 404   # 別人的課
     assert client.get(url, headers=course["student"]).status_code == 403
     assert client.get("/api/stats/teacher/questions/999999", headers=course["teacher"]).status_code == 404
+
+
+def test_dismiss_notifications_keeps_rows_and_dedupe(course, client, auth, sql):
+    admin = auth("a@example.com", "admin")
+    for i in range(3):
+        client.post("/api/admin/announcements", json={"title": f"公告{i}", "content": "內容"}, headers=admin)
+    s, other = course["student"], course["other"]
+    ids = [n["notification_id"] for n in client.get("/api/notifications", headers=s).json()["notifications"]]
+    # 刪一則未讀的：從清單消失、未讀數減少，資料列還在（標記刪除）
+    r = client.delete(f"/api/notifications/{ids[0]}", headers=s)
+    assert r.status_code == 200 and r.json()["unread_count"] == 2
+    listed = client.get("/api/notifications", headers=s).json()
+    assert ids[0] not in [n["notification_id"] for n in listed["notifications"]] and listed["unread_count"] == 2
+    assert sql("SELECT dismissed_at IS NOT NULL, read_at IS NOT NULL FROM notifications WHERE notification_id = %s",
+               (ids[0],)) == [(True, True)]
+    assert client.delete(f"/api/notifications/{ids[0]}", headers=s).status_code == 404       # 已刪除
+    assert client.post(f"/api/notifications/{ids[0]}/read", headers=s).status_code == 404
+    assert client.delete(f"/api/notifications/{ids[1]}", headers=other).status_code == 404   # 別人的
+    # 清除已讀：只清已讀的，未讀的保留
+    client.post(f"/api/notifications/{ids[1]}/read", headers=s)
+    r = client.post("/api/notifications/clear-read", headers=s).json()
+    assert r == {"cleared": 1, "unread_count": 1}
+    assert [n["notification_id"] for n in client.get("/api/notifications", headers=s).json()["notifications"]] == [ids[2]]
+    # 防重複仍有效：同一個 dedupe_key 不會再通知一次
+    sql("UPDATE notifications SET dedupe_key = 'demo:1' WHERE notification_id = %s", (ids[0],))
+    sid = course["sid"]
+    with pytest.raises(Exception):
+        sql("INSERT INTO notifications (recipient_id, type, title, content, dedupe_key) VALUES (%s, 'announcement', 'x', 'y', 'demo:1')",
+            (sid,))

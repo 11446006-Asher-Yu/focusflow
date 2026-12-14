@@ -337,8 +337,10 @@ CREATE TABLE notifications (
     created_by       BIGINT REFERENCES users(user_id)     ON DELETE SET NULL,
     dedupe_key       VARCHAR(100),                       -- 防止同一事件重複通知
     read_at          TIMESTAMPTZ,
+    dismissed_at     TIMESTAMPTZ,                        -- 使用者刪除（標記刪除，保留防重複紀錄；v0.21）
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_notifications_visible ON notifications(recipient_id, notification_id DESC) WHERE dismissed_at IS NULL;
 CREATE UNIQUE INDEX uq_notifications_dedupe
     ON notifications(recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX idx_notifications_inbox ON notifications(recipient_id, read_at, created_at DESC);

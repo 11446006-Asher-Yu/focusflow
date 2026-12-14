@@ -683,3 +683,10 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 .recent-q-answer { white-space: pre-wrap; line-height: 1.7; margin: 10px 0; }
 .recent-q-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .recent-q-sources a.chip { text-decoration: none; }
+
+/* 通知：每則右側的刪除（標記刪除，v0.21） */
+.notif-list > li { display: flex; align-items: stretch; gap: 6px; }
+.notif-list > li .notif { flex: 1; min-width: 0; }
+.notif-list .notif-delete { flex: none; align-self: flex-start; margin-top: 6px; padding: 6px 10px; font-size: 13px; font-weight: 500;
+  background: none; color: var(--muted); border: 1px solid transparent; border-radius: 8px; }
+.notif-list .notif-delete:hover:not(:disabled) { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
