@@ -397,9 +397,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
               <span>校園地點</span><IconDown size={15} className="world-menu-caret" />
             </button>
           )}
+          <h3 className="world-group-title">校園地點</h3>
           <nav id="world-campus-actions" className="world-campus-actions" data-open={placesOpen ? 'true' : undefined} aria-label="校園地點">
             {CAMPUS_PLACES.map((point) => <button type="button" className="ghost" key={point.id} onClick={() => openPlace(point)}>
-          <h3 className="world-group-title">校園地點</h3>
               <PlaceIcon name={point.icon} /><span>{point.title}</span>
             </button>)}
           </nav>
@@ -412,9 +412,9 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
                 <span>學習活動</span><IconDown size={15} className="world-menu-caret" />
               </button>
             )}
+            <h3 className="world-group-title">學習活動</h3>
             <div hidden={!showMenu}>
               <nav id="world-activity-nav" className="world-activity-nav" ref={toolbar} aria-label="地圖中的學習活動">
-            <h3 className="world-group-title">學習活動</h3>
                 {available.map(({ id, label }) => {
                   const Icon = ACTIVITY_ICONS[id]
                   return (
