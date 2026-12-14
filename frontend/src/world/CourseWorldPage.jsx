@@ -35,10 +35,10 @@ function activitiesFor(resources) {
   }
 }
 
-function CastMember({ person, motion, speaking, line }) {
 // 學習活動按鈕的圖示（與校園地點按鈕一致都有圖示）
 const ACTIVITY_ICONS = { video: IconPlay, ask: IconChat, teach: IconTeach, quiz: IconCheck, practice: IconCode }
 
+function CastMember({ person, motion, speaking, line }) {
   return (
     <li className={speaking ? 'world-cast-member is-speaking' : 'world-cast-member'}>
       <StoryActor cue={line} motion={motion} outfit={person.outfit} action={speaking ? SIGNATURE[motion] : 'listen'} />
