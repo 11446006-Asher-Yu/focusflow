@@ -20,13 +20,15 @@ DEFAULT_RULES = {
     "ask": {"amount": 2, "daily_cap": None, "params": {}, "enabled": True},
     "teach": {"amount": 15, "daily_cap": None, "params": {"tiers": [[80, 25], [60, 15], [0, 5]]}, "enabled": True},
     "teach_assignment_bonus": {"amount": 10, "daily_cap": None, "params": {}, "enabled": True},
+    # 校園地圖：教完小傅後，老師驗收答對（同一次練習只發一次）
+    "teach_check": {"amount": 5, "daily_cap": None, "params": {}, "enabled": True},
     "peer_accepted": {"amount": 15, "daily_cap": None, "params": {}, "enabled": True},
     "peer_recommended": {"amount": 10, "daily_cap": None, "params": {}, "enabled": True},
 }
 REWARD_SOURCES = tuple(DEFAULT_RULES)
 REWARD_LABELS = {
     "video_complete": "看完影片", "ask": "問 AI 問題", "teach": "教 AI 學弟", "teach_assignment_bonus": "完成老師出的題目",
-    "peer_accepted": "回答被採納", "peer_recommended": "回答被老師推薦", "purchase": "購買商品", "refund": "退款",
+    "teach_check": "老師驗收答對",    "peer_accepted": "回答被採納", "peer_recommended": "回答被老師推薦", "purchase": "購買商品", "refund": "退款",
     "teacher_grant": "老師發放", "teacher_revoke": "老師扣回", "reward_reversal": "獎勵扣回",
 }
 MAX_TEACHER_GRANT = 500

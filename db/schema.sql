@@ -654,7 +654,7 @@ CREATE TABLE IF NOT EXISTS coin_transactions (
     user_id          BIGINT       NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
     amount           INT          NOT NULL CHECK (amount <> 0),
     source_type      VARCHAR(24)  NOT NULL CHECK (source_type IN (
-                         'video_complete', 'ask', 'teach', 'teach_assignment_bonus',
+                         'video_complete', 'ask', 'teach', 'teach_assignment_bonus', 'teach_check',
                          'peer_accepted', 'peer_recommended', 'purchase', 'refund',
                          'teacher_grant', 'teacher_revoke', 'reward_reversal')),
     source_ref       VARCHAR(80)  NOT NULL,          -- 來源事件識別字串，例如 video:12、question:34
@@ -687,7 +687,7 @@ CREATE TABLE IF NOT EXISTS reward_rules (
     rule_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     course_id    BIGINT REFERENCES courses(course_id) ON DELETE CASCADE,     -- NULL＝全站預設
     source_type  VARCHAR(24) NOT NULL CHECK (source_type IN (
-                     'video_complete', 'ask', 'teach', 'teach_assignment_bonus', 'peer_accepted', 'peer_recommended')),
+                     'video_complete', 'ask', 'teach', 'teach_assignment_bonus', 'teach_check', 'peer_accepted', 'peer_recommended')),
     amount       INT         NOT NULL CHECK (amount >= 0 AND amount <= 10000),
     daily_cap    INT         CHECK (daily_cap IS NULL OR daily_cap > 0),    -- NULL＝不限（預設）
     params       JSONB       NOT NULL DEFAULT '{}',

@@ -5,7 +5,7 @@
 .coin-badge:hover { background: #ffefcc; border-color: #eab308; }
 .coin-badge svg { color: #c98a00; }
 
-.coin-toast { position: fixed; right: 20px; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 8px;
+.coin-toast { position: fixed; right: 20px; bottom: 24px; z-index: 500; display: flex; align-items: center; gap: 8px;
   padding: 10px 16px; border-radius: 12px; background: #1f2937; color: #fff; box-shadow: var(--shadow-hover);
   animation: coin-toast-in .25s var(--ease-out, ease-out), coin-toast-out .3s ease-in 3.2s forwards; }
 .coin-toast svg { color: #facc15; }

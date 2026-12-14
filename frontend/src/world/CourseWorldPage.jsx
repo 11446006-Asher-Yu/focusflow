@@ -15,6 +15,7 @@ import { recallCampus, rememberCampus } from './campusMemory.js'
 import { getScene, getStep } from './story.js'
 import { topicLine } from './dialogueTopics.js'
 import { fmtTime } from '../labels.js'
+import { announceReward } from '../coins.js'
 import './world.css'
 
 
@@ -66,9 +67,11 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
     if (busy || result) return
     setBusy(true)
     setError('')
-    const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body: { answer: value } })
+    const body = quiz.teachCheck ? { answer: value, teach_check: quiz.teachCheck } : { answer: value }
+    const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body })
     setBusy(false)
     if (!res.ok) { setError(errorMessage(res)); return }
+    if (res.data.reward) announceReward(res.data.reward)     // 老師驗收答對的學分幣
     setResult({ ...res.data, picked: value })
     onAnswered?.(quiz)
   }

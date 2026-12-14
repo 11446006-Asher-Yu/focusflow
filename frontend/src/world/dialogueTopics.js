@@ -86,6 +86,7 @@ function teacher(state, base, memory) {
       text: `小傅說你剛教了他「${t.topic}」，拿到 ${t.score_total ?? '—'} 分。我來驗收一下，看你是不是真的懂了：`,
       quiz: {
         question: state.teach_check, remember: { checkedTeach: t.session_id },
+        teachCheck: t.session_id,          // 第一次作答就答對，可以領老師驗收的學分幣
         right: '很好，看來你真的懂了。',
         wrong: '這裡還不熟。去圖書館找阿棠，把相關的影片再看一次。',
         wrongScene: 'library',

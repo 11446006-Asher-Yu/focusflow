@@ -10,7 +10,7 @@ import '../coins.css'
 
 const ITEM_STATUS = { draft: '草稿', published: '上架中', retired: '已下架' }
 const LABEL = {
-  video_complete: '看完影片', ask: '問 AI 問題', teach: '教 AI 學弟', teach_assignment_bonus: '完成老師出的題目（加給）',
+  video_complete: '看完影片', ask: '問 AI 問題', teach: '教 AI 學弟', teach_assignment_bonus: '完成老師出的題目（加給）', teach_check: '老師驗收答對',
   peer_accepted: '交流信箱：回答被採納', peer_recommended: '交流信箱：老師推薦',
 }
 

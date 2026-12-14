@@ -71,3 +71,44 @@ def test_dialogue_state_picks_topics(client, course, sql):
     d = client.get(url, headers=c["s"]).json()
     assert d["pop_quiz"] is None and d["video_check"] is None and d["teach_check"] is None
     assert d["recent_video"] is not None and d["recent_teach"] is not None
+
+
+def test_teach_check_reward_first_correct_try_once_per_session(client, course, sql):
+    """老師驗收答對發學分幣：只算練習結束後第一次作答、同一次練習只發一次、別人的練習或太久以前的不算。"""
+    c = course
+    cid = c["cid"]
+    client.patch(f"/api/courses/{cid}", json={"practice_areas": ["quiz"]}, headers=c["t"])
+    q1 = _publish(client, c, CHOICE)
+    q2 = _publish(client, c, {**CHOICE, "prompt": "ORDER BY 的用途是什麼？", "options": ["排序", "篩選"]})
+    q3 = _publish(client, c, {**CHOICE, "prompt": "GROUP BY 的用途是什麼？", "options": ["分組", "排序"]})
+    q4 = _publish(client, c, {**CHOICE, "prompt": "HAVING 的用途是什麼？", "options": ["篩選分組", "排序"]})
+    sid = sql("SELECT user_id FROM users WHERE email = 's@example.com'")[0][0]
+
+    def session(age="0 hours", user=sid):
+        return sql(f"""INSERT INTO teach_sessions (user_id, course_id, topic, status, finished_at, score_total)
+                       VALUES (%s, %s, 'WHERE', 'finished', now() - interval '{age}', 80) RETURNING session_id""",
+                   (user, cid))[0][0]
+
+    def answer(qid, value, check, who="s"):
+        r = client.post(f"/api/quiz/questions/{qid}/answer", json={"answer": value, "teach_check": check}, headers=c[who])
+        assert r.status_code == 200
+        return r.json()
+
+    def coins():
+        return sql("SELECT count(*), COALESCE(sum(amount), 0) FROM coin_transactions WHERE user_id = %s AND source_type = 'teach_check'",
+                   (sid,))[0]
+
+    s1 = session()
+    r = answer(q1, "0", s1)
+    assert r["is_correct"] and r["reward"]["amount"] == 5 and r["reward"]["label"] == "老師驗收答對"
+    assert answer(q2, "0", s1)["reward"] is None                       # 同一次練習只發一次
+    assert coins() == (1, 5)
+
+    s2 = session()
+    assert answer(q3, "1", s2)["reward"] is None                       # 答錯
+    assert answer(q3, "0", s2)["reward"] is None                       # 答錯後重答答對不發
+    assert answer(q4, "0", session("4 days"))["reward"] is None        # 太久以前的練習
+    s2_other = session(user=sql("SELECT user_id FROM users WHERE email = 's2@example.com'")[0][0])
+    assert answer(q2, "0", s2_other)["reward"] is None                 # 別人的練習
+    assert answer(q2, "0", None)["reward"] is None                     # 一般作答不發
+    assert coins() == (1, 5)

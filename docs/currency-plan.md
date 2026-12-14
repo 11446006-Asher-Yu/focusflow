@@ -47,6 +47,7 @@
 | 看完影片 | `video_views.completed_at` 第一次從 NULL 變成有值的那一刻 | 10 | 不限 | 每支影片每人只領一次；開啟到完成的經過時間至少為影片長度 `videos.duration_sec` 的 50%，否則照常標記完成但不發獎（見第八節） |
 | 問 AI 問題 | `questions.status` 變成 `answered` | 2 | 不限（提問本身原有的每日次數限制是控制 AI 費用，與貨幣無關，維持不變） | 不含 `from_faq`（快取命中）、`no_match`、`failed`；同一天同一門課問題文字完全相同只算一次 |
 | 教 AI 學弟 | `teach_sessions.status` 變成 `finished` | 總分 60–79：15；80 以上：25；60 以下：5 | 不限 | 同一主題同一天只算分數最高的一次（補差額，不重複發）；老師出的題目第一次完成另加 10 |
+| 老師驗收答對（校園地圖） | 教完小傅後，在教學館對話裡答對老師的驗收題（`teach_check`） | 5 | 不限 | 只限自己 3 天內完成的教學練習、同一門課；只算練習結束後這題的第一次作答（答錯後重答不發）；同一次練習只發一次 |
 | 交流信箱：回答被採納 | 提問者把回答標為「已解決」 | 15 | 不限 | 不能採納自己的回答；同一對同學每天最多互相採納 1 次（防兩人串通互刷，不限制回答其他同學）；回答被教師隱藏時扣回 |
 | 交流信箱：教師推薦 | 教師把回答標為「推薦」 | 10 | 不限 | 每則回答只能推薦一次 |
 | 教師手動發放 | 教師在課程後台發放，必須填原因 | 教師輸入 | 單次最多 500 | 只能發給自己課程中狀態為 active 的學生 |
@@ -195,7 +196,7 @@ erDiagram
 
 **`coin_transactions`**（帳本）
 - `amount INT NOT NULL CHECK (amount <> 0)`。
-- `source_type` 的 CHECK 清單：`video_complete`、`ask`、`teach`、`teach_assignment_bonus`、`peer_accepted`、`peer_recommended`、`purchase`、`refund`、`teacher_grant`、`teacher_revoke`、`reward_reversal`。
+- `source_type` 的 CHECK 清單：`video_complete`、`ask`、`teach`、`teach_assignment_bonus`、`teach_check`、`peer_accepted`、`peer_recommended`、`purchase`、`refund`、`teacher_grant`、`teacher_revoke`、`reward_reversal`。
 - **防重複領獎**：`UNIQUE (user_id, source_type, source_ref)`。`source_ref` 是來源事件的識別字串，例如看影片是 `video:{video_id}`、問 AI 是 `question:{question_id}`、教學弟是 `teach:{session_id}`。「同主題同日只算最高分」的做法：發放金額＝該次分數對應的金額－同一天同一主題已領的金額，結果小於等於 0 就不寫入，所以重做拿到更高分時只補差額。教師手動發放用前端產生的一次性編號，避免按兩下發兩次。
 - `balance_after`：交易後餘額，方便查歷史，也用來核對。
 - `reverses_txn_id`：扣回、退款時指向原紀錄；部分唯一索引 `UNIQUE (reverses_txn_id) WHERE reverses_txn_id IS NOT NULL` 保證同一筆只能被反轉一次。
@@ -384,3 +385,4 @@ UPDATE wallets SET balance = balance - $price, updated_at = now() WHERE user_id 
 11. `lifetime_earned` 扣回時不減。
 12. 商店販售的地圖只做探索、裝飾用途，教學場景不收費。
 13. 交流信箱是否允許匿名提問（目前設計為實名，教師可看到提問者）。
+14. 老師驗收答對給 5 學分幣、同一次練習只發一次（migration 024）。

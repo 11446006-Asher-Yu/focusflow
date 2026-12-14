@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints
 
-from .. import quiz
+from .. import coins, quiz
 from ..config import settings
 from ..db import pool
 from ..deps import CurrentUser
@@ -280,6 +280,27 @@ def ai_draft(course_id: int, body: DraftBody, user: CurrentUser):
 
 class AnswerBody(BaseModel):
     answer: str
+    teach_check: int | None = None      # 校園地圖老師驗收：剛教完的那次練習 session_id（答對發學分幣）
+
+
+def _teach_check_first_try(cur, session_id: int, q: dict, user_id: int) -> bool:
+    """老師驗收能不能發學分幣：自己 3 天內完成的教學練習（同一門課），而且這題是練習結束後第一次作答。
+
+    只算第一次作答，答錯後重答答對不發，避免用猜的領幣；同一次練習只發一次由帳本 UNIQUE 保證。
+    """
+    row = cur.execute(
+        """SELECT finished_at FROM teach_sessions
+           WHERE session_id = %s AND user_id = %s AND course_id = %s AND status = 'finished'
+             AND finished_at >= now() - interval '3 days'""",
+        (session_id, user_id, q["course_id"]),
+    ).fetchone()
+    if row is None:
+        return False
+    tried = cur.execute(
+        "SELECT 1 FROM quiz_attempts WHERE question_id = %s AND user_id = %s AND created_at >= %s LIMIT 1",
+        (q["question_id"], user_id, row["finished_at"]),
+    ).fetchone()
+    return tried is None
 
 
 @router.post("/quiz/questions/{question_id}/answer")
@@ -309,12 +330,16 @@ def answer(question_id: int, body: AnswerBody, user: CurrentUser):
         tokens = (reply.prompt_tokens, reply.output_tokens)
     else:
         correct = quiz.grade_auto(q, text)
+    reward = None
     if student:
         with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            first_try = body.teach_check is not None and _teach_check_first_try(cur, body.teach_check, q, user["user_id"])
             cur.execute("""INSERT INTO quiz_attempts (question_id, user_id, answer, is_correct, score, feedback,
                                                       prompt_tokens, output_tokens)
                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                         (question_id, user["user_id"], text, correct, score, feedback, *tokens))
-    return {"is_correct": correct, "score": score, "feedback": feedback, "answer_text": quiz.answer_text(q),
+            if correct and first_try:
+                reward = coins.award(cur, user["user_id"], "teach_check", f"teach_check:{body.teach_check}", q["course_id"])
+    return {"reward": reward, "is_correct": correct, "score": score, "feedback": feedback, "answer_text": quiz.answer_text(q),
             "explanation": q["explanation"], "video_id": q["video_id"], "video_title": q["video_title"],
             "start_sec": q["start_sec"], "recorded": student}

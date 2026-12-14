@@ -8,7 +8,7 @@ import '../coins.css'
 // 所有操作都寫進只新增的帳本，紀錄會留下操作的管理員。
 
 const SOURCE_FILTER = {
-  video_complete: '看完影片', ask: '問 AI 問題', teach: '教 AI 學弟', teach_assignment_bonus: '完成老師出的題目',
+  video_complete: '看完影片', ask: '問 AI 問題', teach: '教 AI 學弟', teach_assignment_bonus: '完成老師出的題目', teach_check: '老師驗收答對',
   peer_accepted: '回答被採納', peer_recommended: '回答被老師推薦', purchase: '購買商品', refund: '退款',
   teacher_grant: '發放', teacher_revoke: '扣回', reward_reversal: '獎勵扣回',
 }
