@@ -17,9 +17,9 @@ export function previewClip(facing, walking, action) {
   return action === 'wave' ? 'wave' : `rest-${facing}`
 }
 
-export function framePosition(index) {
+export function framePosition(index, width = FRAME_WIDTH, height = FRAME_HEIGHT) {
   return {
-    x: (index % FRAME_COLUMNS) * FRAME_WIDTH,
-    y: Math.floor(index / FRAME_COLUMNS) * FRAME_HEIGHT,
+    x: (index % FRAME_COLUMNS) * width,
+    y: Math.floor(index / FRAME_COLUMNS) * height,
   }
 }

@@ -1,7 +1,7 @@
 import { ACADEMY_PARTS, actorPixelLayers, composeActorLayers } from './actorLayers.js'
 import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
-import { FRAME_HEIGHT, FRAME_WIDTH, framePosition } from './storyMotion.js'
+import { FRAME_COLUMNS, FRAME_ROWS, framePosition } from './storyMotion.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
 const partMaps = import.meta.glob('./actors/layers/academy-*.png', { eager: true, import: 'default', query: '?url' })
@@ -131,7 +131,14 @@ export function storySheet(motion, clip, outfit) {
 }
 
 export function paintStoryFrame(context, sheet, frame) {
-  const { x, y } = framePosition(frame)
-  context.clearRect(0, 0, FRAME_WIDTH, FRAME_HEIGHT)
-  context.drawImage(sheet.image, x, y, FRAME_WIDTH, FRAME_HEIGHT, 0, 0, FRAME_WIDTH, FRAME_HEIGHT)
+  const width = sheet.image.width / FRAME_COLUMNS
+  const height = sheet.image.height / FRAME_ROWS
+  const { x, y } = framePosition(frame, width, height)
+  if (context.canvas.width !== width || context.canvas.height !== height) {
+    context.canvas.width = width
+    context.canvas.height = height
+  } else {
+    context.clearRect(0, 0, width, height)
+  }
+  context.drawImage(sheet.image, x, y, width, height, 0, 0, width, height)
 }

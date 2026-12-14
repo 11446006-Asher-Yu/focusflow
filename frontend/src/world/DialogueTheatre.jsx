@@ -3,7 +3,7 @@ import { PORTRAIT_ATLASES } from './dialoguePortraits.js'
 import './dialogue-theatre.css'
 
 const art = import.meta.glob(
-  ['./dialogue-art/{plaza,studio,library}.png', './dialogue-art/*-full.png'],
+  ['./dialogue-art/{plaza,studio,library}.png', './dialogue-art/*-full.png', './dialogue-art/closeups/*.webp'],
   { eager: true, import: 'default' },
 )
 
@@ -40,9 +40,22 @@ export function TypedDialogue({ speaker, text, paused = false }) {
 }
 
 function Portrait({ actor, expression, role, speaking }) {
+  const [closeup, setCloseup] = useState({ current: null, previous: null })
   const sheet = PORTRAIT_ATLASES[actor]
   const [sheetWidth, sheetHeight] = sheet.size
   const maxAspect = Math.max(...Object.values(sheet.frames).map(([, , w, h]) => w / Math.round(h * .59)))
+  const desired = art[`./dialogue-art/closeups/${actor}-${expression}.webp`]
+  useEffect(() => {
+    if (!desired) return
+    let alive = true
+    const image = new Image()
+    image.src = desired
+    image.decode().then(() => {
+      if (alive) setCloseup(({ current, previous }) => current === desired
+        ? { current, previous } : { current: desired, previous: current })
+    }).catch(() => { /* Keep the last ready portrait if the request fails. */ })
+    return () => { alive = false }
+  }, [desired])
   return (
     <div className="novel-portrait" data-role={role} data-actor={actor} data-expression={expression} data-speaking={speaking}
       style={{ '--portrait-max-aspect': maxAspect }}>
@@ -50,7 +63,7 @@ function Portrait({ actor, expression, role, speaking }) {
         {Object.entries(sheet.frames).map(([pose, [left, top, width, fullHeight]]) => {
           const height = Math.round(fullHeight * .59)
           return (
-            <div key={pose} className="novel-portrait-frame" data-current={pose === expression}
+            <div key={pose} className="novel-portrait-frame" data-current={!closeup.current && pose === expression}
               style={{ width: `${width / height / maxAspect * 100}%` }}>
               <img src={art[`./dialogue-art/${actor}-full.png`]} alt="" draggable={false} style={{
                 width: `${sheetWidth / width * 100}%`,
@@ -61,6 +74,12 @@ function Portrait({ actor, expression, role, speaking }) {
             </div>
           )
         })}
+        {[closeup.previous, closeup.current].filter(Boolean).map((source) => (
+          <div key={source} className="novel-portrait-frame novel-closeup" data-current={source === closeup.current}
+            style={{ width: `${(2 / 3) / maxAspect * 100}%` }}>
+            <img src={source} alt="" draggable={false} />
+          </div>
+        ))}
       </div>
     </div>
   )

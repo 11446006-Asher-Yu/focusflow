@@ -13,6 +13,14 @@ test('24 frames are displayed per second on a 60 Hz screen', () => {
   assert.deepEqual([...frames], Array.from({ length: STORY_FRAMES }, (_, index) => index))
 })
 
+test('a 480 × 600 atlas keeps all 24 source rectangles on the native pixel grid', () => {
+  const positions = Array.from({ length: STORY_FRAMES }, (_, index) => framePosition(index, 480, 600))
+  assert.equal(new Set(positions.map(({ x, y }) => `${x},${y}`)).size, 24)
+  assert.deepEqual(positions[0], { x: 0, y: 0 })
+  assert.deepEqual(positions[6], { x: 0, y: 600 })
+  assert.deepEqual(positions[23], { x: 2400, y: 1800 })
+})
+
 function assertAtlasSize(file) {
   assert.equal(file.toString('ascii', 8, 12), 'WEBP')
   const chunk = file.toString('ascii', 12, 16)
