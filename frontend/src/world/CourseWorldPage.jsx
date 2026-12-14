@@ -17,6 +17,7 @@ import { topicLine } from './dialogueTopics.js'
 import { fmtTime } from '../labels.js'
 import { announceReward } from '../coins.js'
 import './world.css'
+import './map-controls.css'
 
 
 function sceneLink(scene, step) {

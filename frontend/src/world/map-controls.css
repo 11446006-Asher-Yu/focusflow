@@ -1,0 +1,50 @@
+/* Shared map controls: readable at screen size, independently of map-camera zoom. */
+.course-world :is(.world-fullscreen, .world-menu-button, .world-talk, #world-activity-nav button, #world-campus-actions button) {
+  box-sizing: border-box;
+  height: 48px;
+  min-height: 48px;
+  padding: 10px 16px;
+  gap: 8px;
+  font-size: 16px;
+  line-height: 1.25;
+  border-radius: 12px;
+}
+.course-world :is(#world-activity-nav, #world-campus-actions) button svg { width: 20px; height: 20px; }
+.course-world.is-expanded :is(.world-fullscreen, .world-menu-button, #world-activity-nav button, #world-campus-actions button) { width: 184px; }
+.course-world.is-expanded .world-talk { min-width: 156px; }
+.course-world.is-expanded :is(.world-back a, .world-heading-actions select) { min-height: 48px; height: 48px; font-size: 16px; }
+.course-world.is-expanded .world-side { top: calc(var(--world-hud-top) + 64px); }
+
+.course-world .world-map-plane .campus-map-sign {
+  box-sizing: border-box;
+  min-height: calc(48px / var(--camera-zoom, 1));
+  font-size: calc(18px / var(--camera-zoom, 1));
+  padding: calc(10px / var(--camera-zoom, 1)) calc(14px / var(--camera-zoom, 1));
+  gap: calc(7px / var(--camera-zoom, 1));
+  border-radius: calc(12px / var(--camera-zoom, 1));
+  line-height: 1.25;
+}
+.course-world .campus-map-sign svg { width: calc(20px / var(--camera-zoom, 1)); height: calc(20px / var(--camera-zoom, 1)); }
+
+.studio-page .studio-header :is(button, a),
+.studio-page .studio-sidebar button:not(.linkish),
+.studio-page .studio-quickbar button { min-height: 48px; height: 48px; font-size: 16px; }
+.studio-page.is-expanded .studio-header :is(button, a),
+.studio-page.is-expanded .studio-header .studio-tools > button { min-height: 48px; height: 48px; font-size: 16px; }
+.studio-page.is-expanded .studio-sidebar { top: calc(var(--studio-top) + 64px); max-height: calc(100dvh - var(--studio-top) - var(--studio-bottom) - 64px); }
+.studio-page.is-expanded .studio-notice { top: calc(var(--studio-top) + 60px); }
+
+@media (max-width: 650px) {
+  .course-world.is-expanded :is(.world-fullscreen, .world-menu-button, #world-activity-nav button, #world-campus-actions button) { width: 152px; padding-inline: 12px; }
+  .course-world.is-expanded .world-talk { width: 152px; min-width: 0; }
+  .course-world.is-expanded .world-side { top: auto; bottom: calc(var(--world-hud-bottom) + 78px); max-height: min(58dvh, calc(100dvh - var(--world-hud-top) - var(--world-hud-bottom) - 150px)); overflow-y: auto; }
+  .course-world:not(.is-expanded) :is(#world-activity-nav button, #world-campus-actions button) { padding-inline: 8px; font-size: 16px; }
+  .course-world.is-expanded .world-back a { max-width: 42vw; }
+  .course-world.is-expanded .world-heading-actions select { max-width: 45vw; }
+  .studio-page.is-expanded .studio-header .studio-tools > button { width: 152px; }
+  .studio-page.is-expanded .studio-header .studio-tools > .studio-fullscreen { width: auto; }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(2):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 56px); }
+  .studio-page.is-expanded .studio-header .studio-tools > button:nth-last-child(3):not(.studio-fullscreen) { bottom: calc(var(--studio-bottom) + 112px); }
+  .studio-page.is-expanded .studio-sidebar { top: auto; bottom: calc(var(--studio-bottom) + 176px); max-height: min(52dvh, calc(100dvh - var(--studio-top) - var(--studio-bottom) - 236px)); }
+  .studio-page.is-expanded .studio-quickbar { width: calc(100% - var(--studio-left) - var(--studio-right) - 160px); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

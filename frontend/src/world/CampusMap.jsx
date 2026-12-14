@@ -121,9 +121,15 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const actorWidth = size?.actorWidth
   const signs = useRef({})
   const [signWidths, setSignWidths] = useState({})
-  useLayoutEffect(() => {      // 招牌寬度（地圖平面座標，不受縮放影響）；只量一次
-    const widths = Object.fromEntries(Object.entries(signs.current).map(([id, node]) => [id, node?.offsetWidth ?? 0]))
-    setSignWidths((current) => Object.keys(widths).every((id) => current[id] === widths[id]) ? current : widths)
+  useLayoutEffect(() => {      // 招牌維持螢幕尺寸；縮放後重新量測，避免放大按鈕被邊緣切掉。
+    function measure() {
+      const widths = Object.fromEntries(Object.entries(signs.current).map(([id, node]) => [id, node?.offsetWidth ?? 0]))
+      setSignWidths((current) => Object.keys(widths).every((id) => current[id] === widths[id]) ? current : widths)
+    }
+    const observer = new ResizeObserver(measure)
+    Object.values(signs.current).filter(Boolean).forEach((node) => observer.observe(node))
+    measure()
+    return () => observer.disconnect()
   }, [expanded])
 
   useLayoutEffect(() => {

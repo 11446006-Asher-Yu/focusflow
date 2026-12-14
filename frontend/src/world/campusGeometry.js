@@ -1,4 +1,5 @@
 import { createFeetWorld, polygon, rectangle } from './feetPhysics.js'
+import { CAMPUS_CONTOURS } from './campusContours.js'
 
 export const CAMPUS_ASPECT = 1672 / 941
 const shape = (id, points) => ({ id, points: polygon(points) })
@@ -51,4 +52,4 @@ export const CAMPUS_FOREGROUND = [
   { id: 'gallery-planter-right', depth: 52.2, points: [[62.3,42],[64.8,42.3],[66,46],[65.5,52.2],[61.3,52.2],[61.1,46.1]] },
   { id: 'entry-post-left', depth: 95, points: [[33,79],[34.6,78.9],[36,80.7],[35.8,84],[36.9,85],[36.4,95.3],[33,95.4],[32.6,84.3],[33.5,83.7]] },
   { id: 'entry-post-right', depth: 95, points: [[55.9,79],[57.4,78.9],[58.9,80.7],[58.7,84],[59.6,85],[59.3,95.3],[55.8,95.4],[55.3,84.3],[56.3,83.7]] },
-]
+].map((layer) => ({ ...layer, ...CAMPUS_CONTOURS[layer.id] }))
