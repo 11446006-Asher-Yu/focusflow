@@ -206,7 +206,7 @@ export function PeerQuestionPage() {
             <div className="row-actions">
               {q.mine && q.status === 'open' && !a.hidden_at && (
                 <button disabled={busy} onClick={() => act(`/api/peer-questions/${questionId}/accept`, { answer_id: a.answer_id },
-                  (d) => (d.rewarded ? '已採納，回答的同學拿到學分幣。' : '已採納。（今天已經採納過這位同學，這次不另發學分幣）'))}>採納這則回答</button>
+                  (d) => (d.rewarded ? '已採納，回答的同學拿到學分幣。' : a.author_role === 'teacher' ? '已採納老師的回答。（老師的回答不發學分幣）' : '已採納。（今天已經採納過這位同學，這次不另發學分幣）'))}>採納這則回答</button>
               )}
               {q.can_manage && !a.hidden_at && !a.recommended_at && (
                 <button className="ghost" disabled={busy} onClick={() => act(`/api/peer-answers/${a.answer_id}/recommend`, undefined,

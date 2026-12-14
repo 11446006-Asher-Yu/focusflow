@@ -671,3 +671,15 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
 @media (hover: none) and (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
 }
+
+/* 老師首頁：學生最近的提問（可展開看 AI 回答） */
+.list.compact > li.recent-q { padding: 0; }
+.recent-q-head { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px;
+  background: none; border: 0; border-radius: inherit; color: inherit; font-weight: 400; text-align: left; }
+.recent-q-head:hover:not(:disabled) { background: var(--primary-soft); }
+.recent-q-text { color: var(--heading); overflow-wrap: anywhere; }
+.recent-q-toggle { margin-left: auto; font-size: 13px; color: var(--primary-text); }
+.recent-q-body { padding: 4px 14px 14px; border-top: 1px dashed var(--border); }
+.recent-q-answer { white-space: pre-wrap; line-height: 1.7; margin: 10px 0; }
+.recent-q-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.recent-q-sources a.chip { text-decoration: none; }

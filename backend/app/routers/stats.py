@@ -4,7 +4,7 @@
 教師：每門課的修課人數、平均進度、近 7 天提問與無法回答的題數、最近的提問（不顯示學生姓名）。
 單一課程：每支影片的觀看／看完人數、近 14 天每日提問數、最近無法回答的問題（找出教材沒講清楚的地方）。
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from psycopg.rows import dict_row
 
 from ..db import pool
@@ -152,3 +152,25 @@ def course_stats(course_id: int, user: dict = Depends(require_roles("teacher", "
         )
         no_match = cur.fetchall()
     return {"students": students, "videos": videos, "daily": daily, "recent_no_match": no_match}
+
+
+@router.get("/stats/teacher/questions/{question_id}")
+def teacher_question(question_id: int, user: dict = Depends(require_roles("teacher", "admin"))):
+    """老師看自己課程裡某一題學生提問的 AI 回答與引用的影片片段（不含學生姓名）；不是自己的課一律 404。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """SELECT q.question_id, q.course_id, c.title AS course_title, q.question_text, q.answer_text,
+                      q.status, q.channel, q.from_faq, q.asked_at, q.answered_at
+               FROM questions q JOIN courses c ON c.course_id = q.course_id
+               JOIN users s ON s.user_id = q.user_id AND s.role = 'student'
+               WHERE q.question_id = %(q)s AND (%(admin)s OR c.teacher_id = %(u)s)""",
+            {"q": question_id, "u": user["user_id"], "admin": user["role"] == "admin"},
+        )
+        question = cur.fetchone()
+        if question is None:
+            raise HTTPException(404, {"code": "question_not_found", "message": "找不到這個提問"})
+        cur.execute(
+            """SELECT rank, video_id, video_title, start_sec, end_sec, source
+               FROM question_sources WHERE question_id = %s ORDER BY rank""", (question_id,))
+        question["sources"] = cur.fetchall()
+    return question

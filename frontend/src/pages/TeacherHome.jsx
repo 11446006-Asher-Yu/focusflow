@@ -1,7 +1,49 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
-import { COURSE_STATUS, QUESTION_STATUS, fmtDateTime } from '../labels.js'
+import { COURSE_STATUS, QUESTION_STATUS, fmtDateTime, fmtTime } from '../labels.js'
+
+// 學生最近的提問：點一下展開 AI 的回答與引用的影片時間點（不顯示學生姓名）
+function RecentQuestion({ q }) {
+  const [open, setOpen] = useState(false)
+  const [detail, setDetail] = useState(null)
+  async function toggle() {
+    setOpen(!open)
+    if (!open && !detail) {
+      const r = await api(`/api/stats/teacher/questions/${q.question_id}`)
+      setDetail(r.ok ? r.data : { error: errorMessage(r) })
+    }
+  }
+  return (
+    <li className={`recent-q${open ? ' open' : ''}`}>
+      <button type="button" className="recent-q-head" aria-expanded={open} onClick={toggle}>
+        <span className="recent-q-text">{q.question_text}</span>
+        <span className={`badge ${q.status}`}>{QUESTION_STATUS[q.status]}</span>
+        <span className="muted small-inline">{q.course_title}・{q.channel === 'line' ? 'LINE' : '網頁'}・{fmtDateTime(q.asked_at)}</span>
+        <span className="recent-q-toggle" aria-hidden="true">{open ? '收起' : '看回答'}</span>
+      </button>
+      {open && (
+        <div className="recent-q-body">
+          {!detail && <p className="muted small">載入中…</p>}
+          {detail?.error && <p className="error">{detail.error}</p>}
+          {detail && !detail.error && <>
+            {detail.answer_text
+              ? <p className="recent-q-answer">{detail.answer_text}</p>
+              : <p className="muted small">{detail.status === 'no_match' ? 'AI 在課程影片裡找不到相關內容，沒有回答。' : '沒有回答內容。'}</p>}
+            {detail.from_faq && <p className="muted small">（這題命中常見問題快取）</p>}
+            {detail.sources.length > 0 && <div className="recent-q-sources">
+              <span className="muted small-inline">引用的影片片段：</span>
+              {detail.sources.map((s) => s.video_id
+                ? <Link key={s.rank} className="chip" to={`/videos/${s.video_id}?course=${detail.course_id}&t=${Math.floor(Number(s.start_sec))}`}>
+                    {s.video_title} {fmtTime(Number(s.start_sec))}{s.source === 'slide' ? '（投影片）' : ''}</Link>
+                : <span key={s.rank} className="chip">{s.video_title} {fmtTime(Number(s.start_sec))}</span>)}
+            </div>}
+          </>}
+        </div>
+      )}
+    </li>
+  )
+}
 
 export default function TeacherHome() {
   const [courses, setCourses] = useState(null)
@@ -47,13 +89,7 @@ export default function TeacherHome() {
         <section className="panel">
           <h3>學生最近的提問</h3>
           <ul className="list compact">
-            {stats.recent_questions.map((q) => (
-              <li key={q.question_id}>
-                <span>{q.question_text}</span>
-                <span className={`badge ${q.status}`}>{QUESTION_STATUS[q.status]}</span>
-                <span className="muted small-inline">{q.course_title}・{q.channel === 'line' ? 'LINE' : '網頁'}・{fmtDateTime(q.asked_at)}</span>
-              </li>
-            ))}
+            {stats.recent_questions.map((q) => <RecentQuestion key={q.question_id} q={q} />)}
           </ul>
         </section>
       )}

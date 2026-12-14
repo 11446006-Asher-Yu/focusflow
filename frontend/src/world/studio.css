@@ -192,8 +192,50 @@
 .exhibit-error { color: #b42318; margin: 0; }
 
 /* 地圖上的交流信箱 */
-.campus-mail-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
-.campus-mail-list li { display: grid; gap: 2px; padding: 8px 11px; border-radius: 9px; background: #f1ebda; min-width: 0; }
-.campus-mail-list a { color: #294e3f; font-weight: 700; overflow-wrap: anywhere; }
-.campus-mail-list span { font-size: 13px; color: #5c6b55; }
 .campus-mail-hint { font-size: 13px; color: #5c6b55; }
+/* 地圖交流信箱：在視窗裡提問、回答、採納 */
+.campus-mailbox { display: grid; gap: 10px; min-width: 0; }
+.mail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.mail-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio-campus-window .mail-chip { padding: 5px 12px; border-radius: 999px; border: 1px solid #d7c7a4; background: #fffaf0;
+  color: #31543c; font-size: 13px; font-weight: 600; }
+.studio-campus-window .mail-chip.on { background: #305846; border-color: #305846; color: #fffbf2; }
+.studio-campus-window .mail-primary { background: #305846; color: #fffbf2; border: 0; border-radius: 9px; padding: 8px 14px; font-weight: 700; }
+.studio-campus-window .mail-primary:hover:not(:disabled) { background: #203d2c; }
+.studio-campus-window .mail-primary.small { padding: 5px 11px; font-size: 13px; justify-self: start; }
+.studio-campus-window .mail-back, .studio-campus-window .mail-course-pick { justify-self: start; background: none; border: 0; padding: 2px 0;
+  color: #305846; font-weight: 700; text-decoration: underline; }
+.studio-campus-window .mail-course-pick { padding: 7px 11px; border-radius: 8px; background: #f1ebda; text-decoration: none; }
+.mail-course { margin: 4px 0 8px; font-size: 17px; }
+.campus-mail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.studio-campus-window .mail-item { width: 100%; display: grid; gap: 4px; padding: 9px 12px; border: 0; border-radius: 9px;
+  background: #f1ebda; color: #294e3f; text-align: left; font-weight: 400; }
+.studio-campus-window .mail-item:hover { background: #e9e0c9; }
+.mail-item b { overflow-wrap: anywhere; }
+.mail-item > span, .mail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: #5c6b55; }
+.mail-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #e6eadf; color: #31543c; font-size: 12px; font-weight: 700; }
+.mail-tag.good { background: #dcfce7; color: #166534; }
+.mail-tag.warn { background: #fee2e2; color: #991b1b; }
+.mail-tag.gold { background: #fef3c7; color: #92400e; }
+.mail-question { padding: 10px 12px; border-radius: 10px; background: #f6f1e3; }
+.mail-question h3 { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
+.mail-question p, .mail-answer p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.campus-mailbox h4 { margin: 4px 0 0; }
+.mail-answers { display: grid; gap: 8px; }
+.mail-answer { display: grid; gap: 6px; padding: 9px 12px; border: 1px solid #e5dcc4; border-radius: 10px; background: #fffdf7; }
+.mail-answer.accepted { border-color: #86efac; background: #f0fdf4; }
+.mail-form { display: grid; gap: 10px; }
+.mail-form label { display: grid; gap: 5px; font-weight: 700; font-size: 14px; color: #324a37; }
+.mail-form label > span { display: flex; justify-content: space-between; }
+.mail-form small { font-weight: 400; color: #5c6b55; }
+.mail-form input, .mail-form textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; padding: 9px 11px;
+  border: 1px solid #d7c7a4; border-radius: 9px; background: #fff; }
+.mail-form textarea { resize: vertical; }
+.mail-form input:focus, .mail-form textarea:focus { outline: none; border-color: #305846; box-shadow: 0 0 0 3px #30584622; }
+.mail-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.mail-ok { color: #166534; margin: 0; }
+.mail-error { color: #b42318; margin: 0; }
+@media (max-width: 560px) {
+  .mail-actions button { flex: 1; }
+  .mail-toolbar .mail-primary { width: 100%; }
+}

@@ -174,6 +174,7 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false })
 }
 
 function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty }) {
+  const { user } = useAuth()
   const [text, setText] = useState('')
   const [topics, setTopics] = useState(null)
   // 還沒問過時，用課程整理出的主題當起頭（點了只填入輸入框，不會直接送出、不扣次數）
@@ -210,7 +211,8 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty 
                placeholder={conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>
       </div>
-      <span className="muted small-inline">{text.length}／{max} 字{status.remaining === 0 && '　今天的提問次數已用完'}</span>
+      <span className="muted small-inline">{text.length}／{max} 字{status.remaining === 0 && '　今天的提問次數已用完'}
+        {user?.role === 'student' && '　・老師可以看到提問與 AI 的回答（不會顯示你的姓名）'}</span>
       {showStarters && topics?.length > 0 && !text && (
         <div className="chips">
           <span className="muted small-inline">不知道從哪問起？</span>

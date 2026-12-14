@@ -269,3 +269,21 @@ def test_admin_user_management(course, client, auth, sql):
     assert client.patch(f"/api/admin/users/{aid}", json={"is_active": False}, headers=admin).status_code == 409
     assert client.patch(f"/api/admin/users/{aid}", json={"role": "teacher"}, headers=admin).status_code == 409
     assert client.patch(f"/api/admin/users/{aid}", json={"name": "總管理員"}, headers=admin).status_code == 200
+
+
+def test_teacher_reads_ai_answer_of_own_course(course, client, sql, auth):
+    qid = sql("""INSERT INTO questions (user_id, course_id, channel, question_text, answer_text, status)
+                 VALUES (%s, %s, 'web', '外鍵是什麼', '外鍵指向另一張表的主鍵。', 'answered') RETURNING question_id""",
+              (course["sid"], course["cid"]))[0][0]
+    sql("""INSERT INTO question_sources (question_id, rank, video_id, video_title, start_sec, end_sec, excerpt)
+           VALUES (%s, 1, %s, '第1講', 12.5, 20, '外鍵…')""", (qid, course["vids"][0]))
+    url = f"/api/stats/teacher/questions/{qid}"
+    r = client.get(url, headers=course["teacher"])
+    assert r.status_code == 200
+    q = r.json()
+    assert (q["question_text"], q["answer_text"], q["status"]) == ("外鍵是什麼", "外鍵指向另一張表的主鍵。", "answered")
+    assert [(s["video_id"], s["video_title"], float(s["start_sec"])) for s in q["sources"]] == [(course["vids"][0], "第1講", 12.5)]
+    assert "user_name" not in q and "user_id" not in q                       # 不顯示學生是誰
+    assert client.get(url, headers=auth("t2@example.com", "teacher")).status_code == 404   # 別人的課
+    assert client.get(url, headers=course["student"]).status_code == 403
+    assert client.get("/api/stats/teacher/questions/999999", headers=course["teacher"]).status_code == 404
