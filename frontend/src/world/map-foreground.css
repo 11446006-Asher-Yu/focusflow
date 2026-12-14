@@ -1,0 +1,3 @@
+.map-foreground { position: absolute; pointer-events: none; }
+.map-foreground-art { position: absolute; pointer-events: none; }
+.map-foreground-art > img { display: block; width: 100%; height: 100%; max-width: none; pointer-events: none; user-select: none; }

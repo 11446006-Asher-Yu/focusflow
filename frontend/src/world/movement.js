@@ -1,8 +1,9 @@
 import { avatarTravelPerSecond, WALK_CADENCE } from '../character/avatarGait.js'
 import { STORY_FPS, STORY_FRAMES } from './storyMotion.js'
+import { CAMPUS_ASPECT, campusFeet } from './campusGeometry.js'
 
 // Positions are percentages of the illustrated map. Distances compensate for its wide aspect ratio.
-const ASPECT = 1672 / 941
+const ASPECT = CAMPUS_ASPECT
 const DEFAULT_AVATAR_SPAN = 4
 export const DEFAULT_PACE = 'slow'
 export const WALK_SPEEDS = { gentle: 8, slow: 11, normal: 15 }
@@ -15,17 +16,6 @@ export function avatarSpanOnMap(mapWidth, actorWidth, y) {
   if (!mapWidth || !actorWidth) return DEFAULT_AVATAR_SPAN
   return 100 * actorWidth * groundScale(y) / mapWidth
 }
-const LIMITS = { left: 5, right: 95, top: 29, bottom: 96 }
-const OBSTACLES = [
-  { x: 16, y: 22, rx: 25, ry: 15 },
-  { x: 84, y: 25, rx: 20, ry: 19 },
-  { x: 44, y: 45, rx: 6.4, ry: 8.8 },
-  { x: 87, y: 61, rx: 9, ry: 14 },
-  { x: 8, y: 78, rx: 9, ry: 19 },
-  { x: 89, y: 89, rx: 9, ry: 17 },
-  { x: 0, y: 61, rx: 9, ry: 12 },
-  { x: 48, y: 65, rx: 7, ry: 7.5 },
-]
 const TALK_DISTANCE = 7.4
 
 const DIRECTIONS = {
@@ -45,8 +35,7 @@ export function movementKey(key) {
 }
 
 export function walkable({ x, y }) {
-  return x >= LIMITS.left && x <= LIMITS.right && y >= LIMITS.top && y <= LIMITS.bottom
-    && OBSTACLES.every(({ x: cx, y: cy, rx, ry }) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1)
+  return campusFeet.walkable({ x, y })
 }
 
 function stride(seconds, pace) {
@@ -73,12 +62,8 @@ export function walk(position, directions, seconds, pace = DEFAULT_PACE) {
   }), { dx: 0, dy: 0 })
   if (!dx && !dy) return position
   const length = Math.hypot(dx, dy)
-  let { x, y } = position
   const travel = stride(seconds, pace)
-  const nextX = x + travel * dx / length
-  const nextY = y + travel * ASPECT * dy / length
-  if (walkable({ x: nextX, y })) x = nextX
-  if (walkable({ x, y: nextY })) y = nextY
+  const { x, y } = campusFeet.slide(position, { x: travel * dx / length, y: travel * ASPECT * dy / length })
   const latest = directions.at(-1)
   const facing = (dx && DIRECTIONS[latest].dx) || (dy && DIRECTIONS[latest].dy) ? latest
     : dx ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')
@@ -90,33 +75,14 @@ export function walkToward(position, vector, seconds, pace = DEFAULT_PACE) {
   const length = Math.hypot(vector?.x || 0, vector?.y || 0)
   if (!length) return position
   const travel = stride(seconds, pace)
-  let { x, y } = position
-  const nextX = x + travel * vector.x / length
-  const nextY = y + travel * ASPECT * vector.y / length
-  if (walkable({ x: nextX, y })) x = nextX
-  if (walkable({ x, y: nextY })) y = nextY
+  const { x, y } = campusFeet.slide(position, { x: travel * vector.x / length, y: travel * ASPECT * vector.y / length })
   const facing = Math.abs(vector.x) > Math.abs(vector.y)
     ? (vector.x > 0 ? 'right' : 'left') : (vector.y > 0 ? 'down' : 'up')
   return { x, y, facing }
 }
 
-function segmentWalkable(from, to) {
-  if (!walkable(from) || !walkable(to)) return false
-  return OBSTACLES.every(({ x, y, rx, ry }) => {
-    const startX = (from.x - x) / rx
-    const startY = (from.y - y) / ry
-    const dx = (to.x - from.x) / rx
-    const dy = (to.y - from.y) / ry
-    const lengthSquared = dx * dx + dy * dy
-    // Find the point closest to the ellipse's center in its unit-circle coordinates.
-    const projected = lengthSquared ? -(startX * dx + startY * dy) / lengthSquared : 0
-    const t = Math.min(1, Math.max(0, projected))
-    return (startX + t * dx) ** 2 + (startY + t * dy) ** 2 > 1
-  })
-}
+function segmentWalkable(from, to) { return campusFeet.clear(from, to) }
 
-const GRID_NEIGHBORS = [[0, -1], [-1, 0], [0, 1], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]
-const gridKey = ({ x, y }) => y * 100 + x
 const mapDistance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) / ASPECT)
 
 export function mapTravel(from, to) {
@@ -127,51 +93,7 @@ export function mapTravel(from, to) {
   } : null
 }
 
-function gridAnchor(position) {
-  const x = Math.round(position.x)
-  const y = Math.round(position.y)
-  return [{ x, y }, ...GRID_NEIGHBORS.map(([dx, dy]) => ({ x: x + dx, y: y + dy }))]
-    .filter((point) => segmentWalkable(position, point))
-    .sort((a, b) => mapDistance(position, a) - mapDistance(position, b))[0]
-}
-
-export function routeTo(position, destination) {
-  if (!walkable(destination)) return []
-  if (segmentWalkable(position, destination)) return [destination]
-  const start = gridAnchor(position)
-  const goal = gridAnchor(destination)
-  if (!start || !goal) return []
-
-  const queue = [{ point: start, parent: null }]
-  const seen = new Set([gridKey(start)])
-  for (let i = 0; i < queue.length; i++) {
-    const current = queue[i]
-    if (gridKey(current.point) === gridKey(goal)) {
-      const path = [destination]
-      for (let step = current; step; step = step.parent) path.push(step.point)
-      path.reverse()
-
-      // Keep only turning points that cannot be reached in a straight line.
-      const waypoints = []
-      let from = position
-      for (let j = 0; j < path.length; j++) {
-        if (j === path.length - 1 || !segmentWalkable(from, path[j + 1])) {
-          waypoints.push(path[j])
-          from = path[j]
-        }
-      }
-      return waypoints
-    }
-    for (const [dx, dy] of GRID_NEIGHBORS) {
-      const point = { x: current.point.x + dx, y: current.point.y + dy }
-      const key = gridKey(point)
-      if (seen.has(key) || !segmentWalkable(current.point, point)) continue
-      seen.add(key)
-      queue.push({ point, parent: current })
-    }
-  }
-  return []
-}
+export function routeTo(position, destination) { return campusFeet.route(position, destination) }
 
 export function advanceTo(position, target, seconds, pace = DEFAULT_PACE) {
   const dx = target.x - position.x

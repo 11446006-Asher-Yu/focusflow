@@ -513,7 +513,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
       <div className="world-map-stage" data-talking={showDialogue ? 'true' : undefined}>
         <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
           visitKey={visitKey}
-          expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} />
+          expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} paused={Boolean(showDialogue || active || place)}
+          conversation={showDialogue ? scene.host : ''} playerSpeaking={showDialogue && line.speaker === 'player'} />
         <div className="world-dialogue-panel world-dialogue-box" hidden={!showDialogue} ref={dialogue}>
           <SceneDialogue key={dialogueRequest} switchCourse={switchCourse} scene={scene} line={shownLine} cast={cast} activities={activities}
             courseId={courseId} onAction={runAction} onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState}

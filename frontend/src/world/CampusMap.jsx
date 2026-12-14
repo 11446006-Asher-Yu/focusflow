@@ -5,7 +5,9 @@ import CampusPresence from './CampusPresence.jsx'
 import TouchJoystick from './TouchJoystick.jsx'
 import { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
-import campusMap from './maps/campus-hd.webp'
+import campusMap from './maps/campus-v2.png'
+import MapForeground from './MapForeground.jsx'
+import { CAMPUS_FOREGROUND } from './campusGeometry.js'
 import {
   advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
   nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
@@ -34,7 +36,7 @@ function arrivalAt(scene, previous, visitKey) {
   const arrival = previous?.campusArrival
   if (arrival && walkable(arrival) && nearbyScene(arrival, [scene])) return arrival
   const saved = recallCampus(visitKey)
-  if (!previous?.campusShortcut && saved.positionScene === scene.id && saved.position && walkable(saved.position)) return saved.position
+  if (!previous?.campusShortcut && saved.positionMap === 'campus-v2' && saved.positionScene === scene.id && saved.position && walkable(saved.position)) return saved.position
   return spawnAt(scene)
 }
 
@@ -88,7 +90,7 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, onPlace, talkButton }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, onPlace, talkButton, paused = false }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
@@ -117,7 +119,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
   const actorWidth = size?.actorWidth
-
   const signs = useRef({})
   const [signWidths, setSignWidths] = useState({})
   useLayoutEffect(() => {      // 招牌寬度（地圖平面座標，不受縮放影響）；只量一次
@@ -156,7 +157,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       setPosition(next)
       if (Date.now() - lastSaved.current > 200) {
         lastSaved.current = Date.now()
-        rememberCampus(visitKey, { positionScene: scene.id, position: next })
+        rememberCampus(visitKey, { positionMap: 'campus-v2', positionScene: scene.id, position: next })
       }
     }
     if (moving !== motion.current) {
@@ -211,6 +212,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   }
 
   function walkTo(target, place = null) {
+    if (paused) return
     held.current.clear()
     stick.current = null
     const path = routeTo(player.current, target)
@@ -284,6 +286,14 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   useEffect(() => {
     let frame
     let previous = performance.now()
+    if (paused) {
+      held.current.clear()
+      stick.current = null
+      cancelRoute()
+      motion.current = false
+      setWalking(false)
+      return
+    }
     function animate(now) {
       const seconds = (now - previous) / 1000
       const target = route.current[0]
@@ -326,7 +336,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       }
     }
     function release(event) { held.current.delete(event.code || event.key) }
-    function storePosition() { rememberCampus(visitKey, { positionScene: scene.id, position: player.current }) }
+    function storePosition() { rememberCampus(visitKey, { positionMap: 'campus-v2', positionScene: scene.id, position: player.current }) }
     function stop() {
       held.current.clear()
       stick.current = null
@@ -348,7 +358,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       storePosition()
       document.removeEventListener('visibilitychange', stop)
     }
-  }, [cancelRoute, pace, start, talk, updatePosition, visitKey, scene.id])
+  }, [cancelRoute, pace, start, talk, updatePosition, visitKey, scene.id, paused])
 
   return (
     <section className="world-map-card" aria-label="校園地圖">
@@ -359,7 +369,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           '--camera-left': `${camera.left}px`,
           '--camera-top': `${camera.top}px`,
         } : undefined}>
-        <img src={campusMap} alt="" width="3344" height="1882" draggable="false" />
+        <img src={campusMap} alt="" width="1672" height="941" draggable="false" />
         {CAMPUS_PLACES.map((place) => <button key={place.id} className="campus-map-sign" type="button"
           data-icon={place.icon} ref={(node) => { signs.current[place.id] = node }}
           style={{ ...markerStyle(place.npc), '--sign-shift': `${signShift(place.npc.x, signWidths[place.id], camera, size)}px` }}
@@ -373,6 +383,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
           style={markerStyle(position)} aria-hidden="true">
           <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks />
         </span>
+        <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} />
         </div>
         <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapThrough} />
       </div>

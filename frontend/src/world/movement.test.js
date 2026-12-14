@@ -46,19 +46,19 @@ test('characters cannot cross buildings or jump past an obstacle after a stalled
   let point = spawnAt(SCENES[1])
   for (let i = 0; i < 200; i++) point = walk(point, ['up'], 5)
   assert(walkable(point))
-  assert(point.y > 35)
+  assert(point.y > 25)
   let right = spawnAt(SCENES[0])
   for (let i = 0; i < 200; i++) right = walk(right, ['right'], .05)
   assert(walkable(right))
-  assert(right.x <= 95)
+  assert(right.x < 99)
 })
 
 test('a tap takes the direct route when clear and routes around an obstacle when needed', () => {
-  const start = { x: 34, y: 45, facing: 'right' }
-  const nearby = { x: 37, y: 45 }
+  const start = { x: 40, y: 50, facing: 'right' }
+  const nearby = { x: 42, y: 50 }
   assert.deepEqual(routeTo(start, nearby), [nearby])
 
-  const destination = { x: 55, y: 45 }
+  const destination = { x: 59, y: 50 }
   const path = routeTo(start, destination)
   assert(path.length > 1)
   assert.deepEqual(path.at(-1), destination)
@@ -72,7 +72,7 @@ test('a tap takes the direct route when clear and routes around an obstacle when
     assert.equal(position.x, waypoint.x)
     assert.equal(position.y, waypoint.y)
   }
-  assert.deepEqual(routeTo(start, { x: 44, y: 45 }), [])
+  assert.deepEqual(routeTo(start, { x: 49, y: 51 }), [])
 })
 
 test('each pace applies to both click-to-walk and keyboard movement', () => {
@@ -97,7 +97,9 @@ test('player travel speed and footfall cadence stay independent at different vie
       const footfalls = footfallsOnMap(distance, pace)
       assert(Math.abs(distance / .04 - WALK_SPEEDS[pace]) < 1e-10)
       assert(Math.abs(footfalls / .04 - cadence) < 1e-10)
-      assert.deepEqual(next, advanceTo(start, { x: start.x + 10, y: start.y }, .04, pace))
+      const pointed = advanceTo(start, { x: start.x + 10, y: start.y }, .04, pace)
+      assert(Math.abs(next.x - pointed.x) < 1e-9 && Math.abs(next.y - pointed.y) < 1e-9)
+      assert.equal(next.facing, pointed.facing)
 
       const gait = playerGaitOnMap({ footfalls, direction: { x: 1, y: 0 } }, pace, span)
       assert(Math.abs(gait.distance / gait.stepLength - footfalls) < 1e-10)

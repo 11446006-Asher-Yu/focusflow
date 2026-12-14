@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
 import { movementKey, pointOnMap } from './movement.js'
 import { ArtworkImage } from './StudioArtwork.jsx'
 import { ShopFurnitureImage } from './shopFurniture.jsx'
-import { FURNITURE, ROOM_START, studioFloor } from './studioLayout.js'
+import { FURNITURE, ROOM_START } from './studioLayout.js'
+import { studioFeet, STUDIO_FOREGROUND } from './studioGeometry.js'
+import MapForeground from './MapForeground.jsx'
 import studioPicture from './maps/studio-hd.webp'
 
 const sprites = import.meta.glob('./maps/furniture/*.webp', { eager: true, import: 'default', query: '?url' })
 
-export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails, stick }) {
+export default function StudioMap({ layout, works, outfit, editable, selected, onSelect, onMove, onDetails, stick, paused }) {
   const plane = useRef(null)
   const location = useRef(ROOM_START)
   const destination = useRef(null)
@@ -18,9 +20,22 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
   const [walking, setWalking] = useState(false)
   const motion = useRef(false)
   const held = useRef(new Set())
+  const path = useRef([])
+  const physics = useMemo(() => studioFeet(layout.objects), [layout.objects])
+  const [collisionNotice, setCollisionNotice] = useState('')
 
   useEffect(() => {
-    if (editable) return
+    destination.current = null
+    path.current = []
+    const safe = physics.nearest(location.current)
+    if (safe && (safe.x !== location.current.x || safe.y !== location.current.y)) {
+      location.current = safe
+      setPose(safe)
+    }
+  }, [physics])
+
+  useEffect(() => {
+    if (editable || paused) return
     let frame
     let last = performance.now()
     function move(now) {
@@ -39,7 +54,8 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         const dx = steer.x / length * step
         const dy = steer.y / length * step / .63
         const facing = Math.abs(steer.x) > Math.abs(steer.y) ? steer.x < 0 ? 'left' : 'right' : steer.y < 0 ? 'up' : 'down'
-        const end = { ...studioFloor({ x: current.x + dx, y: current.y + dy }), facing }
+        path.current = []
+        const end = { ...physics.slide(current, { x: dx, y: dy }), facing }
         location.current = end
         setPose(end)
       } else if (next) {
@@ -51,12 +67,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         const facing = Math.abs(dx) > Math.abs(dy * .63)
           ? dx < 0 ? 'left' : 'right'
           : dy < 0 ? 'up' : 'down'
-        const end = { x: current.x + dx * fraction, y: current.y + dy * fraction, facing }
+        const end = { ...physics.slide(current, { x: dx * fraction, y: dy * fraction }), facing }
         location.current = end
         setPose(end)
-        if (fraction === 1) destination.current = null
+        if (fraction === 1) destination.current = path.current.shift() ?? null
       }
-      const moving = Boolean(destination.current || steer)
+      const moving = location.current.x !== current.x || location.current.y !== current.y
       if (moving !== motion.current) {
         motion.current = moving
         setWalking(moving)
@@ -96,7 +112,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
       destination.current = null
       motion.current = false
     }
-  }, [editable, stick])
+  }, [editable, stick, physics, paused])
 
   function getPoint(event) {
     return pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
@@ -106,7 +122,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     if (event.target.closest('button')) return
     const point = getPoint(event)
     if (!point) return
-    if (!editable) destination.current = studioFloor(point)
+    if (paused) return
+    if (!editable) {
+      path.current = physics.route(location.current, point)
+      destination.current = path.current.shift() ?? null
+      setCollisionNotice(destination.current ? '' : '這裡走不過去，請點地板上的空位。')
+    }
     else if (selected) onMove(selected, point)
   }
 
@@ -149,8 +170,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         )
       })}
       <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y) }}>
-        <StoryActor motion="player" facing={pose.facing} walking={!editable && walking} outfit={animationAppearance(outfit)} preloadWalks />
+        <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={animationAppearance(outfit)} preloadWalks />
       </span>
+      <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND}>
+        <div className="studio-wall-tint" />
+      </MapForeground>
+      {collisionNotice && <p className="studio-collision-notice" role="status">{collisionNotice}</p>}
     </div>
   )
 }

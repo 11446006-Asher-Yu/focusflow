@@ -10,6 +10,7 @@ import { ArtworkCard } from './StudioArtwork.jsx'
 import { artworkFile } from './artworkFile.js'
 import { useOwnedFurniture } from './shopFurniture.jsx'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
+import { freeFurniturePosition, placementIssue } from './studioGeometry.js'
 import './studio.css'
 import './studio-adjust.css'
 
@@ -366,7 +367,9 @@ export default function StudioPage() {
     }
     const pos = porch ? { x: 34, y: 90 } : FURNITURE[kind] ?? { x: 50, y: 66 }
     const extra = shopItem ? { item: shopItem.item_id, title: shopItem.title } : {}
-    const next = { id: crypto.randomUUID(), kind, work, ...extra, ...furniturePosition(kind, pos, porch) }
+    const next = freeFurniturePosition(draft.layout.objects,
+      { id: crypto.randomUUID(), kind, work, ...extra, ...furniturePosition(kind, pos, porch) })
+    if (!next) { setNotice({ error: true, text: '沒有足夠的擺放空間，請先移動或收起其他家具。' }); return }
     updateLayout({ objects: [...draft.layout.objects, next] })
     setSelected(next.id)
     setEdit(true)
@@ -376,6 +379,12 @@ export default function StudioPage() {
 
   function move(id, point) {
     if (!editable || busy) return
+    const item = draft.layout.objects.find((entry) => entry.id === id)
+    if (!item) return
+    const proposed = { ...item, ...furniturePosition(item.kind, point, point.y >= 87) }
+    const issue = placementIssue(draft.layout.objects, proposed)
+    if (issue) { setNotice({ error: true, text: issue }); return }
+    setNotice(null)
     setDraft((previous) => ({ ...previous, layout: { ...previous.layout, objects: previous.layout.objects.map((item) =>
       item.id === id ? { ...item, ...furniturePosition(item.kind, point, point.y >= 87) } : item) } }))
   }
@@ -439,7 +448,7 @@ export default function StudioPage() {
       </p>}
       <div className="studio-grid" ref={grid}>
         <StudioMap layout={draft.layout} works={artwork} outfit={user.character?.animation} editable={editable && edit && !busy}
-          selected={edit ? selected : null} onSelect={setSelected} onMove={move} stick={stick}
+          selected={edit ? selected : null} onSelect={setSelected} onMove={move} stick={stick} paused={panelOpen && !edit}
           onDetails={(work) => { setViewed(work); setPanelOpen(true) }} />
         {expanded && zoomHint && <p className="studio-zoom-hint" role="status">
           <span className="studio-zoom-hint-touch">雙指縮放房間</span><span className="studio-zoom-hint-mouse">滾輪縮放房間</span>

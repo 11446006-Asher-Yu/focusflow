@@ -1,7 +1,7 @@
 export const SCENES = [
   {
     id: 'plaza', title: '成果展廣場', host: 'junior',
-    marker: { x: 54, y: 77 }, npc: { x: 50, y: 79 }, spawn: { x: 48, y: 88 },
+    marker: { x: 49, y: 69 }, npc: { x: 49, y: 70 }, spawn: { x: 49, y: 80 },
     steps: {
       arrival: {
         speaker: 'junior',
@@ -22,7 +22,7 @@ export const SCENES = [
   },
   {
     id: 'studio', title: '教學館', host: 'teacher',
-    marker: { x: 21, y: 36 }, npc: { x: 24, y: 41 }, spawn: { x: 22, y: 47 },
+    marker: { x: 27, y: 35 }, npc: { x: 27, y: 36 }, spawn: { x: 27, y: 42 },
     steps: {
       arrival: {
         speaker: 'teacher',
@@ -53,7 +53,7 @@ export const SCENES = [
   },
   {
     id: 'library', title: '圖書館', host: 'librarian',
-    marker: { x: 81, y: 44 }, npc: { x: 77, y: 49 }, spawn: { x: 75, y: 55 },
+    marker: { x: 82, y: 35 }, npc: { x: 82, y: 36 }, spawn: { x: 82, y: 42 },
     steps: {
       arrival: {
         speaker: 'librarian',
@@ -76,7 +76,7 @@ export const SCENES = [
         askStarters: [
           { label: '名詞定義看不懂', text: '請用簡單的話說明「」是什麼？' },
           { label: '想看實際的例子', text: '可以舉一個「」的實際例子嗎？' },
-          { label: '不知道 SQL 怎麼寫', text: '如果要查詢「」，SQL 應該怎麼寫？' },
+          { label: '不知道實際怎麼做', text: '如果要「」，實際上應該怎麼做？' },
           { label: '我自己問', text: '' },
         ],
         choices: [{ label: '回成果展廣場', scene: 'plaza' }],
