@@ -104,12 +104,13 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
 }
 
 function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose, switchCourse,
-  courseId, onAction, onAsk, onQuizAnswered, actionState, onBranch, followUp, suspended }) {
+  courseId, onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, suspended }) {
   const title = useRef(null)
   const textbox = useRef(null)
   const [textHidden, setTextHidden] = useState(false)
   const [picking, setPicking] = useState(false)
   const [reaction, setReaction] = useState(null)
+  const followUp = activityReturn && returnLine(activityReturn)
   useEffect(() => {
     if (!focusOnEntry) return
     title.current.focus({ preventScroll: true })
@@ -117,7 +118,15 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   }, [scene, line, focusOnEntry, followUp])
 
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
-  const expression = followUp || (reaction?.quiz === line.quiz && reaction?.correct) ? 'warm' : line.expression
+  const outcome = activityReturn
+    ? activityReturn.outcome
+    : reaction && reaction.quiz === line.quiz ? (reaction.correct ? 'done' : 'wrong') : null
+  const expression = outcome === 'done' ? 'warm'
+    : outcome === 'wrong' ? 'think'
+    : followUp ? 'think' : line.expression ?? 'rest'
+  const playerExpression = outcome === 'done' ? 'warm'
+    : outcome === 'wrong' ? 'gesture'
+    : picking ? 'think' : line.playerExpression ?? (line.quiz ? 'think' : 'rest')
   return (
     <section className="novel-scene" aria-labelledby="world-scene-title" inert={suspended}
       data-portrait-only={textHidden ? 'true' : undefined}>
@@ -204,7 +213,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       </>
       )}
       </div>
-      <DialogueArt scene={scene} expression={expression} />
+      <DialogueArt scene={scene} expression={expression} playerExpression={playerExpression} />
     </section>
   )
 }
@@ -567,7 +576,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         line={shownLine} cast={cast} activities={activities} courseId={courseId} onAction={runAction}
         onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState} focusOnEntry={!active}
         onActivity={open} onClose={closeDialogue} suspended={Boolean(active)}
-        followUp={activityReturn && returnLine(activityReturn)}
+        activityReturn={activityReturn}
         onBranch={(step) => { setActivityReturn(null); setBranch(step ? { sceneId: scene.id, step } : null) }} />}
       {user.role === 'student' && (showDialogue || active) && <CoinToast />}
       <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>

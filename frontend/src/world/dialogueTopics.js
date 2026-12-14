@@ -39,7 +39,7 @@ function junior(state, base) {
   const gap = state.junior_gap
   if (gap) {
     return {
-      speaker: 'junior', topic: 'gap',
+      speaker: 'junior', topic: 'gap', expression: 'think',
       text: `上次你講的「${gap.topic}」，我回去試著說了一遍。講到「${gap.point}」又打結了……這次可不可以在那裡慢一點？`,
       activities: ['teach'], choices: base.choices,
     }
@@ -53,7 +53,7 @@ function librarian(state, base, memory) {
   const q = state.video_check
   if (v && q && memory.checkedVideo !== v.video_id) {
     return {
-      speaker: 'librarian', topic: 'video-check',
+      speaker: 'librarian', topic: 'video-check', expression: 'warm',
       text: `「${v.title}」那段我留了一張便條。來，看看你會怎麼答。`,
       quiz: {
         question: q, remember: { checkedVideo: v.video_id },
@@ -68,7 +68,7 @@ function librarian(state, base, memory) {
   if (p) {
     const more = p.open_count > 1 ? `（還有 ${p.open_count - 1} 題也還沒解決）` : ''
     return {
-      speaker: 'librarian', topic: 'peer',
+      speaker: 'librarian', topic: 'peer', expression: 'warm',
       text: `我剛整理信箱，看到一封「${p.title}」還沒人回${more}。你要不要看看？回一句你有把握的就好。`,
       actions: [{ kind: 'mailbox', label: '去交流信箱回答', questionId: p.peer_question_id }],
       choices: base.choices,
@@ -97,14 +97,14 @@ function teacher(state, base, memory) {
   const a = state.assignment
   if (a) {
     return {
-      speaker: 'teacher', topic: 'assignment',
+      speaker: 'teacher', topic: 'assignment', expression: 'gesture',
       text: `這週那題「${a.topic}」${due(a.due_at)}，題紙我放在這裡${sentence(a.instructions)}小傅還在廣場想第一步。你先講給他聽，回來我再換個問法考你。`,
       choices: [{ label: '去廣場找小傅', scene: 'plaza' }, ...base.choices],
     }
   }
   if (state.pop_quiz) {
     return {
-      speaker: 'teacher', topic: 'pop-quiz',
+      speaker: 'teacher', topic: 'pop-quiz', expression: 'think',
       text: '等一下，走之前先做一題。你先在心裡想好為什麼，再選答案。',
       quiz: {
         question: state.pop_quiz,

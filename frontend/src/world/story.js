@@ -14,13 +14,13 @@ export const SCENES = [
         ],
       },
       rehearse: {
-        speaker: 'junior', expression: 'warm',
+        speaker: 'junior', expression: 'warm', playerExpression: 'warm',
         text: '換你講喔？好啊！我聽到哪裡跟丟就舉手。先挑一個你覺得我也聽得懂的例子吧。',
         activities: ['teach'],
         choices: [{ label: '先到圖書館找個例子', scene: 'library' }],
       },
       stuck: {
-        speaker: 'junior',
+        speaker: 'junior', expression: 'think', playerExpression: 'think',
         text: '我把講義那句背起來了，可是一想像有個沒上過課的人站在我面前，我就不知道下一句要講什麼。你會先講個故事，還是直接拿東西示範？',
         choices: [
           { label: '先講生活裡遇到的事', step: 'storyFirst' },
@@ -28,13 +28,13 @@ export const SCENES = [
         ],
       },
       storyFirst: {
-        speaker: 'junior', expression: 'warm',
+        speaker: 'junior', expression: 'warm', playerExpression: 'warm',
         text: '這個我會！我先想一件自己真的遇過的事。你講一次給我聽，我想知道你會在哪裡提到課堂上的那個觀念。',
         activities: ['teach'],
         choices: [{ label: '換個方式想', step: 'stuck' }],
       },
       demoFirst: {
-        speaker: 'junior', expression: 'warm',
+        speaker: 'junior', expression: 'gesture', playerExpression: 'warm',
         text: '那就把展桌當成你的工作檯吧！我站旁邊看。你先告訴我第一步，然後讓我猜下一步。',
         activities: ['teach'],
         choices: [{ label: '換個方式想', step: 'stuck' }],
@@ -54,7 +54,7 @@ export const SCENES = [
         ],
       },
       example: {
-        speaker: 'teacher',
+        speaker: 'teacher', expression: 'gesture', playerExpression: 'think',
         text: '那就先把講義闔上。想一件你自己遇過的事，告訴我原本卡在哪裡，換了做法以後又怎麼樣。你如果得先解釋五個名詞，這個例子就得再挑。',
         choices: [
           { label: '到圖書館看教材', scene: 'library' },
@@ -62,7 +62,7 @@ export const SCENES = [
         ],
       },
       practice: {
-        speaker: 'teacher', expression: 'warm',
+        speaker: 'teacher', expression: 'think', playerExpression: 'think',
         text: '好，手上的筆留著。做完先想一件事：如果我把題目裡的人或東西換掉，你這個解法還能用嗎？',
         activities: ['quiz', 'practice'],
         choices: [
@@ -86,14 +86,14 @@ export const SCENES = [
       },
       source: {
         speaker: 'librarian',
-        expression: 'warm',
+        expression: 'gesture', playerExpression: 'warm',
         text: '我會先看老師是在哪裡遇到麻煩的。看到「原來可以這樣做」的那一刻，記個時間。等你去找小傅，就從那裡講起。',
         activities: ['video'],
         choices: [{ label: '回成果展廣場練習', scene: 'plaza' }],
       },
       // 阿棠先反問卡在哪一步，幫學生把問題問清楚（選了之後開啟 AI 提問並帶入問句開頭）
       question: {
-        speaker: 'librarian',
+        speaker: 'librarian', expression: 'think', playerExpression: 'think',
         text: '你是看到某一句就跟丟了，還是懂了字面，輪到自己做就卡住？慢慢說，我們把問題縮到一件事。',
         askStarters: [
           { label: '名詞定義看不懂', text: '請用簡單的話說明「」是什麼？' },
