@@ -19,8 +19,6 @@ function markerStyle({ x, y }) {
   return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(y) }
 }
 
-function arrivalAt(scene, previous, visitKey) {
-  const arrival = previous?.campusArrival
 // 地點招牌被畫面左右邊緣切到一部分時往內推，文字不會只露出一半（整塊都在畫面外就不推）
 function signShift(x, width, camera, view) {
   if (!camera || !view || !width) return 0
@@ -32,6 +30,8 @@ function signShift(x, width, camera, view) {
   return (inside - center) / camera.zoom
 }
 
+function arrivalAt(scene, previous, visitKey) {
+  const arrival = previous?.campusArrival
   if (arrival && walkable(arrival) && nearbyScene(arrival, [scene])) return arrival
   const saved = recallCampus(visitKey)
   if (!previous?.campusShortcut && saved.positionScene === scene.id && saved.position && walkable(saved.position)) return saved.position
@@ -118,17 +118,18 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const followWidth = followCamera?.width
   const actorWidth = size?.actorWidth
 
-  useLayoutEffect(() => {
-    const node = viewport.current
-    const figure = playerMarker.current.firstElementChild
-    function measure() {
-      const { width, height } = node.getBoundingClientRect()
   const signs = useRef({})
   const [signWidths, setSignWidths] = useState({})
   useLayoutEffect(() => {      // 招牌寬度（地圖平面座標，不受縮放影響）；只量一次
     const widths = Object.fromEntries(Object.entries(signs.current).map(([id, node]) => [id, node?.offsetWidth ?? 0]))
     setSignWidths((current) => Object.keys(widths).every((id) => current[id] === widths[id]) ? current : widths)
   }, [expanded])
+
+  useLayoutEffect(() => {
+    const node = viewport.current
+    const figure = playerMarker.current.firstElementChild
+    function measure() {
+      const { width, height } = node.getBoundingClientRect()
       const actorWidth = Number.parseFloat(window.getComputedStyle(figure).width)
       if (!width || !height || !actorWidth) return
       setSize((current) => current?.width === width && current.height === height && current.actorWidth === actorWidth
