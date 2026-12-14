@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PORTRAIT_ATLASES } from './dialoguePortraits.js'
 import './dialogue-theatre.css'
 
@@ -7,37 +7,86 @@ const art = import.meta.glob(
   { eager: true, import: 'default' },
 )
 
-function Portrait({ actor, expression, role }) {
-  const sheet = PORTRAIT_ATLASES[actor]
-  const [left, top, width, height, shoeWidth] = sheet.frames[expression] ?? sheet.frames.rest
-  const [sheetWidth, sheetHeight] = sheet.size
-  const maxAspect = Math.max(...Object.values(sheet.frames).map(([, , w, h]) => w / h))
+const dialogueSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant') : null
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Mount with the utterance as a key so a different line starts at its first character.
+export function TypedDialogue({ speaker, text, paused = false }) {
+  const characters = useMemo(() => dialogueSegmenter
+    ? Array.from(dialogueSegmenter.segment(text), ({ segment }) => segment)
+    : Array.from(text), [text])
+  const [count, setCount] = useState(() => prefersReducedMotion() ? characters.length : 1)
+  const done = count >= characters.length
+  useEffect(() => {
+    if (paused || done) return
+    const delay = /[，。、！？；：]/u.test(characters[count - 1]) ? 95 : 26
+    const timer = window.setTimeout(() => setCount((current) => Math.max(current, count + 1)), delay)
+    return () => window.clearTimeout(timer)
+  }, [characters, count, done, paused])
   return (
-    <div className="novel-portrait" data-role={role} data-actor={actor} data-expression={expression}
-      style={{
-        '--portrait-aspect': width / height,
-        '--portrait-max-aspect': maxAspect,
-        '--portrait-shadow-width': `${Math.min(100, shoeWidth / width * 118)}%`,
-      }}>
-      <div className="novel-portrait-frame">
-        <img src={art[`./dialogue-art/${actor}-full.png`]} alt="" draggable={false} style={{
-          width: `${sheetWidth / width * 100}%`,
-          height: `${sheetHeight / height * 100}%`,
-          left: `${-left / width * 100}%`,
-          top: `${-top / height * 100}%`,
-        }} />
+    <div className="novel-speech">
+      <div className="novel-speaker">
+        <strong>{speaker}</strong>
+        <button type="button" className="linkish novel-reveal" hidden={done}
+          onClick={() => setCount(characters.length)}>顯示整句</button>
       </div>
+      <p className="novel-utterance">
+        <span className="novel-type-space" aria-hidden="true">{text}</span>
+        <span aria-hidden="true" data-reveal>{characters.slice(0, count).join('')}</span>
+        <span className="novel-screen-reader" role="status">{text}</span>
+      </p>
     </div>
   )
 }
 
-export function DialogueArt({ scene, expression, playerExpression }) {
+function Portrait({ actor, expression, role, cue, paused }) {
+  const figure = useRef(null)
+  const lastCue = useRef(null)
+  const sheet = PORTRAIT_ATLASES[actor]
+  const [sheetWidth, sheetHeight] = sheet.size
+  const maxAspect = Math.max(...Object.values(sheet.frames).map(([, , w, h]) => w / Math.round(h * .59)))
+  useEffect(() => {
+    if (!cue) {
+      lastCue.current = null
+      return
+    }
+    if (paused || lastCue.current === cue || prefersReducedMotion()) return
+    if (!figure.current.getClientRects().length) return
+    lastCue.current = cue
+    const hop = figure.current.animate(
+      [{ transform: 'translateY(0)' }, { transform: 'translateY(-7px)', offset: .4 }, { transform: 'translateY(0)' }],
+      { duration: 270, easing: 'ease-in-out' },
+    )
+    return () => hop.cancel()
+  }, [cue, paused])
+  return (
+    <div ref={figure} className="novel-portrait" data-role={role} data-actor={actor} data-expression={expression}
+      style={{ '--portrait-max-aspect': maxAspect }}>
+      {Object.entries(sheet.frames).map(([pose, [left, top, width, fullHeight]]) => {
+        const height = Math.round(fullHeight * .59)
+        return (
+          <div key={pose} className="novel-portrait-frame" data-current={pose === expression}
+            style={{ width: `${width / height / maxAspect * 100}%` }}>
+            <img src={art[`./dialogue-art/${actor}-full.png`]} alt="" draggable={false} style={{
+              width: `${sheetWidth / width * 100}%`,
+              height: `${sheetHeight / height * 100}%`,
+              left: `${-left / width * 100}%`,
+              top: `${-top / height * 100}%`,
+            }} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function DialogueArt({ scene, expression, playerExpression, speaker, cue, paused }) {
   const background = art[`./dialogue-art/${scene.id}.png`]
   return (
     <div className="novel-art" data-scene={scene.id} aria-hidden="true">
       {background && <img className="novel-background" src={background} alt="" />}
-      <Portrait actor="player" expression={playerExpression} role="player" />
-      <Portrait actor={scene.host} expression={expression} role="host" />
+      <Portrait actor="player" expression={playerExpression} role="player" cue={speaker === 'player' ? cue : null} paused={paused} />
+      <Portrait actor={scene.host} expression={expression} role="host" cue={speaker === scene.host ? cue : null} paused={paused} />
     </div>
   )
 }

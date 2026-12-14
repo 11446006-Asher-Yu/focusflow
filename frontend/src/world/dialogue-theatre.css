@@ -14,51 +14,45 @@
 }
 .novel-theatre::backdrop { background: #111b174d; }
 .novel-theatre[data-talking] { background: #222f2b; }
-.novel-art { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
-.novel-scene:not([data-portrait-only]) .novel-art { transform: scale(1.15); transform-origin: 56% 45%; }
-.novel-background { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% bottom; }
-.novel-art::before {
-  content: '';
+.novel-art {
+  grid-row: 2;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  gap: clamp(24px, 12vw, 200px);
+  min-height: 0;
+  padding-top: 10px;
+}
+.novel-background {
   position: absolute;
   inset: 0;
-  z-index: 0;
-  background: linear-gradient(180deg, #14261e45, transparent 25%, transparent 80%, #101d184a);
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% center;
+  filter: brightness(.79);
 }
 .novel-portrait {
-  --portrait-height: min(68dvh, 740px);
-  --portrait-max-width: 32vw;
-  --portrait-fit-height: min(var(--portrait-height), calc(var(--portrait-max-width) / var(--portrait-max-aspect)));
-  position: absolute;
-  z-index: 1;
-  bottom: 10%;
-  left: 73%;
-  translate: -50% 0;
-  width: calc(var(--portrait-fit-height) * var(--portrait-aspect));
-  aspect-ratio: var(--portrait-aspect);
-}
-.novel-portrait[data-role="player"] {
-  --portrait-height: min(62dvh, 670px);
-  left: 49%;
-  bottom: 8%;
-  z-index: 2;
-}
-.novel-art[data-scene="plaza"] .novel-portrait[data-role="player"] { left: 45%; }
-.novel-portrait::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: 50%;
-  bottom: -1.4%;
-  width: var(--portrait-shadow-width);
-  translate: -50% 0;
-  height: 4.8%;
-  background: radial-gradient(ellipse, #3d291fb3, #3d291f55 42%, transparent 72%);
+  --portrait-max-width: min(37vw, 500px);
+  position: relative;
+  flex: none;
+  height: 100%;
+  max-height: min(71dvh, calc(var(--portrait-max-width) / var(--portrait-max-aspect)));
+  aspect-ratio: var(--portrait-max-aspect);
+  filter: drop-shadow(0 5px 14px #1b201a48);
 }
 .novel-portrait-frame {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 50%;
+  translate: -50% 0;
   overflow: hidden;
+  opacity: 0;
+  transition: opacity 230ms ease-in-out;
+  mask-image: linear-gradient(#000 91%, transparent);
 }
+.novel-portrait-frame[data-current="true"] { opacity: 1; }
 .novel-portrait-frame img {
   position: absolute;
   display: block;
@@ -69,7 +63,7 @@
   inset: 0;
   isolation: isolate;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   padding: max(16px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   pointer-events: none;
 }
@@ -91,12 +85,14 @@
 .novel-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .novel-scene[data-portrait-only] h2 { opacity: 0; }
 .novel-textbox {
+  grid-row: 3;
   align-self: end;
   justify-self: center;
   display: grid;
   gap: 12px;
   width: min(880px, 100%);
-  max-height: min(52dvh, 100%);
+  min-height: 0;
+  max-height: 43dvh;
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
@@ -113,22 +109,25 @@
 .novel-textbox .world-dialogue strong { color: #315440; }
 .novel-textbox .world-dialogue p { margin-top: 6px; font-size: clamp(16px, 2vw, 20px); }
 .novel-textbox button, .novel-textbox .world-choices a { min-height: 44px; }
-@media (max-width: 650px) {
-  .novel-scene:not([data-portrait-only]) .novel-art { transform: scale(1.08); }
-  .novel-portrait {
-    --portrait-height: 61dvh;
-    --portrait-max-width: 49vw;
-    left: 73%;
-  }
-  .novel-portrait[data-role="player"],
-  .novel-art[data-scene="plaza"] .novel-portrait[data-role="player"] {
-    --portrait-height: 56dvh;
-    left: 26%;
-  }
-  .novel-scene:not([data-portrait-only]) .novel-portrait { bottom: 28%; }
-  .novel-scene:not([data-portrait-only]) .novel-portrait[data-role="player"] { bottom: 26%; }
-  .novel-textbox { max-height: min(54dvh, 100%); }
+.novel-speaker { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
+.novel-utterance { display: grid; }
+.novel-utterance > span { grid-area: 1 / 1; white-space: pre-wrap; }
+.novel-type-space { visibility: hidden; }
+.novel-screen-reader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-@media (max-height: 480px) {
-  .novel-textbox { max-height: min(62dvh, 100%); }
+.novel-textbox .novel-reveal { min-height: 44px; padding: 0 5px; }
+.novel-reveal[hidden] { display: none; }
+@media (max-width: 760px) and (orientation: portrait),
+  (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .novel-portrait[data-role="player"] { display: none; }
+  .novel-portrait { --portrait-max-width: min(93vw, 560px); }
+  .novel-textbox { max-height: 42dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .novel-portrait-frame { transition: none; }
 }

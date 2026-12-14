@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, useAuth } from '../auth.jsx'
 import { animationAppearance } from './animationAppearance.js'
-import DialogueTheatre, { DialogueArt } from './DialogueTheatre.jsx'
+import DialogueTheatre, { DialogueArt, TypedDialogue } from './DialogueTheatre.jsx'
 import { CoinToast } from '../pages/CoinBadge.jsx'
 import { IconChat, IconCheck, IconChevron, IconCode, IconDown, IconPlay, IconTeach } from '../icons.jsx'
 import { Layout } from '../pages/Dashboard.jsx'
@@ -46,7 +46,7 @@ const ASSIGNMENT_CONSENT = (topic) => `開始「${topic}」？\n\n這是老師�
 
 // 對話裡的題目（老師抽考、驗收，阿棠的看完檢查）：選擇或是非題，點一下就作答。
 // 沿用觀念測驗的作答 API，所以也會記在觀念測驗的作答紀錄裡。
-function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
+function DialogueQuiz({ quiz, courseId, onActivity, onAnswered, paused, speaker }) {
   const q = quiz.question
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
@@ -83,7 +83,7 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered }) {
       {error && <p className="error" role="alert">{error}</p>}
       {result && (
         <div className="dialogue-quiz-result" data-correct={result.is_correct ? 'true' : 'false'} role="status">
-          <strong>{result.is_correct ? quiz.right : quiz.wrong}</strong>
+          <TypedDialogue speaker={speaker} text={result.is_correct ? quiz.right : quiz.wrong} paused={paused} />
           {!result.is_correct && result.answer_text && <p>正確答案：{result.answer_text}</p>}
           {result.explanation && <p className="muted">{result.explanation}</p>}
           <div className="dialogue-quiz-next">
@@ -111,6 +111,12 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   const [picking, setPicking] = useState(false)
   const [reaction, setReaction] = useState(null)
   const followUp = activityReturn && returnLine(activityReturn)
+  const speaker = picking || followUp ? scene.host : line.speaker
+  const spokenText = picking ? `你想上哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
+  const reactionText = !picking && !followUp && reaction && reaction.quiz === line.quiz
+    ? reaction.correct ? line.quiz.right : line.quiz.wrong
+    : null
+  const voicePaused = textHidden || suspended
   useEffect(() => {
     if (!focusOnEntry) return
     title.current.focus({ preventScroll: true })
@@ -139,12 +145,11 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         </div>
       </div>
       <div className="novel-textbox" id="novel-textbox" ref={textbox} hidden={textHidden}>
+      <div className="world-dialogue">
+        <TypedDialogue key={`${speaker}:${spokenText}`} speaker={cast[speaker].name} text={spokenText} paused={voicePaused} />
+      </div>
       {picking ? (
         <>
-          <div className="world-dialogue" aria-live="polite">
-            <strong>{cast[scene.host].name}</strong>
-            <p>你想上哪一門課？現在是「{switchCourse.currentLabel}」。</p>
-          </div>
           <div className="world-choices" aria-label="選擇課程">
             {switchCourse.options.map(({ value, label }) => (
               <button key={value} type="button" disabled={value === switchCourse.current}
@@ -157,12 +162,8 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         </>
       ) : (
       <>
-      <div className="world-dialogue" aria-live="polite">
-        <strong>{cast[line.speaker].name}</strong>
-        <p>{followUp ?? line.text}</p>
-      </div>
       {line.quiz && <DialogueQuiz key={line.quiz.question.question_id} quiz={line.quiz} courseId={courseId}
-        onActivity={onActivity} onAnswered={(quiz, result) => {
+        onActivity={onActivity} paused={voicePaused} speaker={cast[scene.host].name} onAnswered={(quiz, result) => {
           setReaction({ quiz, correct: result.is_correct })
           onQuizAnswered(quiz)
         }} />}
@@ -213,7 +214,8 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       </>
       )}
       </div>
-      <DialogueArt scene={scene} expression={expression} playerExpression={playerExpression} />
+      <DialogueArt scene={scene} expression={expression} playerExpression={playerExpression}
+        speaker={speaker} cue={reactionText ?? spokenText} paused={voicePaused} />
     </section>
   )
 }
