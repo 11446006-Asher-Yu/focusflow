@@ -30,14 +30,20 @@ const colorSamples = {
 const coatLight = 99
 const coatChroma = 41
 
-export const playerWalkColor = Object.fromEntries(Object.entries(colorSamples).map(([direction, { light, chroma }]) => [
-  direction,
-  light.map((value, index) => {
-    const brightness = coatLight / value
-    const saturation = coatChroma / (chroma[index] * brightness)
-    return `brightness(${brightness.toFixed(3)}) saturate(${saturation.toFixed(3)})`
-  }),
-]))
+const faceSamples = {
+  down: {
+    light: [157, 148, 144, 182, 181, 176, 178, 164, 162, 140, 138, 134, 135, 135, 134, 158, 154, 165, 153, 155, 147, 146, 149, 155],
+    red: [40, 40, 40, 45, 46, 45, 46, 42, 42, 40, 39, 34, 34, 30, 33, 41, 43, 47, 42, 40, 39, 39, 40, 41],
+  },
+  right: {
+    light: [142, 149, 141, 145, 152, 152, 148, 148, 149, 147, 144, 146, 148, 146, 150, 148, 164, 163, 150, 151, 146, 140, 134, 139],
+    red: [40, 41, 38, 39, 46, 44, 46, 45, 36, 36, 36, 37, 47, 47, 47, 47, 42, 41, 39, 38, 39, 38, 37, 36],
+  },
+  left: {
+    light: [147, 146, 146, 141, 171, 170, 165, 166, 169, 167, 162, 158, 172, 176, 165, 164, 161, 154, 148, 145, 163, 159, 157, 153],
+    red: [44, 46, 46, 46, 43, 43, 41, 41, 40, 40, 40, 40, 45, 46, 45, 43, 38, 38, 37, 37, 48, 47, 47, 46],
+  },
+}
 
 function blend(y, start, end) {
   const position = Math.max(0, Math.min(1, (y - start) / (end - start)))
@@ -49,6 +55,9 @@ export function gradePlayerWalkFrame(data, width, height, direction, frame) {
   const coatDelta = coatLight - light[frame]
   const hairDelta = 75 - hair[frame]
   const trouserDelta = 78 - trousers[frame]
+  const face = faceSamples[direction]
+  const skinDelta = face ? 155 - face.light[frame] : 0
+  const skinSaturation = face ? 41 / face.red[frame] : 1
   for (let y = 0; y < height; y++) {
     const row = y / height
     const coatTop = blend(row, .26, .44)
@@ -58,11 +67,17 @@ export function gradePlayerWalkFrame(data, width, height, direction, frame) {
     const end = (y + 1) * width * 4
     for (let pixel = y * width * 4; pixel < end; pixel += 4) {
       if (!data[pixel + 3]) continue
-      const gray = .213 * data[pixel] + .715 * data[pixel + 1] + .072 * data[pixel + 2]
-      // Keep dark ink lines anchored and preserve skin highlights as they cross the jacket.
+      const r = data[pixel], g = data[pixel + 1], b = data[pixel + 2]
+      const gray = .213 * r + .715 * g + .072 * b
+      const skin = face && (row < .43 || (row > .52 && row < .75))
+        ? blend(r, 108, 133) * blend(r - g, 12, 20) * blend(g - b, 6, 12) * (1 - blend(r - g, 59, 81))
+        : 0
+      // Keep the coat/hair grade out of the skin tones and keep dark ink lines anchored.
       const strength = Math.min(1, gray / 55, Math.max(0, (200 - gray) / 45))
       for (let channel = 0; channel < 3; channel++) {
-        data[pixel + channel] += strength * (delta + (data[pixel + channel] - gray) * (saturation - 1))
+        const chroma = data[pixel + channel] - gray
+        data[pixel + channel] += (1 - skin) * strength * (delta + chroma * (saturation - 1))
+          + skin * (skinDelta + chroma * (skinSaturation - 1))
       }
     }
   }

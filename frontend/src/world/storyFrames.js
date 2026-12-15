@@ -3,7 +3,6 @@ import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
 import playerIdleArt from './actors/player-idle.png'
 import { FRAME_COLUMNS, FRAME_ROWS, framePosition } from './storyMotion.js'
-import { playerWalkColor } from './playerWalkColor.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
 const nativeWalks = import.meta.glob('./actors/native-walks/*.webp', { eager: true, import: 'default', query: '?url' })
@@ -43,37 +42,7 @@ function nativeWalk(clip) {
   }
   // A decoded atlas uses about 26 MB. Retain the two most recently used directions.
   if (nativeImages.size >= 2) nativeImages.delete(nativeImages.keys().next().value)
-  const direction = clip.slice('walk-'.length)
-  const sheet = { ready: false }
-  sheet.loaded = gradeWalkInBackground(url, direction).then((image) => {
-    sheet.image = image
-    sheet.ready = true
-  }).catch(async () => {
-    const fallback = cachedImage(url)
-    await fallback.loaded
-    sheet.image = fallback.image
-    sheet.color = playerWalkColor[direction]
-    sheet.ready = true
-  })
-  sheet.loaded.catch(() => {})
-  nativeImages.set(url, sheet)
-  return sheet
-}
-
-function gradeWalkInBackground(url, direction) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./playerWalkColor.worker.js', import.meta.url), { type: 'module' })
-    worker.onmessage = ({ data }) => {
-      worker.terminate()
-      if (data.error) reject(new Error(data.error))
-      else resolve(data)
-    }
-    worker.onerror = (event) => {
-      worker.terminate()
-      reject(new Error(event.message))
-    }
-    worker.postMessage({ url: new URL(url, window.location.href).href, direction })
-  })
+  return cachedImage(url, nativeImages)
 }
 
 export function authoredStorySheet(motion, clip) {
@@ -198,7 +167,6 @@ export function paintStoryFrame(context, sheet, frame) {
     const drawnHeight = 533
     const drawnWidth = Math.round(width * drawnHeight / height)
     resizeFrame(context, 480, 600)
-    context.canvas.style.filter = ''
     context.drawImage(sheet.image, x, y, width, height, (480 - drawnWidth) / 2, 586 - drawnHeight, drawnWidth, drawnHeight)
     return
   }
@@ -206,7 +174,6 @@ export function paintStoryFrame(context, sheet, frame) {
   const height = sheet.image.height / FRAME_ROWS
   const { x, y } = framePosition(frame, width, height)
   resizeFrame(context, width, height)
-  context.canvas.style.filter = sheet.color?.[frame] ?? ''
   context.drawImage(sheet.image, x, y, width, height, 0, 0, width, height)
 }
 

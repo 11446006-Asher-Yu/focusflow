@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { DIRECTIONS_DRAWN, FRAME_HEIGHT, FRAME_WIDTH, SIGNATURE, STORY_FRAMES, previewClip, storyFrame } from './storyMotion.js'
 import { paintStoryFrame, storySheet } from './storyFrames.js'
 import './story-actor.css'
@@ -14,6 +14,16 @@ export default function StoryActor({
   const nativePlayer = nativeWalk && motion === 'player' && outfit?.style !== 'academy'
   const requestedClip = previewClip(facing, walking, action)
   const currentPose = useEffectEvent(() => ({ facing, walking, action, cue, outfit }))
+  const startWalk = useEffectEvent(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const sheet = storySheet(motion, `walk-${facing}`, outfit, nativeWalk)
+    const context = canvas.current.getContext('2d')
+    if (sheet.ready && context) paintStoryFrame(context, sheet, 0)
+  })
+
+  useLayoutEffect(() => {
+    if (motion === 'player' && walking && !isPreview) startWalk()
+  }, [motion, walking, facing, isPreview])
 
   useEffect(() => {
     if (!isPreview) return
@@ -107,7 +117,7 @@ export default function StoryActor({
       const frame = storyFrame(now - start)
       if (frame !== previousFrame) {
         const pose = currentPose()
-        if (pose.walking && !previousPose?.walking) walkStart = frame
+        if (pose.walking && (!previousPose?.walking || pose.facing !== previousPose.facing)) walkStart = frame
         const changed = !previousPose || pose.facing !== previousPose.facing || pose.walking !== previousPose.walking ||
           pose.action !== previousPose.action || pose.cue !== previousPose.cue || pose.outfit !== previousPose.outfit
         if (changed) {

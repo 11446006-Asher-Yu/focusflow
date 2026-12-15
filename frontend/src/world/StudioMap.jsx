@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
+import { storySheet } from './storyFrames.js'
 import { movementKey, pointOnMap } from './movement.js'
 import { ArtworkImage } from './StudioArtwork.jsx'
 import { ShopFurnitureImage } from './shopFurniture.jsx'
@@ -23,6 +24,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
   const path = useRef([])
   const physics = useMemo(() => studioFeet(layout.objects), [layout.objects])
   const [collisionNotice, setCollisionNotice] = useState('')
+  const appearance = useMemo(() => animationAppearance(outfit), [outfit])
 
   useEffect(() => {
     destination.current = null
@@ -38,6 +40,8 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     if (editable || paused) return
     let frame
     let last = performance.now()
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const strideReady = (facing) => reduceMotion.matches || storySheet('player', `walk-${facing}`, appearance, true).ready
     function move(now) {
       const next = destination.current
       const current = location.current
@@ -55,9 +59,11 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         const dy = steer.y / length * step / .63
         const facing = Math.abs(steer.x) > Math.abs(steer.y) ? steer.x < 0 ? 'left' : 'right' : steer.y < 0 ? 'up' : 'down'
         path.current = []
-        const end = { ...physics.slide(current, { x: dx, y: dy }), facing }
-        location.current = end
-        setPose(end)
+        if (strideReady(facing)) {
+          const end = { ...physics.slide(current, { x: dx, y: dy }), facing }
+          location.current = end
+          setPose(end)
+        }
       } else if (next) {
         const dx = next.x - current.x
         const dy = next.y - current.y
@@ -67,10 +73,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         const facing = Math.abs(dx) > Math.abs(dy * .63)
           ? dx < 0 ? 'left' : 'right'
           : dy < 0 ? 'up' : 'down'
-        const end = { ...physics.slide(current, { x: dx * fraction, y: dy * fraction }), facing }
-        location.current = end
-        setPose(end)
-        if (fraction === 1) destination.current = path.current.shift() ?? null
+        if (strideReady(facing)) {
+          const end = { ...physics.slide(current, { x: dx * fraction, y: dy * fraction }), facing }
+          location.current = end
+          setPose(end)
+          if (fraction === 1) destination.current = path.current.shift() ?? null
+        }
       }
       const moving = location.current.x !== current.x || location.current.y !== current.y
       if (moving !== motion.current) {
@@ -112,7 +120,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
       destination.current = null
       motion.current = false
     }
-  }, [editable, stick, physics, paused])
+  }, [editable, stick, physics, paused, appearance])
 
   function getPoint(event) {
     return pointOnMap({ x: event.clientX, y: event.clientY }, plane.current.getBoundingClientRect())
@@ -170,7 +178,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         )
       })}
       <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y) }}>
-        <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={animationAppearance(outfit)} preloadWalks nativeWalk />
+        <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={appearance} preloadWalks nativeWalk />
       </span>
       <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND}>
         <div className="studio-wall-tint" />
