@@ -179,3 +179,9 @@
   .novel-portrait-frame { transition: none; }
   .novel-portrait-frame[data-current="true"]:not(:only-child) { animation: none; }
 }
+
+/* 手機輸入鍵盤打開時：對話框抬到鍵盤上方，最高只用鍵盤上方剩下的空間 */
+.novel-textbox[data-keyboard] {
+  bottom: calc(var(--keyboard-inset, 0px) + 8px);
+  max-height: calc(var(--keyboard-room, 100dvh) - 16px);
+}

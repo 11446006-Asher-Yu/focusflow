@@ -143,6 +143,37 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
     textbox.current?.scrollTo({ top: 0 })
   }, [scene, line, focusOnEntry, followUp, active])
 
+  // 手機輸入鍵盤打開時（只縮小 visual viewport、不縮版面），對話框跟著抬到鍵盤上方，
+  // 高度也限制在鍵盤上方剩下的空間，正在輸入的欄位捲進對話框可見範圍
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const box = textbox.current
+    if (!viewport || !box) return
+    let frame
+    function fit() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const keyboard = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop))
+        const typing = keyboard > 80 && box.contains(document.activeElement)
+        box.toggleAttribute('data-keyboard', typing)
+        box.style.setProperty('--keyboard-inset', typing ? `${keyboard}px` : '0px')
+        box.style.setProperty('--keyboard-room', typing ? `${Math.round(viewport.height)}px` : '100dvh')
+        if (typing) document.activeElement.scrollIntoView({ block: 'nearest' })
+      })
+    }
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    box.addEventListener('focusin', fit)
+    box.addEventListener('focusout', fit)
+    return () => {
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+      box.removeEventListener('focusin', fit)
+      box.removeEventListener('focusout', fit)
+    }
+  }, [])
+
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
   const outcome = activityReturn
     ? activityReturn.outcome

@@ -246,7 +246,7 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>
       </div>
       <span className="muted small-inline">{text.length}／{max} 字{status.remaining === 0 && '　今天的提問次數已用完'}
-        {user?.role === 'student' && '　・老師可以看到提問與 AI 的回答（不會顯示你的姓名）'}</span>
+        {user?.role === 'student' && !speaker && '　・老師可以看到提問與 AI 的回答（不會顯示你的姓名）'}</span>
       {showStarters && topics?.length > 0 && !text && (
         <div className="chips">
           <span className="muted small-inline">不知道從哪問起？</span>
