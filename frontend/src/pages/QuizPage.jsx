@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { fmtTime } from '../labels.js'
+import { fmtTime, stripCitations } from '../labels.js'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
 
@@ -318,10 +318,10 @@ export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer, inDia
         ))}
         {inDialogue && items.length > 1 && <div className="row-actions">
           <button type="button" className="ghost" disabled={questionIndex === 0}
-            onClick={() => setQuestionIndex((i) => i - 1)}>上一題</button>
+            onClick={() => { setQuestionIndex((i) => i - 1); onAnswer?.(null) }}>上一題</button>
           <span className="muted small">{questionIndex + 1}／{items.length}</span>
           <button type="button" className="ghost" disabled={questionIndex === items.length - 1}
-            onClick={() => setQuestionIndex((i) => i + 1)}>下一題</button>
+            onClick={() => { setQuestionIndex((i) => i + 1); onAnswer?.(null) }}>下一題</button>
         </div>}
       </section>
       {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
@@ -396,10 +396,11 @@ function QuizItem({ q, n, onPlay, onAnswer }) {
           {result.score !== null && <span className="small-inline">　AI 評分 {result.score} 分</span>}
           {result.feedback && <p className="small">{result.feedback}</p>}
           <p className="small"><span className="muted">{q.qtype === 'short' ? '參考答案：' : '正確答案：'}</span>{result.answer_text}</p>
-          {result.explanation && <p className="small"><span className="muted">解析：</span>{result.explanation}</p>}
+          {stripCitations(result.explanation) && <p className="small"><span className="muted">解析：</span>{stripCitations(result.explanation)}</p>}
           {clip(result) && (
-            <button type="button" className="linkish" onClick={() => onPlay(clip(result))}>
-              ▶ 回去看：{result.video_title} {fmtTime(result.start_sec)}
+            <button type="button" className="linkish" onClick={() => onPlay(clip(result))}
+                    title={result.video_title} aria-label={`回去看影片「${result.video_title}」${fmtTime(result.start_sec)} 的片段`}>
+              ▶ 回去看影片 {fmtTime(result.start_sec)}
             </button>
           )}
         </div>

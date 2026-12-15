@@ -14,7 +14,7 @@ import WorldActivities from './WorldActivities.jsx'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 import { fitLine, getScene, getStep } from './story.js'
 import { returnLine, topicLine } from './dialogueTopics.js'
-import { fmtTime } from '../labels.js'
+import { fmtTime, stripCitations } from '../labels.js'
 import { announceReward } from '../coins.js'
 import './world.css'
 import './map-controls.css'
@@ -46,10 +46,21 @@ const ACTIVITY_ICONS = { video: IconPlay, ask: IconChat, teach: IconTeach, quiz:
 const ACTIVITY_SCENES = { ask: 'library', video: 'library', quiz: 'studio', practice: 'studio', teach: 'plaza' }
 const ACTIVITY_LINES = {
   ask: '想問什麼？用你的話說，我陪你找課程裡有關的地方。',
-  video: '我把影片找出來了。看到想多聊的地方，再告訴我。',
+  video: '我把影片找出來了。看到想多聊的地方，回來找我聊。',
   quiz: '來，我們一題一題看。先想想你會怎麼選。',
   practice: '試試你的做法。把查詢寫下來，我們一起看結果。',
   teach: '換你跟我說吧。先挑一個主題，或接著上次沒講完的地方。',
+}
+// 在對話框裡作答後，主持人直接用對話回應（大字），下面的方框只放答案、解析和影片
+const ACTIVITY_REACTIONS = {
+  quiz: {
+    done: '對，就是這樣！把你剛才判斷的那個條件記下來，下一題也用得上。',
+    wrong: '差一點。這題很多人都會選錯，你先看看下面的解析，再回影片那段對照一下。',
+  },
+  practice: {
+    done: '跑出來了！換一組資料再試一次，看看你的做法是不是一樣站得住。',
+    wrong: '結果跟預期不太一樣。別急，先挑一筆資料手算，看看差在第幾步。',
+  },
 }
 
 // 對話裡的題目（老師抽考、驗收，阿棠的看完檢查）：選擇或是非題，點一下就作答。
@@ -99,15 +110,15 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
       {error && <p className="error" role="alert">{error}</p>}
       {result && (
         <div ref={resultBox} className="dialogue-quiz-result" data-correct={result.is_correct ? 'true' : 'false'} role="status">
-          <TypedDialogue speaker={speaker} text={result.is_correct ? quiz.right : quiz.wrong} paused={paused} />
+          <strong>{result.is_correct ? '答對了' : '還不對'}</strong>
           {!result.is_correct && result.answer_text && <p>正確答案：{result.answer_text}</p>}
-          {result.explanation && <p className="muted">{result.explanation}</p>}
+          {stripCitations(result.explanation) && <p className="muted">解析：{stripCitations(result.explanation)}</p>}
           <div className="dialogue-quiz-next">
             {result.video_id && (
               <button type="button" className="linkish" onClick={() => onActivity('video', {
                 id: 'video', clip: { video_id: result.video_id, video_title: result.video_title, start_sec: start },
-              })}>
-                看影片解說（{result.video_title} {fmtTime(start)}）
+              })} title={result.video_title} aria-label={`看影片「${result.video_title}」${fmtTime(start)} 的解說`}>
+                ▶ 看影片解說 {fmtTime(start)}
               </button>
             )}
             {!result.is_correct && quiz.wrongActivity && (
@@ -122,7 +133,7 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
 }
 
 function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose, switchCourse,
-  onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, active, children }) {
+  onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, active, liveOutcome, children }) {
   const title = useRef(null)
   const textbox = useRef(null)
   const [textHidden, setTextHidden] = useState(false)
@@ -131,7 +142,8 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   const [confirmAssignment, setConfirmAssignment] = useState(null)
   const followUp = activityReturn && returnLine(activityReturn)
   const speaker = active || picking || followUp ? scene.host : line.speaker
-  const spokenText = active ? ACTIVITY_LINES[active] : picking
+  const liveLine = active && liveOutcome?.id === active && ACTIVITY_REACTIONS[active]?.[liveOutcome.outcome]
+  const spokenText = active ? liveLine || ACTIVITY_LINES[active] : picking
     ? `要換到哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
   const reactionText = !active && !picking && !followUp && reaction && reaction.quiz === line.quiz
     ? reaction.correct ? line.quiz.right : line.quiz.wrong
@@ -197,7 +209,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       </div>
       <div className="novel-textbox" data-learning={active ?? undefined} id="novel-textbox" ref={textbox} hidden={textHidden}>
       <div className="world-dialogue">
-        <TypedDialogue key={`${speaker}:${spokenText}`} speaker={cast[speaker].name} text={spokenText} paused={voicePaused} />
+        <TypedDialogue key={`${speaker}:${reactionText ?? spokenText}`} speaker={cast[speaker].name} text={reactionText ?? spokenText} paused={voicePaused} />
       </div>
       {children}
       <div className="novel-story-options" hidden={Boolean(active)}>
@@ -266,7 +278,10 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         </div>
       )}
       <div className="world-choices" aria-label="對話選項">
-        {line.choices.map(({ label, scene: destination, step }) => destination
+        {line.choices.map(({ label: rawLabel, scene: destination, step }) => ({
+          // 題目答完以後，「先不答」就不合理了
+          label: reactionText ? rawLabel.replace(/^先不答，/, '') : rawLabel, destination, step,
+        })).map(({ label, destination, step }) => destination
           ? <Link key={label} to={sceneLink(destination, step)} onClick={() => onBranch(null)}>{label}<IconChevron size={16} /></Link>
           : <button key={label} type="button" onClick={() => onBranch(step)}>{label}<IconChevron size={16} /></button>)}
         {line.step && line.step !== 'arrival' && line.step !== 'opening'
@@ -470,6 +485,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const [actionState, setActionState] = useState(null)
   const [branch, setBranch] = useState(null)
   const [activityReturn, setActivityReturn] = useState(null)
+  const [liveOutcome, setLiveOutcome] = useState(null)      // 對話框裡剛作答的結果，讓主持人當場回應
+  useEffect(() => { setLiveOutcome(null) }, [active])
   const activityEntry = useRef(null)
   const toolbar = useRef(null)
   const menuButton = useRef(null)
@@ -653,12 +670,13 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         line={showDialogue ? shownLine : dialogueScene.steps.arrival} cast={cast} activities={activities} onAction={runAction}
         onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState} focusOnEntry={!active}
         onActivity={open} onClose={closeDialogue} active={active}
-        activityReturn={activityReturn}
+        activityReturn={activityReturn} liveOutcome={liveOutcome}
         onBranch={(step) => { setActivityReturn(null); setBranch(step ? { sceneId: scene.id, step } : null) }}>
           {courseId && (courseId !== 'all' || world.courses) && <WorldActivities active={active} opened={opened} courseId={courseId} courses={world.courses} firstVideo={world.resources.video}
             visitKey={visitKey} onClose={close} launch={launch} speaker={cast[dialogueScene.host].name}
             onOutcome={(id, outcome) => {
-              if (activityEntry.current?.id === id) activityEntry.current.outcome = outcome
+              setLiveOutcome(outcome ? { id, outcome } : null)
+              if (outcome && activityEntry.current?.id === id) activityEntry.current.outcome = outcome
             }} />}
       </SceneDialogue>}
       {user.role === 'student' && (showDialogue || active) && <CoinToast />}

@@ -199,7 +199,7 @@ export default function WorldActivities({ active, opened, courseId, courses, fir
             {cid
               ? <ActivityBody key={cid} id={id} courseId={cid} visitKey={keyOf(cid)} active={active === id && !openingCitation} onPlayClip={playClip}
                   firstVideo={all ? course.resources.video : firstVideo} launch={launch} speaker={speaker}
-                  onOutcome={(outcome) => onOutcome?.(id, outcome === 'wrong' ? 'wrong' : 'done')} />
+                  onOutcome={(outcome) => onOutcome?.(id, outcome == null ? null : outcome === 'wrong' ? 'wrong' : 'done')} />
               : <CoursePicker courses={eligible(id)} onPick={(next) => pick(id, next)} />}
           </div>
         )

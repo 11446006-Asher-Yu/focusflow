@@ -68,11 +68,11 @@ export const SCENES = [
       },
       example: {
         speaker: 'teacher', expression: 'gesture', playerExpression: 'think',
-        text: '那就先把講義闔上。想一件你自己遇過的事，告訴我原本卡在哪裡，換了做法以後又怎麼樣。你如果得先解釋五個名詞，這個例子就得再挑。',
+        text: '那就先把講義闔上。你在心裡想一件自己遇過的事：原本卡在哪裡？換了做法以後又怎麼樣？如果得先解釋五個名詞才講得清楚，這個例子就再換一個。想好了，去廣場講給小傅聽，我等你回來。',
         choices: [
+          { label: '去廣場講給小傅聽', scene: 'plaza' },
           { label: '去圖書館找阿棠找影片', scene: 'library', step: 'source', needs: ['video'] },
           { label: '我想先做一題', step: 'practice', needs: ['quiz', 'practice'] },
-          { label: '去廣場找小傅練習', scene: 'plaza', onlyWithout: ['video', 'quiz', 'practice'] },
         ],
       },
       practice: {

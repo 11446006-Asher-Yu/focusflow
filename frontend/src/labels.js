@@ -12,6 +12,14 @@ export const SPEECH_LANGUAGE_HINT = {
 export const SEGMENT_LANGUAGE = { zh: '中', en: '英', other: '其他' }
 
 // 秒數 → mm:ss 或 h:mm:ss
+// AI 產生的解析常帶「根據片段[9]，」這類內部引用編號，學生看不懂，顯示時拿掉
+export function stripCitations(text) {
+  return String(text ?? '')
+    .replace(/(根據|依據|參考)?\s*片段\s*[\[［]\s*\d+(\s*[,，、]\s*\d+)*\s*[\]］]\s*[，,、：:]?\s*/g, '')
+    .replace(/\s*[\[［]\s*\d+(\s*[,，、]\s*\d+)*\s*[\]］]/g, '')
+    .trim()
+}
+
 export function fmtTime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0))
   const h = Math.floor(s / 3600)
