@@ -59,11 +59,23 @@ export function createFeetWorld({ aspect, boundary, obstacles = [], radius = .65
     let point = from
     // Substeps and swept segments also protect against a resumed tab tunnelling through thin objects.
     const steps = Math.max(1, Math.ceil(Math.hypot(delta.x, delta.y / aspect) / .3))
+    const du = delta.x / steps, dv = delta.y / steps / aspect     // 換成等比例座標再轉角度
     for (let i = 0; i < steps; i++) {
+      const before = point
       const x = { x: point.x + delta.x / steps, y: point.y }
       if (clear(point, x)) point = x
       const y = { x: point.x, y: point.y + delta.y / steps }
       if (clear(point, y)) point = y
+      if (point.x !== before.x || point.y !== before.y) continue
+      // 先用小步直直貼近牆（不會被推往旁邊）
+      const close = [.5, .25, .125].map((k) => ({ x: point.x + delta.x / steps * k, y: point.y + delta.y / steps * k })).find((c) => clear(point, c))
+      if (close) { point = close; continue }
+      // 已經貼著牆還被擋：多半是斜的牆，試著偏一點角度沿著牆滑過去
+      for (const turn of [Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3]) {
+        const scale = Math.cos(turn), c = Math.cos(turn), s = Math.sin(turn)
+        const candidate = { x: point.x + (du * c - dv * s) * scale, y: point.y + (du * s + dv * c) * scale * aspect }
+        if (clear(point, candidate)) { point = candidate; break }
+      }
     }
     return { ...from, ...point }
   }

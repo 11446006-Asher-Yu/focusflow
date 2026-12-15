@@ -3,7 +3,7 @@ import test from 'node:test'
 import { walkingPose, WALK_CADENCE } from '../character/avatarGait.js'
 import {
   advanceTo, avatarSpanOnMap, clampZoom, fitMapCamera, footfallsOnMap, keepPersonalSpace, MAP_ZOOM, movementKey, nearbyScene,
-  PERSONAL_SPACE, playerGaitOnMap,
+  PERSONAL_SPACE, playerGaitOnMap, residentMayStep,
   pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward, WALK_SPEEDS,
 } from './movement.js'
 import { SCENES } from './story.js'
@@ -217,4 +217,24 @@ test('the player stops beside a resident instead of standing on them, and can st
   const inside = { x: 49.5, y: 50, facing: 'left' }
   assert.equal(keepPersonalSpace(inside, { x: 49, y: 50, facing: 'left' }, [npc]).x, 49)
   assert.equal(nearbyScene(outside, [{ id: 'npc', npc }])?.id, 'npc')
+})
+
+test('walking into a resident at an angle slides around them; a head-on route steps aside', () => {
+  const npc = { x: 50, y: 70 }
+  const from = { x: 50 - PERSONAL_SPACE - .05, y: 69, facing: 'right' }
+  const slid = keepPersonalSpace(from, { x: from.x + .5, y: 68.4, facing: 'right' }, [npc])
+  assert.notDeepEqual([slid.x, slid.y], [from.x, from.y])
+  const gap = (p) => Math.hypot(p.x - npc.x, (p.y - npc.y) / (1672 / 941))
+  assert(gap(slid) >= PERSONAL_SPACE - 1e-6)
+  const ahead = { x: 50 - PERSONAL_SPACE - .05, y: 70, facing: 'right' }
+  const stepped = keepPersonalSpace(ahead, { x: ahead.x + .4, y: 70, facing: 'right' }, [npc], undefined, { detour: true })
+  assert(Math.abs(stepped.y - 70) > .05)
+  assert(gap(stepped) >= PERSONAL_SPACE - 1e-6)
+})
+
+test('a resident waits instead of walking through the player', () => {
+  const player = { x: 50, y: 70 }
+  assert.equal(residentMayStep({ x: 49, y: 70 }, { x: 49.2, y: 70 }, player), false)
+  assert.equal(residentMayStep({ x: 49, y: 70 }, { x: 48.8, y: 70 }, player), true)
+  assert.equal(residentMayStep({ x: 40, y: 70 }, { x: 40.2, y: 70 }, player), true)
 })

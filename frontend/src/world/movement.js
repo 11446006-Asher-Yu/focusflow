@@ -115,11 +115,48 @@ export function pointOnMap({ x, y }, rect) {
 }
 
 // 人物之間保留一點距離：往 NPC 身上走時停在旁邊，不會疊在一起；往外走不受影響
-export const PERSONAL_SPACE = 2.4
-export function keepPersonalSpace(current, next, people, radius = PERSONAL_SPACE) {
-  const gap = (point, person) => Math.hypot(person.x - point.x, (person.y - point.y) / ASPECT)
-  const blocked = people.some((person) => gap(next, person) < radius && gap(next, person) < gap(current, person))
-  return blocked ? { ...current, facing: next.facing ?? current.facing } : next
+// 人和人之間的距離（以地圖寬度 % 計，y 先換算成同樣的單位）：兩人中心相距這麼近才擋住，約等於肩碰肩
+export const PERSONAL_SPACE = 1.1
+const personGap = (point, person) => Math.hypot(person.x - point.x, (person.y - point.y) / ASPECT)
+
+// 撞到人時沿著對方「繞」過去：去掉朝對方前進的那一段，只留側向的移動。
+// detour：正面直直撞上時，往旁邊讓一步繞過去（走路線時用；目的地就是那個人時不繞）。
+export function keepPersonalSpace(current, next, people, radius = PERSONAL_SPACE, { detour = false, clear = walkable } = {}) {
+  const facing = next.facing ?? current.facing
+  const stay = { ...current, facing }
+  let point = next
+  for (const person of people) {
+    const gap = personGap(point, person)
+    if (gap >= radius || gap >= personGap(current, person)) continue
+    // 換成等比例座標 (u, v) 計算
+    const nu = current.x - person.x, nv = (current.y - person.y) / ASPECT
+    const length = Math.hypot(nu, nv) || 1
+    const n = { u: nu / length, v: nv / length }
+    const d = { u: point.x - current.x, v: (point.y - current.y) / ASPECT }
+    const inward = d.u * n.u + d.v * n.v
+    let side = { u: d.u - inward * n.u, v: d.v - inward * n.v }
+    const step = Math.hypot(d.u, d.v)
+    if (Math.hypot(side.u, side.v) < step * .25) {
+      if (!detour) return stay
+      // 正面撞上：往順手的那一側讓開（以移動方向的左右判斷，沒有偏向就往右）
+      const turn = d.u * n.v - d.v * n.u >= 0 ? 1 : -1
+      side = { u: -n.v * turn * step, v: n.u * turn * step }
+    }
+    let u = nu + side.u, v = nv + side.v
+    const reach = Math.hypot(u, v)
+    if (reach < radius) { u *= radius / (reach || 1); v *= radius / (reach || 1) }
+    point = { ...point, x: person.x + u, y: person.y + v * ASPECT }
+  }
+  if (point === next) return next
+  if (people.some((person) => personGap(point, person) < radius - 1e-6 && personGap(point, person) < personGap(current, person))) return stay
+  return clear(point) && segmentWalkable(current, point) ? { ...point, facing } : stay
+}
+
+// NPC 的腳步：下一步會撞到玩家就先停下來等（不會穿過玩家）
+export function residentMayStep(now, next, player, radius = PERSONAL_SPACE) {
+  if (!player) return true
+  const ahead = personGap(next, player)
+  return ahead >= radius || ahead >= personGap(now, player)
 }
 
 export function nearbyScene(position, scenes) {

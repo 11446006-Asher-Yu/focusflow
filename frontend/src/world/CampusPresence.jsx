@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { animationAppearance } from './animationAppearance.js'
 import { groundScale } from './movement.js'
+import { groundDepth } from './campusGeometry.js'
 import StoryActor from './StoryActor.jsx'
 
 const REFRESH_MS = 3000
@@ -40,7 +41,7 @@ export default function CampusPresence({ player, moving }) {
   return people.map((person) => (
     <span key={person.user_id} className="world-resident campus-peer"
       style={{ '--map-x': `${person.x}%`, '--map-y': `${person.y}%`,
-        '--ground-scale': groundScale(person.y), zIndex: Math.floor(person.y) }}>
+        '--ground-scale': groundScale(person.y), zIndex: Math.floor(groundDepth(person) * 10) }}>
       <span className="world-actor-motion">
         <StoryActor motion="player" facing={person.facing} walking={person.walking} outfit={animationAppearance(person.animation)} />
       </span>

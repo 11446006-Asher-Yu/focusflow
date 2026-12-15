@@ -180,7 +180,7 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         return (
           <button type="button" key={item.id} className="studio-object" data-kind={item.kind}
             data-selected={item.id === selected} style={{ left: item.x + '%', top: item.y + '%',
-              zIndex: item.kind === 'rug' ? 2 : Math.round(item.y) }}
+              zIndex: item.kind === 'rug' ? 2 : Math.round(item.y * 10) }}
             aria-label={work?.title ?? item.title ?? FURNITURE[item.kind]?.label ?? '家具'} onPointerDown={(event) => grab(event, item)}
             onPointerMove={pull} onLostPointerCapture={() => { drag.current = null }}
             onClick={() => { if (editable) onSelect(item.id); else if (work) onDetails(work) }}
@@ -191,10 +191,10 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
           </button>
         )
       })}
-      <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y) }}>
+      <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y * 10) }}>
         <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking} outfit={appearance} preloadWalks nativeWalk />
       </span>
-      <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND}>
+      <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND} depthScale={10}>
         <div className="studio-wall-tint" />
       </MapForeground>
       {collisionNotice && <p className="studio-collision-notice" role="status">{collisionNotice}</p>}

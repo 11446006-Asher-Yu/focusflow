@@ -7,10 +7,10 @@ import { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import campusMap from './maps/campus-v2.png'
 import MapForeground from './MapForeground.jsx'
-import { CAMPUS_FOREGROUND } from './campusGeometry.js'
+import { CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
 import {
   advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, keepPersonalSpace, movementKey,
-  nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
+  nearbyScene, pointOnMap, residentMayStep, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
@@ -18,12 +18,14 @@ import { sfx } from '../audio/index.js'
 
 const PLACE_SOUND = { notice: 'paper', gallery: 'reveal', mail: 'mailbox', door: 'door' }
 
-const POINTS = [...SCENES, ...CAMPUS_PLACES]
-const RESIDENT_SPOTS = SCENES.map((place) => place.npc)
-const spaced = (current, next) => keepPersonalSpace(current, next, RESIDENT_SPOTS)
+// NPC 目前站的位置（ResidentAvatars 每一格更新）：玩家的碰撞、對話距離都用這個，不再用固定的家
+const residentsNow = new Map()
+const residentSpots = () => SCENES.map((place) => residentsNow.get(place.id) ?? place.npc)
+const livePoints = () => [...SCENES.map((place) => ({ ...place, npc: residentsNow.get(place.id) ?? place.npc })), ...CAMPUS_PLACES]
+const spaced = (current, next, options) => keepPersonalSpace(current, next, residentSpots(), undefined, options)
 
 function markerStyle({ x, y }) {
-  return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(y) }
+  return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(groundDepth({ x, y }) * 10) }
 }
 
 // 地點招牌被畫面左右邊緣切到一部分時往內推，文字不會只露出一半（整塊都在畫面外就不推）
@@ -45,18 +47,29 @@ function arrivalAt(scene, previous, visitKey) {
   return spawnAt(scene)
 }
 
-const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth, nearbyId }) {
-  const [elapsed, setElapsed] = useState(0)
+const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth, nearbyId, player }) {
+  const [, setFrame] = useState(0)
+  const clocks = useRef({})              // 每位 NPC 自己的時間：被玩家擋住時暫停，等玩家讓開再走
+  const waiting = useRef({})
+  const spans = useRef({})
+  spans.current = Object.fromEntries(SCENES.map((place) => [place.id, avatarSpanOnMap(followWidth, actorWidth, place.npc.y)]))
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let frame
     let previous
-    let elapsed = 0
     function advance(now) {
       if (previous !== undefined) {
-        elapsed += Math.min(now - previous, 50) / 1000
-        setElapsed(elapsed)
+        const step = Math.min(now - previous, 50) / 1000
+        for (const place of SCENES) {
+          const time = clocks.current[place.id] ?? 0
+          const here = residentPose(place, time, 0, spans.current[place.id])
+          const next = residentPose(place, time + step, 0, spans.current[place.id])
+          const free = residentMayStep(here, next, player.current)
+          if (free) clocks.current[place.id] = time + step
+          waiting.current[place.id] = !free
+        }
+        setFrame((frame) => frame + 1)
       }
       previous = now
       frame = requestAnimationFrame(advance)
@@ -65,8 +78,8 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
       cancelAnimationFrame(frame)
       previous = undefined
       if (reduced.matches) {
-        elapsed = 0
-        setElapsed(0)
+        clocks.current = {}
+        setFrame((frame) => frame + 1)
       } else if (!document.hidden) {
         frame = requestAnimationFrame(advance)
       }
@@ -79,11 +92,18 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
       reduced.removeEventListener('change', syncMotion)
       document.removeEventListener('visibilitychange', syncMotion)
     }
-  }, [])
+  }, [player])
+
+  useEffect(() => () => residentsNow.clear(), [])
 
   return SCENES.map((place) => {
-    const avatarSpan = avatarSpanOnMap(followWidth, actorWidth, place.npc.y)
-    const pose = residentPose(place, elapsed, 0, avatarSpan)
+    let pose = residentPose(place, clocks.current[place.id] ?? 0, 0, spans.current[place.id])
+    if (waiting.current[place.id]) {      // 停下來等：轉頭看玩家
+      const dx = player.current.x - pose.x, dy = player.current.y - pose.y
+      pose = { ...pose, walking: false, action: undefined,
+        facing: Math.abs(dx) > Math.abs(dy) * .6 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up') }
+    }
+    residentsNow.set(place.id, { x: pose.x, y: pose.y })
     return (
       <span key={place.id} className="world-resident" style={markerStyle(pose)} aria-hidden="true">
         <span className="world-actor-motion">
@@ -119,7 +139,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const zoomLevel = useRef(zoom)
   const pinch = useRef(null)
   const justPinched = useRef(false)
-  const interaction = nearbyScene(position, POINTS)
+  const interaction = nearbyScene(position, livePoints())
   const nearbyId = interaction?.id ?? null
   useEffect(() => {                                                  // 走路時的輕腳步聲
     if (!walking) return undefined
@@ -192,7 +212,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     updatePosition(spaced(player.current, walk(player.current, [...new Set(held.current.values())], .035, pace)))
   }, [cancelRoute, pace, updatePosition])
 
-  const talk = useCallback((target = nearbyScene(player.current, POINTS)) => {
+  const talk = useCallback((target = nearbyScene(player.current, livePoints())) => {
     if (!target) return
     held.current.clear()
     cancelRoute()
@@ -323,8 +343,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         updatePosition(spaced(player.current, walk(player.current, [...new Set(held.current.values())], seconds, pace)))
       } else if (target) {
         const step = advanceTo(player.current, target, seconds, pace)
-        const next = spaced(player.current, step)
-        const blocked = next !== step          // 走到 NPC 旁邊就停下，當作抵達
+        // 路上有人就從旁邊繞過去；目的地本身就在某人旁邊時，走到他身邊就停下，當作抵達
+        const meeting = residentSpots().some((person) => Math.hypot(person.x - target.x, (person.y - target.y) / (1672 / 941)) < 2.6)
+        const next = spaced(player.current, step, { detour: !meeting })
+        const tried = step.x !== player.current.x || step.y !== player.current.y
+        const stuck = tried && next.x === player.current.x && next.y === player.current.y
+        const blocked = meeting ? next !== step : stuck
         if (blocked) route.current = [target]
         updatePosition(next)
         if (blocked || (next.x === target.x && next.y === target.y)) {
@@ -401,12 +425,12 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         </button>)}
         <CampusPresence player={player} moving={motion} />
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
-        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} />
+        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} player={player} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks nativeWalk />
         </span>
-        <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} />
+        <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} depthScale={10} />
         </div>
         <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapThrough} />
       </div>

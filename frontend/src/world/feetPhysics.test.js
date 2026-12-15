@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createFeetWorld, polygon, rectangle } from './feetPhysics.js'
-import { campusFeet, CAMPUS_FOREGROUND } from './campusGeometry.js'
+import { campusFeet, CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import { SCENES } from './story.js'
 import { freeFurniturePosition, placementIssue, studioFeet } from './studioGeometry.js'
@@ -33,11 +33,19 @@ test('all new campus facilities and residents remain reachable from the entrance
     assert(campusFeet.walkable(place.npc), place.id)
     assert(campusFeet.route(start, place.npc).length, place.id)
   }
-  assert(!campusFeet.walkable({ x: 18, y: 58 }), 'noticeboard base is solid')
+  assert(!campusFeet.walkable({ x: 18, y: 56 }), 'noticeboard base is solid')
+  assert(campusFeet.walkable({ x: 17.5, y: 59.5 }), 'paving right in front of the noticeboard is open')
+  assert(!campusFeet.walkable({ x: 66, y: 27.5 }), 'library flowerbed is solid')
+  assert(!campusFeet.walkable({ x: 3.2, y: 96.5 }), 'tree trunks are solid')
+  assert(campusFeet.walkable({ x: 79, y: 33 }), 'library stairs are walkable')
+  assert(!campusFeet.walkable({ x: 73.3, y: 32 }), 'library balustrade is solid')
+  assert(campusFeet.walkable({ x: 30, y: 80 }), 'lawns are walkable')
   assert(campusFeet.walkable({ x: 18, y: 49 }), 'noticeboard roof does not become an air wall')
   assert(!campusFeet.walkable({ x: 49, y: 51 }), 'display table is solid')
   assert(campusFeet.walkable({ x: 49, y: 67 }), 'plaza center remains open')
-  assert(CAMPUS_FOREGROUND.some((layer) => layer.id === 'noticeboard' && layer.depth === 61))
+  assert(CAMPUS_FOREGROUND.some((layer) => layer.id === 'noticeboard' && layer.depth === 57.5))
+  assert.equal(groundDepth({ x: 79, y: 28.9 }) > CAMPUS_FOREGROUND.find((layer) => layer.id === 'library').depth, true, 'on the library stairs the player is drawn in front of the library')
+  assert.equal(groundDepth({ x: 50, y: 31 }), 31)
 })
 
 test('studio floor follows perspective and a moved desk updates collision immediately', () => {
@@ -71,4 +79,18 @@ test('placement protects door, floor and other furniture; repeated additions fin
   const next = freeFurniturePosition([desk], { ...desk, id: 'two' })
   assert(next)
   assert.equal(placementIssue([desk], next), null)
+})
+
+test('walking straight into a slanted wall slides along it instead of sticking', () => {
+  const world = createFeetWorld({ aspect: 1, boundary: polygon([[0,0],[100,0],[100,100],[0,100]]),
+    obstacles: [{ id: 'rail', points: polygon([[40,20],[44,20],[54,80],[40,80]]) }], radius: .5 })
+  let point = { x: 47, y: 30 }
+  for (let i = 0; i < 40; i++) point = world.slide(point, { x: 0, y: .5 })
+  assert(point.y > 36, `moved down to ${point.y}`)
+  assert(world.walkable(point))
+  const flat = createFeetWorld({ aspect: 1, boundary: polygon([[0,0],[100,0],[100,100],[0,100]]),
+    obstacles: [{ id: 'wall', points: rectangle(50, 60, 40, 10) }], radius: .5 })
+  let still = { x: 50, y: 49.4 }
+  for (let i = 0; i < 20; i++) still = flat.slide(still, { x: 0, y: .5 })
+  assert(Math.abs(still.x - 50) < .15, 'a flat wall does not push the player sideways')
 })
