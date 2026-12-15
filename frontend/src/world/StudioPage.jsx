@@ -186,6 +186,7 @@ export default function StudioPage() {
   const [reload, setReload] = useState(0)
   const [expanded, setExpanded] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)   // 全螢幕時面板可收合成標題列，露出後面的房間
   const fullscreenButton = useRef(null)
   const ownedFurniture = useOwnedFurniture(!ownerId && user?.role === 'student')   // 只有自己的工作室需要
   const grid = useRef(null)
@@ -251,15 +252,24 @@ export default function StudioPage() {
     let device = phone.matches
     let zoom = null
     let saveTimer
-    let reserve = 0          // 電腦版右側面板打開時，房間只用面板左邊的空間，家具才不會被面板蓋住
-    const range = () => studioZoomRange({ width: node.clientWidth - reserve, height: node.clientHeight }, phone.matches)
+    const page = node.closest('.studio-page')
+    let dragStart = null      // 拖曳家具時暫時隱藏浮在地圖上的面板，放開後再出現
+    const range = () => studioZoomRange({ width: node.clientWidth, height: node.clientHeight }, phone.matches)
     function setZoom(next) {
       wanted = clampStudioZoom(next, range())
       clearTimeout(saveTimer)
       saveTimer = setTimeout(() => { try { localStorage.setItem(storeKey(), String(wanted)) } catch { /* 無法儲存時仍可縮放 */ } }, 250)
     }
-    function press(event) { if (event.target instanceof Element && event.target.closest('.studio-object')) dragging = true }
-    function release() { dragging = false }
+    function press(event) {
+      if (!(event.target instanceof Element && event.target.closest('.studio-object'))) return
+      dragging = true
+      dragStart = { x: event.clientX, y: event.clientY }
+    }
+    function drag(event) {
+      if (!dragStart || page?.hasAttribute('data-dragging')) return
+      if (Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 6) page?.setAttribute('data-dragging', 'true')
+    }
+    function release() { dragging = false; dragStart = null; page?.removeAttribute('data-dragging') }
     const spread = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
     function touchStart(event) {
       if (event.touches.length !== 2 || event.target.closest?.('.studio-sidebar')) return
@@ -287,10 +297,6 @@ export default function StudioPage() {
     function follow() {
       frame = requestAnimationFrame(follow)
       if (device !== phone.matches) { device = phone.matches; wanted = saved() }
-      const side = document.getElementById('studio-sidebar')          // 看得到才算（隱藏時沒有 client rect）
-      const sideLeft = !phone.matches && side?.getClientRects().length ? side.getBoundingClientRect().left : null
-      const room = sideLeft == null ? 0 : Math.max(0, Math.round(node.getBoundingClientRect().right - sideLeft + 8))
-      if (room !== reserve) { reserve = room; node.style.setProperty('--studio-reserve', `${reserve}px`) }
       const next = clampStudioZoom(wanted, range())
       if (next !== zoom) { zoom = next; node.style.setProperty('--studio-zoom', String(zoom)) }
       const map = node.querySelector('.studio-map')
@@ -299,7 +305,7 @@ export default function StudioPage() {
       const x = Number.parseFloat(target?.style.left)
       const y = Number.parseFloat(target?.style.top)
       if (!Number.isFinite(x) || !Number.isFinite(y)) return
-      const goal = { x: studioPan(node.clientWidth - reserve, map.offsetWidth, x), y: studioPan(node.clientHeight, map.offsetHeight, y) }
+      const goal = { x: studioPan(node.clientWidth, map.offsetWidth, x), y: studioPan(node.clientHeight, map.offsetHeight, y) }
       const close = pan && Math.abs(goal.x - pan.x) < .5 && Math.abs(goal.y - pan.y) < .5
       pan = !pan || close ? goal : { x: pan.x + (goal.x - pan.x) * .15, y: pan.y + (goal.y - pan.y) * .15 }
       node.style.setProperty('--studio-pan-x', `${pan.x}px`)
@@ -307,6 +313,7 @@ export default function StudioPage() {
     }
     const options = { passive: false }
     node.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointermove', drag)
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
     node.addEventListener('touchstart', touchStart, options)
@@ -320,6 +327,7 @@ export default function StudioPage() {
       cancelAnimationFrame(frame)
       clearTimeout(saveTimer)
       node.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointermove', drag)
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', release)
       node.removeEventListener('touchstart', touchStart, options)
@@ -328,12 +336,14 @@ export default function StudioPage() {
       node.removeEventListener('touchcancel', touchEnd)
       node.removeEventListener('wheel', wheel, options)
       node.removeEventListener('gesturestart', gesture, options)
-      for (const name of ['--studio-zoom', '--studio-pan-x', '--studio-pan-y', '--studio-reserve']) node.style.removeProperty(name)
+      page?.removeAttribute('data-dragging')
+      for (const name of ['--studio-zoom', '--studio-pan-x', '--studio-pan-y']) node.style.removeProperty(name)
     }
   }, [expanded, loaded])
 
   // 佈置或打開面板時搖桿會收起，順便清掉殘留的推動方向
   useEffect(() => { stick.current = null }, [edit, panelOpen, expanded])
+  useEffect(() => { setCollapsed(false) }, [edit, panelOpen, expanded])
 
   // 全螢幕：按 Esc 離開
   useEffect(() => {
@@ -460,7 +470,14 @@ export default function StudioPage() {
         </p>}
         {expanded && !edit && !panelOpen && <TouchJoystick onSteer={steer} onStart={grabStick} onTap={tapGround} />}
         <aside className="studio-sidebar" id="studio-sidebar" data-open={!expanded || panelOpen ? 'true' : undefined}
+          data-collapsed={expanded && collapsed ? 'true' : undefined}
           aria-label={!editable ? '工作室作品' : edit ? '佈置房間' : '作品與訪客'}>
+          {expanded && <div className="studio-sidebar-bar">
+            <span>{!editable ? '公開作品' : edit ? '佈置房間' : '作品與訪客'}</span>
+            <button className="linkish" type="button" aria-expanded={!collapsed} aria-controls="studio-sidebar-body"
+              onClick={() => setCollapsed((current) => !current)}>{collapsed ? '展開' : '收合'}</button>
+          </div>}
+          <div className="studio-sidebar-body" id="studio-sidebar-body">
           {editable && edit ? (
                 <div className="studio-panel">
                   <h2 className="studio-panel-heading">佈置房間</h2>
@@ -502,6 +519,7 @@ export default function StudioPage() {
           )}
           {viewed && <div className="studio-panel"><ArtworkCard work={viewed} />
             <button className="ghost" type="button" onClick={() => setViewed(null)}>關閉作品</button></div>}
+          </div>
         </aside>
       </div>
       {expanded && edit && choice && !panelOpen && <div className="studio-quickbar" role="group" aria-label="移動選取的家具">
