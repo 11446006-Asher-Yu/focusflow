@@ -111,6 +111,33 @@
 .novel-textbox .world-dialogue p { margin-top: 6px; font-size: clamp(16px, 2vw, 20px); }
 .novel-textbox button, .novel-textbox .world-choices a { min-height: 44px; }
 .novel-speaker { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
+.novel-textbox .novel-speaker > strong { font-size: clamp(20px, 2.5vw, 27px); line-height: 1.2; }
+.novel-story-options,
+.novel-activity,
+.novel-activity-content { display: grid; gap: 10px; min-width: 0; }
+.novel-story-options[hidden],
+.novel-activity[hidden],
+.novel-activity-content[hidden] { display: none; }
+.novel-textbox[data-learning] { max-height: 48dvh; }
+.novel-activity .panel { margin: 0; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.novel-activity .ask-compact-thread { max-height: none; overflow: visible; }
+.novel-activity .ask-compact-head { display: block; }
+.novel-activity .ask-compact-head > select { width: 100%; }
+.novel-activity .ask-compact-head > summary { cursor: pointer; font-size: 14px; color: #315440; }
+.novel-activity .bubble { max-width: 100%; overflow-wrap: anywhere; }
+.novel-activity .who { display: block; margin-bottom: 4px; font-size: 18px; color: #315440; }
+.novel-activity .askrow { min-width: 0; }
+.novel-activity .askrow input { min-width: 0; }
+.novel-activity-back { justify-self: start; }
+.novel-consent {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border: 1px solid #cdd7c8;
+  border-radius: 10px;
+  background: #f0f4eb;
+}
+.novel-consent p { margin: 0 0 8px; }
+.novel-consent button + button { margin-inline-start: 8px; }
 .novel-utterance { display: grid; }
 .novel-utterance > span { grid-area: 1 / 1; white-space: pre-wrap; }
 .novel-type-space { visibility: hidden; }
@@ -128,6 +155,7 @@
   .novel-portrait[data-role="player"] { display: none; }
   .novel-portrait { left: 50%; top: clamp(68px, 16dvh, 145px); }
   .novel-textbox { max-height: 35dvh; }
+  .novel-textbox[data-learning] { max-height: 51dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .novel-portrait-frame { transition: none; }

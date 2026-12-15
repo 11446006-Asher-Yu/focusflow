@@ -276,7 +276,7 @@ function QuestionEditor({ courseId, videos, initial, onSaved, onCancel }) {
 
 // ---------------------------------------------------------------- 學生：作答
 
-export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer } = {}) {
+export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer, inDialogue = false } = {}) {
   const { courseId: routeCourseId } = useParams()
   const courseId = embeddedCourseId ?? routeCourseId
   const Frame = embeddedCourseId ? Fragment : Layout
@@ -285,6 +285,7 @@ export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer } = {}
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
   const [player, setPlayer] = useState(null)
+  const [questionIndex, setQuestionIndex] = useState(0)
 
   useEffect(() => {
     Promise.all([api(`/api/courses/${courseId}`), api(`/api/courses/${courseId}/quiz`)]).then(([c, q]) => {
@@ -303,14 +304,25 @@ export default function QuizHome({ embeddedCourseId, onPlayClip, onAnswer } = {}
   return (
     <Frame>
       {!embeddedCourseId && <><p className="small"><Link to={back}>← {user.role === 'student' ? '回到課程' : '回到課程管理'}</Link></p><h2>{course.title}：觀念測驗</h2></>}
-      <section className="panel">
-        <p className="muted small">
+      <section className={inDialogue ? 'novel-quiz' : 'panel'}>
+        {!inDialogue && <p className="muted small">
           {user.role === 'student'
             ? `共 ${items.length} 題，已答對 ${solved} 題。可以重複作答；答錯時可以點影片時間點回去複習。簡答題由 AI 依老師的參考答案評分，僅供參考。`
             : '老師預覽：作答會批改但不記錄。'}
-        </p>
+        </p>}
         {items.length === 0 && <p className="muted">老師還沒有上架題目。</p>}
-        {items.map((q, i) => <QuizItem key={q.question_id} q={q} n={i + 1} onPlay={onPlayClip ?? setPlayer} onAnswer={onAnswer} />)}
+        {items.map((q, i) => (
+          <div key={q.question_id} hidden={inDialogue && i !== questionIndex}>
+            <QuizItem q={q} n={i + 1} onPlay={onPlayClip ?? setPlayer} onAnswer={onAnswer} />
+          </div>
+        ))}
+        {inDialogue && items.length > 1 && <div className="row-actions">
+          <button type="button" className="ghost" disabled={questionIndex === 0}
+            onClick={() => setQuestionIndex((i) => i - 1)}>上一題</button>
+          <span className="muted small">{questionIndex + 1}／{items.length}</span>
+          <button type="button" className="ghost" disabled={questionIndex === items.length - 1}
+            onClick={() => setQuestionIndex((i) => i + 1)}>下一題</button>
+        </div>}
       </section>
       {player && <VideoPlayer clip={player} courseId={courseId} onClose={() => setPlayer(null)} />}
     </Frame>

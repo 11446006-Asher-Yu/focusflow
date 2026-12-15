@@ -12,7 +12,7 @@ import '../coins.css'
 const JUNIOR = '小傅'
 
 // 教 AI 學弟（v0.13）：選主題 → 講給學弟聽 → 學弟追問 → 依老師影片內容給回饋
-export default function TeachHome({ embeddedCourseId, onOpenSession } = {}) {
+export default function TeachHome({ embeddedCourseId, onOpenSession, inDialogue = false } = {}) {
   const { courseId: routeCourseId } = useParams()
   const courseId = embeddedCourseId ?? routeCourseId
   const Frame = embeddedCourseId ? Fragment : Layout
@@ -66,20 +66,21 @@ export default function TeachHome({ embeddedCourseId, onOpenSession } = {}) {
       {assignments.length > 0 && (
         <section className="panel assign-card">
           <SectionTitle as="h3" title="老師出的題目" sub="完成後會自動交給老師（含姓名、完整對話、分數與回饋），可以重做，老師看最高分" />
-          <AssignmentList courseId={courseId} items={assignments} onOpenSession={onOpenSession} />
+          <AssignmentList courseId={courseId} items={assignments} onOpenSession={onOpenSession} inDialogue={inDialogue} />
         </section>
       )}
-      <section className="panel">
-        <h3>講給學弟聽，看自己懂多少</h3>
+      <section className={inDialogue ? 'novel-teach-start' : 'panel'}>
+        {!inDialogue && <><h3>講給學弟聽，看自己懂多少</h3>
         <p className="muted small">
           選一個主題，用自己的話教學弟「{JUNIOR}」。{JUNIOR}會追問你沒講清楚的地方，
           最多 {data.max_rounds} 輪，結束後依老師影片的內容告訴你講對、漏掉和講錯的地方，並附影片時間點。
           練習只有你看得到；看完回饋後，可以自己決定要不要交給老師。
-        </p>
+        </p></>}
         {!data.ready && <p className="error">這門課的影片還沒有處理完成，暫時無法練習。</p>}
         <form className="askrow" onSubmit={start} style={{ marginTop: 12 }}>
           <input value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} disabled={!data.ready || busy}
-                 placeholder={topics?.length ? `想教的主題，例如：${topics[0]}` : '想教的主題，例如：這週影片教的一個觀念'} aria-label="主題" />
+                 placeholder={inDialogue ? '你今天想教小傅什麼？'
+                   : topics?.length ? `想教的主題，例如：${topics[0]}` : '想教的主題，例如：這週影片教的一個觀念'} aria-label="主題" />
           <button type="submit" disabled={!data.ready || busy || !topic.trim()}>{busy ? '準備中…' : '開始'}</button>
         </form>
         {topics === null && data.ready && <p className="muted small">正在整理這門課的建議主題…</p>}
@@ -116,24 +117,26 @@ export default function TeachHome({ embeddedCourseId, onOpenSession } = {}) {
 }
 
 // 學生看到的「老師出的題目」清單：開始前提醒會自動交給老師；進行中的可以繼續，完成的可以重做
-export function AssignmentList({ courseId, items, onOpenSession }) {
+export function AssignmentList({ courseId, items, onOpenSession, inDialogue = false }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
+  const [pending, setPending] = useState(null)
 
   function openSession(id) {
     if (onOpenSession) onOpenSession(id)
     else navigate(`/teach/${id}`)
   }
 
-  async function begin(a) {
+  async function begin(a, confirmed = false) {
     if (a.active_session_id) { openSession(a.active_session_id); return }
-    if (!window.confirm(`開始「${a.topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`)) return
+    if (inDialogue && !confirmed) { setPending(a); return }
+    if (!inDialogue && !window.confirm(`開始「${a.topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`)) return
     setBusy(a.assignment_id)
     setError('')
     const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { assignment_id: a.assignment_id } })
     setBusy(null)
-    if (res.ok) openSession(res.data.session_id)
+    if (res.ok) { setPending(null); openSession(res.data.session_id) }
     else setError(errorMessage(res))
   }
 
@@ -162,6 +165,13 @@ export function AssignmentList({ courseId, items, onOpenSession }) {
           )
         })}
       </ul>
+      {pending && (
+        <div className="novel-consent">
+          <p>要開始「{pending.topic}」嗎？完成後會自動把姓名、完整對話、分數與回饋交給老師。交出後不能收回，可以重做，老師看最高分。</p>
+          <button type="button" disabled={busy !== null} onClick={() => begin(pending, true)}>開始這次解說</button>
+          <button type="button" className="ghost" disabled={busy !== null} onClick={() => setPending(null)}>再等等</button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </>
   )
@@ -173,7 +183,7 @@ function scoreClass(n) {
 }
 
 // 單一練習：學生進行中／看回饋；教師檢視學生交來的練習（唯讀）
-export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished } = {}) {
+export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished, inDialogue = false } = {}) {
   const { sessionId: routeSessionId } = useParams()
   const sessionId = embeddedSessionId ?? routeSessionId
   const Frame = embeddedSessionId ? Fragment : Layout
@@ -249,7 +259,7 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
       {onBack ? <button className="linkish" onClick={onBack}>← 我的練習</button>
         : <p className="small"><Link to={back}>← {owner ? '我的練習' : '回到課程管理'}</Link></p>}
       <div className="heading-row">
-        <h2>教 AI 學弟：{s.topic}</h2>
+        {inDialogue ? <strong>{s.topic}</strong> : <h2>教 AI 學弟：{s.topic}</h2>}
         <span className="spacer" />
         {owner && !active && !s.assignment_id && (
           <button className={s.shared_at ? 'ghost' : ''} onClick={toggleShare} disabled={!!busy}>
@@ -264,7 +274,7 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
 
       {!active && s.feedback && <Feedback s={s} onPlay={onPlayClip ?? setPlayer} />}
 
-      <h3>對話</h3>
+      {!inDialogue && <h3>對話</h3>}
       <div className="qa-main">
         {s.turns.map((t) => (
           <div key={t.seq} className={t.role === 'student' ? 'bubble me' : 'bubble bot'}>
@@ -279,7 +289,7 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
 
       {owner && active && (
         <form className="askbox" onSubmit={send}>
-          <textarea rows={4} value={text} maxLength={s.max_chars} onChange={(e) => setText(e.target.value)}
+          <textarea rows={inDialogue ? 2 : 4} value={text} maxLength={s.max_chars} onChange={(e) => setText(e.target.value)}
                     disabled={!!busy} placeholder={`用自己的話解釋給${JUNIOR}聽…`} aria-label="你的解釋" />
           <div className="row-actions" style={{ marginTop: 0 }}>
             <button type="submit" disabled={!!busy || !text.trim()}>

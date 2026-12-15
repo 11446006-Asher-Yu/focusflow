@@ -100,7 +100,7 @@ function CoursePicker({ courses, onPick }) {
 
 // 單一活動的內容；狀態（進行中的教 AI 學弟、練習題組）記在該課程自己的地圖紀錄裡
 // launch：地圖對話直接帶進來的內容（{ id: 'teach', sessionId, n } 或 { id: 'ask', text, n }）
-function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip, launch, onOutcome }) {
+function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip, launch, onOutcome, speaker }) {
   const [sessionId, setSessionId] = useState(() => recallCampus(visitKey).teachSession ?? null)
   const [practiceId, setPracticeId] = useState(() => recallCampus(visitKey).practiceSet ?? null)
 
@@ -123,27 +123,33 @@ function ActivityBody({ id, courseId, firstVideo, visitKey, active, onPlayClip, 
 
   if (id === 'video') return <CampusVideo courseId={courseId} initialVideo={firstVideo} visitKey={visitKey} active={active} onComplete={onOutcome} />
   if (id === 'ask') return <AskPanel courseId={courseId} onPlay={onPlayClip} compact
-    starter={launch?.id === 'ask' ? launch : null} onAnswer={onOutcome} />
+    speaker={speaker} starter={launch?.id === 'ask' ? launch : null} onAnswer={onOutcome} />
   if (id === 'teach') {
     return sessionId
-      ? <TeachSession key={sessionId} embeddedSessionId={sessionId} onBack={() => openLesson(null)} onPlayClip={onPlayClip} onFinished={onOutcome} />
-      : <TeachHome embeddedCourseId={courseId} onOpenSession={openLesson} />
+      ? <TeachSession key={sessionId} embeddedSessionId={sessionId} onBack={() => openLesson(null)} onPlayClip={onPlayClip} onFinished={onOutcome} inDialogue />
+      : <TeachHome embeddedCourseId={courseId} onOpenSession={openLesson} inDialogue />
   }
-  if (id === 'quiz') return <QuizHome embeddedCourseId={courseId} onPlayClip={onPlayClip} onAnswer={onOutcome} />
+  if (id === 'quiz') return <QuizHome embeddedCourseId={courseId} onPlayClip={onPlayClip} onAnswer={onOutcome} inDialogue />
   return practiceId
     ? <PracticeSetPage key={practiceId} embeddedSetId={practiceId} onBack={() => openPractice(null)} onPlayClip={onPlayClip} onAnswer={onOutcome} />
     : <PracticeHome embeddedCourseId={courseId} onOpenSet={openPractice} />
 }
 
 // courses：全部課程模式時傳入各課的地圖資料；單一課程時為 undefined
-export default function WorldActivities({ active, opened, courseId, courses, firstVideo, visitKey, onClose, launch = null, onOutcome }) {
+export default function WorldActivities({ active, opened, courseId, courses, firstVideo, visitKey, onClose, launch = null, onOutcome, speaker }) {
   const title = useRef(null)
   const all = Boolean(courses)
   const [picks, setPicks] = useState({})   // 全部課程模式：每個活動選了哪一門課（重新整理後會再問一次）
   const [clip, setClip] = useState(null)
+  const [dismissedLaunch, setDismissedLaunch] = useState(null)
+  const [previousActivity, setPreviousActivity] = useState(active)
+  if (active !== previousActivity) {
+    setPreviousActivity(active)
+    setClip(null)
+  }
 
   useEffect(() => {
-    if (!active) return
+    if (!active || active === 'ask') return
     const heading = title.current
     heading.focus({ preventScroll: true })
     if (heading.getBoundingClientRect().bottom > window.innerHeight) heading.scrollIntoView({ block: 'start' })
@@ -168,33 +174,22 @@ export default function WorldActivities({ active, opened, courseId, courses, fir
 
   function close() {
     setClip(null)
+    setDismissedLaunch(launch)
     onClose()
   }
 
-  const citation = active && clip?.activity === active ? clip.source : null
+  const openingCitation = active === 'video' && launch?.clip && dismissedLaunch !== launch ? launch.clip : null
+  const citation = openingCitation || (active && clip?.activity === active ? clip.source : null)
   const citationCourse = all ? courseOf(active)?.course_id : courseId
 
   return (
-    <section className="world-scene world-activity" hidden={!active} data-campus-activity aria-labelledby="campus-activity-title">
-      <div className="world-activity-header">
-        <h2 id="campus-activity-title" ref={title} tabIndex={-1}>{ACTIVITY_NAMES[active]}</h2>
-        <button type="button" className="ghost" onClick={close}>關閉活動</button>
-      </div>
-      {citation && (
-        <div className="world-citation">
-          <div className="world-activity-header">
-            <strong>{citation.video_title} · {fmtTime(citation.start_sec ?? 0)}</strong>
-            <button type="button" className="ghost" onClick={() => setClip(null)}>關閉片段</button>
-          </div>
-          <ClipPlayer key={`${citation.video_id}:${citation.start_sec}`} videoId={citation.video_id}
-            start={Number(citation.start_sec) || 0} courseId={citationCourse} />
-        </div>
-      )}
+    <section className="novel-activity" hidden={!active} data-campus-activity aria-labelledby="campus-activity-title">
+      <h3 className="novel-screen-reader" id="campus-activity-title" ref={title} tabIndex={-1}>{ACTIVITY_NAMES[active]}</h3>
       {ACTIVITY_ORDER.filter((id) => opened.includes(id)).map((id) => {
         const course = courseOf(id)
         const cid = all ? course?.course_id : courseId
         return (
-          <div key={id} className="world-activity-content" hidden={active !== id}>
+          <div key={id} className="world-activity-content" hidden={active !== id || Boolean(id === 'video' && openingCitation)}>
             {all && course && (
               <p className="world-course-chosen">
                 課程：<strong>{course.title}</strong>
@@ -202,13 +197,27 @@ export default function WorldActivities({ active, opened, courseId, courses, fir
               </p>
             )}
             {cid
-              ? <ActivityBody key={cid} id={id} courseId={cid} visitKey={keyOf(cid)} active={active === id} onPlayClip={playClip}
-                  firstVideo={all ? course.resources.video : firstVideo} launch={launch}
+              ? <ActivityBody key={cid} id={id} courseId={cid} visitKey={keyOf(cid)} active={active === id && !openingCitation} onPlayClip={playClip}
+                  firstVideo={all ? course.resources.video : firstVideo} launch={launch} speaker={speaker}
                   onOutcome={(outcome) => onOutcome?.(id, outcome === 'wrong' ? 'wrong' : 'done')} />
               : <CoursePicker courses={eligible(id)} onPick={(next) => pick(id, next)} />}
           </div>
         )
       })}
+      {citation && citationCourse && (
+        <div className="world-citation">
+          <div className="world-activity-header">
+            <strong>{citation.video_title} · {fmtTime(citation.start_sec ?? 0)}</strong>
+            <button type="button" className="ghost" onClick={() => {
+              setClip(null)
+              setDismissedLaunch(launch)
+            }}>收起影片</button>
+          </div>
+          <ClipPlayer key={`${citation.video_id}:${citation.start_sec}`} videoId={citation.video_id}
+            start={Number(citation.start_sec) || 0} courseId={citationCourse} />
+        </div>
+      )}
+      <button type="button" className="linkish novel-activity-back" onClick={close}>結束這個話題</button>
     </section>
   )
 }

@@ -46,16 +46,17 @@ export default function AskPage() {
 // compact：放在播放器旁的窄版——對話列表改成下拉選單，對話區自己捲動
 // onPlay(source)：點回答裡的影片片段；onStatus(status)：剩餘提問次數更新時通知外層
 // starter：地圖對話裡阿棠幫忙起頭的問句 { text, n }；n 變了就開新對話並填入輸入框
-export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, starter = null, onAnswer }) {
+export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, starter = null, onAnswer, speaker }) {
   const [status, setStatusState] = useState(null)
   const [conversations, setConversations] = useState([])
   const [active, setActive] = useState(null)          // 目前對話 id；null = 新對話
+  const [questions, setQuestions] = useState([])
   const [seenStarter, setSeenStarter] = useState(null)
   if (starter && starter.n !== seenStarter) {      // 阿棠幫忙起頭的問句：開新對話
     setSeenStarter(starter.n)
     setActive(null)
+    setQuestions([])
   }
-  const [questions, setQuestions] = useState([])
   const [error, setError] = useState('')
   const endRef = useRef(null)
 
@@ -116,26 +117,28 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, s
 
   const thread = (
     <>
-      {questions.length === 0 && (
+      {questions.length === 0 && !speaker && (
         <p className="muted">{compact
           ? '邊看邊問：針對課程影片內容提問，回答附上時間點，點了旁邊的播放器就跳過去。'
           : '針對這門課的影片內容提問，回答會附上影片片段與時間點，點擊就能跳到那一段。'}</p>
       )}
       {questions.map((q) => (
-        <QuestionItem key={q.question_id} q={q} onPlay={onPlay} onRetried={onAnswered} />
+        <QuestionItem key={q.question_id} q={q} onPlay={onPlay} onRetried={onAnswered} speaker={speaker} />
       ))}
       {error && <p className="error">{error}</p>}
     </>
   )
   const box = (
     <AskBox courseId={courseId} conversationId={active} status={status} onAnswered={onAnswered} empty={questions.length === 0}
-            disabled={!status.ready || status.remaining === 0} starter={starter} />
+            disabled={!status.ready || status.remaining === 0} starter={starter} speaker={speaker} />
   )
 
   if (compact) {
+    const ConversationPicker = speaker ? 'details' : 'div'
     return (
       <div className="ask-compact">
-        <div className="ask-compact-head">
+        <ConversationPicker className="ask-compact-head">
+          {speaker && <summary>先前的提問</summary>}
           <select aria-label="選擇對話" value={active ?? ''} onChange={(e) => open(e.target.value ? Number(e.target.value) : null)}>
             <option value="">＋ 新對話</option>
             {conversations.map((c) => (
@@ -143,7 +146,7 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, s
             ))}
           </select>
           {active !== null && <button className="ghost small-btn" onClick={removeConversation}>刪除</button>}
-        </div>
+        </ConversationPicker>
         {!status.ready && <p className="error small">這門課的影片還沒有處理完成，暫時無法提問。</p>}
         <div className="ask-compact-thread">{thread}<div ref={endRef} /></div>
         {box}
@@ -180,7 +183,7 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, s
   )
 }
 
-function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty, starter = null }) {
+function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty, starter = null, speaker }) {
   const { user } = useAuth()
   const [text, setText] = useState('')
   const input = useRef(null)
@@ -190,15 +193,16 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
     setText(starter.text)
   }
   useEffect(() => {          // 游標放在「」中間，讓學生直接補上名詞
-    if (!starter) return
-    requestAnimationFrame(() => {
+    if (!starter && !speaker) return
+    const frame = requestAnimationFrame(() => {
       const node = input.current
       if (!node) return
-      const at = starter.text.indexOf('」')
+      const at = starter?.text.indexOf('」') ?? -1
       node.focus({ preventScroll: true })
       if (at >= 0) node.setSelectionRange(at, at)
     })
-  }, [starter])
+    return () => cancelAnimationFrame(frame)
+  }, [starter, speaker])
   const [topics, setTopics] = useState(null)
   // 還沒問過時，用課程整理出的主題當起頭（點了只填入輸入框，不會直接送出、不扣次數）
   const showStarters = empty && !conversationId && !disabled
@@ -231,7 +235,8 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
     <form className="askbox" onSubmit={submit}>
       <div className="askrow">
         <input ref={input} value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
-               placeholder={conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
+               placeholder={speaker ? `跟${speaker}說說你想問什麼…`
+                 : conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>
       </div>
       <span className="muted small-inline">{text.length}／{max} 字{status.remaining === 0 && '　今天的提問次數已用完'}
@@ -249,7 +254,7 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
   )
 }
 
-function QuestionItem({ q, onPlay, onRetried }) {
+function QuestionItem({ q, onPlay, onRetried, speaker }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -265,6 +270,7 @@ function QuestionItem({ q, onPlay, onRetried }) {
     <div className="qa-item">
       <div className="bubble me">{q.question_text}</div>
       <div className={`bubble bot ${q.status}`}>
+        {speaker && <strong className="who">{speaker}</strong>}
         {q.status === 'failed' ? (
           <>
             <span>{q.error_message}</span>{' '}

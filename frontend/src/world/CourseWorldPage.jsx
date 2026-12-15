@@ -42,11 +42,18 @@ function activitiesFor(resources) {
 // 學習活動按鈕的圖示（與校園地點按鈕一致都有圖示）
 const ACTIVITY_ICONS = { video: IconPlay, ask: IconChat, teach: IconTeach, quiz: IconCheck, practice: IconCode }
 
-const ASSIGNMENT_CONSENT = (topic) => `開始「${topic}」？\n\n這是老師出的題目：練習結束、看完回饋時，會自動交給老師（老師看得到你的姓名、完整對話、分數與回饋），交出後不能收回。可以重做，老師看你的最高分。`
+const ACTIVITY_SCENES = { ask: 'library', video: 'library', quiz: 'studio', practice: 'studio', teach: 'plaza' }
+const ACTIVITY_LINES = {
+  ask: '想問什麼？用你的話說，我陪你找課程裡有關的地方。',
+  video: '我把影片找出來了。看到想多聊的地方，再告訴我。',
+  quiz: '來，我們一題一題看。先說說你會怎麼答。',
+  practice: '試試你的做法。把查詢寫下來，我們一起看結果。',
+  teach: '換你跟我說吧。先挑一個主題，或接著上次沒講完的地方。',
+}
 
 // 對話裡的題目（老師抽考、驗收，阿棠的看完檢查）：選擇或是非題，點一下就作答。
 // 沿用觀念測驗的作答 API，所以也會記在觀念測驗的作答紀錄裡。
-function DialogueQuiz({ quiz, courseId, onActivity, onAnswered, paused, speaker }) {
+function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
   const q = quiz.question
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
@@ -88,9 +95,11 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered, paused, speaker 
           {result.explanation && <p className="muted">{result.explanation}</p>}
           <div className="dialogue-quiz-next">
             {result.video_id && (
-              <Link to={`/videos/${result.video_id}?course=${courseId}&t=${start}`}>
+              <button type="button" className="linkish" onClick={() => onActivity('video', {
+                id: 'video', clip: { video_id: result.video_id, video_title: result.video_title, start_sec: start },
+              })}>
                 看影片解說（{result.video_title} {fmtTime(start)}）
-              </Link>
+              </button>
             )}
             {!result.is_correct && quiz.wrongActivity && (
               <button type="button" className="linkish" onClick={() => onActivity(quiz.wrongActivity)}>再看一次影片</button>
@@ -104,24 +113,26 @@ function DialogueQuiz({ quiz, courseId, onActivity, onAnswered, paused, speaker 
 }
 
 function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose, switchCourse,
-  courseId, onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, suspended }) {
+  onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, active, children }) {
   const title = useRef(null)
   const textbox = useRef(null)
   const [textHidden, setTextHidden] = useState(false)
   const [picking, setPicking] = useState(false)
   const [reaction, setReaction] = useState(null)
+  const [confirmAssignment, setConfirmAssignment] = useState(null)
   const followUp = activityReturn && returnLine(activityReturn)
-  const speaker = picking || followUp ? scene.host : line.speaker
-  const spokenText = picking ? `你想上哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
-  const reactionText = !picking && !followUp && reaction && reaction.quiz === line.quiz
+  const speaker = active || picking || followUp ? scene.host : line.speaker
+  const spokenText = active ? ACTIVITY_LINES[active] : picking
+    ? `你想上哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
+  const reactionText = !active && !picking && !followUp && reaction && reaction.quiz === line.quiz
     ? reaction.correct ? line.quiz.right : line.quiz.wrong
     : null
-  const voicePaused = textHidden || suspended
+  const voicePaused = textHidden
   useEffect(() => {
     if (!focusOnEntry) return
     title.current.focus({ preventScroll: true })
     textbox.current?.scrollTo({ top: 0 })
-  }, [scene, line, focusOnEntry, followUp])
+  }, [scene, line, focusOnEntry, followUp, active])
 
   const links = line.activities?.map((id) => activities[id]).filter(Boolean)
   const outcome = activityReturn
@@ -134,7 +145,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
     : outcome === 'wrong' ? 'gesture'
     : picking ? 'think' : line.playerExpression ?? (line.quiz ? 'think' : 'rest')
   return (
-    <section className="novel-scene" aria-labelledby="world-scene-title" inert={suspended}
+    <section className="novel-scene" aria-labelledby="world-scene-title"
       data-portrait-only={textHidden ? 'true' : undefined}>
       <div className="world-activity-header">
         <h2 id="world-scene-title" ref={title} tabIndex={-1}>{scene.title}</h2>
@@ -144,10 +155,12 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
           {!textHidden && <button type="button" className="ghost" onClick={onClose}>回地圖</button>}
         </div>
       </div>
-      <div className="novel-textbox" id="novel-textbox" ref={textbox} hidden={textHidden}>
+      <div className="novel-textbox" data-learning={active ?? undefined} id="novel-textbox" ref={textbox} hidden={textHidden}>
       <div className="world-dialogue">
         <TypedDialogue key={`${speaker}:${spokenText}`} speaker={cast[speaker].name} text={spokenText} paused={voicePaused} />
       </div>
+      {children}
+      <div className="novel-story-options" hidden={Boolean(active)}>
       {picking ? (
         <>
           <div className="world-choices" aria-label="選擇課程">
@@ -162,7 +175,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         </>
       ) : (
       <>
-      {line.quiz && <DialogueQuiz key={line.quiz.question.question_id} quiz={line.quiz} courseId={courseId}
+      {line.quiz && <DialogueQuiz key={line.quiz.question.question_id} quiz={line.quiz}
         onActivity={onActivity} paused={voicePaused} speaker={cast[scene.host].name} onAnswered={(quiz, result) => {
           setReaction({ quiz, correct: result.is_correct })
           onQuizAnswered(quiz)
@@ -171,11 +184,23 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         <div className="world-activities">
           {line.actions.map((action) => (
             <button key={action.label} type="button" className="world-action" disabled={actionState?.busy}
-              onClick={() => onAction(action)}>
+              onClick={() => {
+                if (action.kind === 'assignment' && !action.assignment.active_session_id) setConfirmAssignment(action.assignment)
+                else onAction(action)
+              }}>
               <span><strong>{actionState?.busy ? '準備中…' : action.label}</strong></span>
               <IconChevron size={18} />
             </button>
           ))}
+          {confirmAssignment && (
+            <div className="novel-consent">
+              <p>要開始「{confirmAssignment.topic}」嗎？完成並看回饋後，姓名、完整對話、分數與回饋會自動交給老師，交出後不能收回。可以重做，老師會看最高分。</p>
+              <button type="button" disabled={actionState?.busy} onClick={() => onAction({
+                kind: 'assignment', assignment: confirmAssignment,
+              })}>開始這次解說</button>
+              <button type="button" className="ghost" disabled={actionState?.busy} onClick={() => setConfirmAssignment(null)}>再等等</button>
+            </div>
+          )}
           {actionState?.error && <p className="error" role="alert">{actionState.error}</p>}
         </div>
       )}
@@ -214,8 +239,9 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       </>
       )}
       </div>
+      </div>
       <DialogueArt scene={scene} expression={expression} playerExpression={playerExpression}
-        speaker={speaker} cue={reactionText ?? spokenText} paused={suspended} />
+        speaker={speaker} cue={reactionText ?? spokenText} paused={textHidden} />
     </section>
   )
 }
@@ -425,6 +451,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   }, [personal, courseId, scene, visitKey, dialogueOpen, dialogueRequest])
   const baseLine = branch?.sceneId === scene.id ? getStep(scene, branch.step) : line
   const shownLine = baseLine === scene.steps.arrival && topic?.sceneId === scene.id && topic.request === dialogueRequest && topic.line ? topic.line : baseLine
+  const dialogueScene = showDialogue || !active ? scene : getScene(ACTIVITY_SCENES[active])
 
   const openPlace = useCallback((next) => {
     setActive(null)
@@ -461,6 +488,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   })
 
   function closeDialogue() {
+    activityEntry.current = null
+    setActive(null)
     setDialogueOpen(false)
     requestAnimationFrame(() => {
       if (talkButton.current?.offsetParent) talkButton.current.focus({ preventScroll: true })
@@ -484,7 +513,6 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     const a = action.assignment
     let sessionId = a.active_session_id
     if (!sessionId) {
-      if (!window.confirm(ASSIGNMENT_CONSENT(a.topic))) return
       setActionState({ busy: true })
       const res = await api(`/api/courses/${courseId}/teach`, { method: 'POST', body: { assignment_id: a.assignment_id } })
       if (!res.ok) { setActionState({ error: errorMessage(res) }); return }
@@ -572,24 +600,21 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
       {place && <CampusPlaces key={place.id} place={place} onClose={() => setPlace(null)} courseId={courseId}
         campusPath={location.pathname + location.search} />}
       {/* 學習活動開在彈出視窗；關掉後內容保留（再開不用重載） */}
-      <DialogueTheatre open={Boolean(showDialogue || active)} talking={showDialogue}
-        titleId={active ? 'campus-activity-title' : 'world-scene-title'}>
-      {showDialogue && <SceneDialogue key={`${scene.id}:${dialogueRequest}`} switchCourse={switchCourse} scene={scene}
-        line={shownLine} cast={cast} activities={activities} courseId={courseId} onAction={runAction}
+      <DialogueTheatre open={Boolean(showDialogue || active)} talking={Boolean(showDialogue || active)}
+        titleId="world-scene-title">
+      {(showDialogue || active) && <SceneDialogue key={`${dialogueScene.id}:${dialogueRequest}`} switchCourse={switchCourse} scene={dialogueScene}
+        line={showDialogue ? shownLine : dialogueScene.steps.arrival} cast={cast} activities={activities} onAction={runAction}
         onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState} focusOnEntry={!active}
-        onActivity={open} onClose={closeDialogue} suspended={Boolean(active)}
+        onActivity={open} onClose={closeDialogue} active={active}
         activityReturn={activityReturn}
-        onBranch={(step) => { setActivityReturn(null); setBranch(step ? { sceneId: scene.id, step } : null) }} />}
-      {user.role === 'student' && (showDialogue || active) && <CoinToast />}
-      <div className="world-modal" hidden={!active} onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
-        <div className="world-modal-window">
+        onBranch={(step) => { setActivityReturn(null); setBranch(step ? { sceneId: scene.id, step } : null) }}>
           {courseId && (courseId !== 'all' || world.courses) && <WorldActivities active={active} opened={opened} courseId={courseId} courses={world.courses} firstVideo={world.resources.video}
-            visitKey={visitKey} onClose={close} launch={launch}
+            visitKey={visitKey} onClose={close} launch={launch} speaker={cast[dialogueScene.host].name}
             onOutcome={(id, outcome) => {
               if (activityEntry.current?.id === id) activityEntry.current.outcome = outcome
             }} />}
-        </div>
-      </div>
+      </SceneDialogue>}
+      {user.role === 'student' && (showDialogue || active) && <CoinToast />}
       </DialogueTheatre>
     </div>
   )
