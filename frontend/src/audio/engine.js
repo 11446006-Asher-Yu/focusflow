@@ -112,7 +112,6 @@ const SFX = {
     tone(b, { freq: 320 * f, to: 210 * f, type: 'triangle', dur: 0.07, gain: 0.08, attack: 0.002, filter: 1800 })
     hiss(b, { dur: 0.03, gain: 0.06, type: 'bandpass', freq: 900 * f, q: 3 })
   },
-  nearby: (b) => { tone(b, { freq: 880, dur: 0.09, gain: 0.05 }); tone(b, { freq: 1320, at: 0.08, dur: 0.12, gain: 0.05 }) },
   paper: (b) => { hiss(b, { dur: 0.22, gain: 0.05, type: 'highpass', freq: 2200 }); hiss(b, { at: 0.1, dur: 0.15, gain: 0.04, type: 'highpass', freq: 3000 }) },
   reveal: (b) => [523, 659, 784, 1047].forEach((f, i) => tone(b, { freq: f, type: 'triangle', at: i * 0.06, dur: 0.22, gain: 0.04 })),
   mailbox: (b) => { tone(b, { freq: 320, type: 'square', dur: 0.03, gain: 0.03, filter: 1200 }); tone(b, { freq: 210, type: 'square', at: 0.05, dur: 0.05, gain: 0.03, filter: 900 }) },

@@ -121,7 +121,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const justPinched = useRef(false)
   const interaction = nearbyScene(position, POINTS)
   const nearbyId = interaction?.id ?? null
-  useEffect(() => { if (nearbyId) sfx('nearby') }, [nearbyId])       // 靠近人物或地點：出現 E 提示時的小提示音
   useEffect(() => {                                                  // 走路時的輕腳步聲
     if (!walking) return undefined
     sfx('step')
