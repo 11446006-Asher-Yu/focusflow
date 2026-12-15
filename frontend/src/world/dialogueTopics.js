@@ -2,7 +2,7 @@
 // 決定走近老師、阿棠、小傅時誰先開口、說什麼。沒有合適的話題就回傳 null，沿用 story.js 的固定劇情。
 //
 // 分工：老師＝出題與驗收；阿棠＝找資料、釐清問題、看完檢查、邀請回答交流信箱；小傅＝被教的人，會主動追問。
-// 每個話題都保留原本的選項，學生可以不照角色的引導，自己選要做什麼。
+// 每個話題有自己的選項（和台詞對得上），另有「聊別的」回到原本的固定開場白，學生可以不照角色的引導。
 
 function due(dueAt) {
   if (!dueAt) return ''
@@ -17,31 +17,41 @@ function sentence(text) {
   return /[。！？.!?]$/.test(t) ? `：${t}` : `：${t}。`
 }
 
-// 小傅（成果展廣場）：轉述老師的題目 → 追問剛看的影片 → 記得上次還沒聽懂的地方
-function junior(state, base) {
+const OTHER = { label: '聊別的', step: 'opening' }
+const today = () => new Date().toLocaleDateString('sv')     // YYYY-MM-DD（本機日期）
+
+// 小傅（成果展廣場）：轉述老師的題目 → 追問最近看的影片 → 記得上次還沒聽懂的地方
+function junior(state) {
   const a = state.assignment
   if (a) {
     return {
       speaker: 'junior', topic: 'assignment',
       text: `學長姐，救我一下。老師那題「${a.topic}」${due(a.due_at)}，我看了三遍，筆還停在第一行。你會從哪裡講起？`,
       actions: [{ kind: 'assignment', label: a.active_session_id ? '繼續教小傅這題' : '教小傅這題', assignment: a }],
-      choices: base.choices,
+      choices: [
+        { label: '先去教學館問老師這題', scene: 'studio' },
+        { label: '先去圖書館找阿棠找例子', scene: 'library' },
+        OTHER,
+      ],
     }
   }
   const v = state.recent_video
   if (v) {
     return {
       speaker: 'junior', topic: 'video',
-      text: `你剛看過「${v.title}」對吧？我看到一半就開始抄字，結果一闔上筆記，又說不出老師剛才在講什麼。你能講一遍給我聽嗎？`,
-      activities: ['teach'], choices: base.choices,
+      text: `你最近看了「${v.title}」對吧？我看到一半就開始抄字，結果一闔上筆記，又說不出老師在講什麼。你能講一遍給我聽嗎？`,
+      activities: ['teach'], choices: [{ label: '去圖書館找阿棠再看一次', scene: 'library', step: 'source', needs: ['video'] }, OTHER],
     }
   }
   const gap = state.junior_gap
   if (gap) {
     return {
       speaker: 'junior', topic: 'gap', expression: 'think',
-      text: `上次你講的「${gap.topic}」，我回去試著說了一遍。講到「${gap.point}」又打結了……這次可不可以在那裡慢一點？`,
-      activities: ['teach'], choices: base.choices,
+      // 「沒講到的重點」是 AI 回饋原文，太長就不直接引用
+      text: gap.point.length > 20
+        ? `上次你講的「${gap.topic}」，我回去試著說了一遍。講到你上次提醒我的那個地方又打結了……這次可不可以在那裡慢一點？`
+        : `上次你講的「${gap.topic}」，我回去試著說了一遍。講到「${gap.point}」又打結了……這次可不可以在那裡慢一點？`,
+      activities: ['teach'], choices: [{ label: '去圖書館找阿棠再看一次', scene: 'library', step: 'source', needs: ['video'] }, OTHER],
     }
   }
   return null
@@ -58,7 +68,7 @@ function librarian(state, base, memory) {
       quiz: {
         question: q, remember: { checkedVideo: v.video_id },
         right: '對，就是這裡。把它記在便條上吧。小傅問起來，你就有一句能開頭了。',
-        wrong: '先把便條翻過來。我們回去看看老師是在什麼情況下用這個做法，看到那裡再回來。',
+        wrong: '先別急著看答案。我們回去看看老師是在什麼情況下用這個做法，看到那裡再回來。',
         wrongActivity: 'video',
       },
       choices: base.choices,
@@ -66,7 +76,7 @@ function librarian(state, base, memory) {
   }
   const p = state.open_peer
   if (p) {
-    const more = p.open_count > 1 ? `（還有 ${p.open_count - 1} 題也還沒解決）` : ''
+    const more = p.open_count > 1 ? `（還有 ${p.open_count - 1} 封也還沒人回）` : ''
     return {
       speaker: 'librarian', topic: 'peer', expression: 'warm',
       text: `我剛整理信箱，看到一封「${p.title}」還沒人回${more}。你要不要看看？回一句你有把握的就好。`,
@@ -77,7 +87,7 @@ function librarian(state, base, memory) {
   return null
 }
 
-// 老師（教學館）：驗收剛教完小傅的主題 → 說明自己出的題目 → 隨堂抽考
+// 老師（教學館）：驗收剛教完小傅的主題 → 說明自己出的題目 → 暖身題（一天最多主動出一次）
 function teacher(state, base, memory) {
   const t = state.recent_teach
   if (t && state.teach_check && memory.checkedTeach !== t.session_id) {
@@ -91,28 +101,32 @@ function teacher(state, base, memory) {
         wrong: '先停在這一步。去問阿棠哪段有示範，看完回想你原本是在哪裡做了不同的判斷。',
         wrongScene: 'library',
       },
-      choices: base.choices,
+      choices: [{ label: '先不答，聊別的', step: 'opening' }],
     }
   }
   const a = state.assignment
   if (a) {
     return {
       speaker: 'teacher', topic: 'assignment', expression: 'gesture',
-      text: `這週那題「${a.topic}」${due(a.due_at)}，題紙我放在這裡${sentence(a.instructions)}小傅還在廣場想第一步。你先講給他聽，回來我再換個問法考你。`,
-      choices: [{ label: '去廣場找小傅', scene: 'plaza' }, ...base.choices],
+      text: `我出的那題「${a.topic}」${due(a.due_at)}，題紙我放在這裡${sentence(a.instructions)}小傅還在廣場想第一步。你先講給他聽，回來我再換個問法考你。`,
+      choices: [
+        { label: '去廣場找小傅', scene: 'plaza' },
+        { label: '先去圖書館找阿棠找例子', scene: 'library' },
+        OTHER,
+      ],
     }
   }
-  if (state.pop_quiz) {
+  if (state.pop_quiz && memory.popQuizDay !== today()) {
     return {
       speaker: 'teacher', topic: 'pop-quiz', expression: 'think',
-      text: '等一下，走之前先做一題。你先在心裡想好為什麼，再選答案。',
+      text: '來得正好，先做一題暖身。你先在心裡想好為什麼，再選答案。',
       quiz: {
-        question: state.pop_quiz,
+        question: state.pop_quiz, remember: { popQuizDay: today() },
         right: '對。現在試著用一句話說出你剛才判斷的依據。',
         wrong: '這個選項容易選錯。找阿棠看一下原來的例子，想想它跟題目差在哪裡。',
         wrongScene: 'library',
       },
-      choices: base.choices,
+      choices: [{ label: '先不答，聊別的', step: 'opening' }],
     }
   }
   return null

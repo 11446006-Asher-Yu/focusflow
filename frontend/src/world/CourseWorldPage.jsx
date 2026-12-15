@@ -12,7 +12,7 @@ import CampusPlaces, { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import WorldActivities from './WorldActivities.jsx'
 import { recallCampus, rememberCampus } from './campusMemory.js'
-import { getScene, getStep } from './story.js'
+import { fitLine, getScene, getStep } from './story.js'
 import { returnLine, topicLine } from './dialogueTopics.js'
 import { fmtTime } from '../labels.js'
 import { announceReward } from '../coins.js'
@@ -47,7 +47,7 @@ const ACTIVITY_SCENES = { ask: 'library', video: 'library', quiz: 'studio', prac
 const ACTIVITY_LINES = {
   ask: '想問什麼？用你的話說，我陪你找課程裡有關的地方。',
   video: '我把影片找出來了。看到想多聊的地方，再告訴我。',
-  quiz: '來，我們一題一題看。先說說你會怎麼答。',
+  quiz: '來，我們一題一題看。先想想你會怎麼選。',
   practice: '試試你的做法。把查詢寫下來，我們一起看結果。',
   teach: '換你跟我說吧。先挑一個主題，或接著上次沒講完的地方。',
 }
@@ -132,7 +132,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   const followUp = activityReturn && returnLine(activityReturn)
   const speaker = active || picking || followUp ? scene.host : line.speaker
   const spokenText = active ? ACTIVITY_LINES[active] : picking
-    ? `你想上哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
+    ? `要換到哪一門課？現在是「${switchCourse.currentLabel}」。` : followUp ?? line.text
   const reactionText = !active && !picking && !followUp && reaction && reaction.quiz === line.quiz
     ? reaction.correct ? line.quiz.right : line.quiz.wrong
     : null
@@ -269,7 +269,8 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         {line.choices.map(({ label, scene: destination, step }) => destination
           ? <Link key={label} to={sceneLink(destination, step)} onClick={() => onBranch(null)}>{label}<IconChevron size={16} /></Link>
           : <button key={label} type="button" onClick={() => onBranch(step)}>{label}<IconChevron size={16} /></button>)}
-        {line !== scene.steps.arrival && !line.topic && <button type="button" onClick={() => onBranch('arrival')}>回到剛才的話題<IconChevron size={16} /></button>}
+        {line.step && line.step !== 'arrival' && line.step !== 'opening'
+          && <button type="button" onClick={() => onBranch('arrival')}>回到一開始<IconChevron size={16} /></button>}
         {switchCourse && (
           <button type="button" className="world-switch-course" onClick={() => setPicking(true)}>
             換一門課<IconChevron size={16} />
@@ -490,7 +491,13 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     return () => { current = false }
   }, [personal, courseId, scene, visitKey, dialogueOpen, dialogueRequest])
   const baseLine = branch?.sceneId === scene.id ? getStep(scene, branch.step) : line
-  const shownLine = baseLine === scene.steps.arrival && topic?.sceneId === scene.id && topic.request === dialogueRequest && topic.line ? topic.line : baseLine
+  const topicShown = baseLine === scene.steps.arrival && topic?.sceneId === scene.id && topic.request === dialogueRequest && topic.line ? topic.line : baseLine
+  // 依這門課有的資源調整台詞與選項（沒有影片就不提影片、沒有測驗就不出題……）
+  const resources = world.resources
+  const shownLine = useMemo(() => fitLine(topicShown, {
+    video: Boolean(resources.video), ask: Boolean(resources.teach), teach: Boolean(resources.teach),
+    quiz: Boolean(resources.quiz), practice: Boolean(resources.practice),
+  }), [topicShown, resources])
   const dialogueScene = showDialogue || !active ? scene : getScene(ACTIVITY_SCENES[active])
 
   const openPlace = useCallback((next) => {

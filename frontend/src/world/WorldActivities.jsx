@@ -10,7 +10,7 @@ import { recallCampus, rememberCampus } from './campusMemory.js'
 import { IconChevron } from '../icons.jsx'
 
 const ACTIVITY_NAMES = {
-  video: '課程影片', ask: 'AI 提問', teach: '教 AI 學弟', quiz: '觀念測驗', practice: 'SQL 實作',
+  video: '課程影片', ask: 'AI 提問', teach: '向小傅解說', quiz: '觀念測驗', practice: 'SQL 實作',
 }
 
 function ResumeVideo({ courseId, videoId, visitKey, onComplete }) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { returnLine, topicLine } from './dialogueTopics.js'
-import { getScene, SCENES } from './story.js'
+import { fitLine, getScene, SCENES } from './story.js'
 
 const quiz = { question_id: 7, qtype: 'choice', prompt: 'WHERE 的用途？', options: ['篩選', '排序'] }
 const full = {
@@ -44,16 +44,48 @@ test('no state or nothing to talk about keeps the scripted dialogue', () => {
   }
 })
 
-test('topics keep the original choices so students can still pick freely', () => {
-  const plaza = getScene('plaza')
-  const line = topicLine(plaza, full)
-  for (const choice of plaza.steps.arrival.choices) assert.ok(line.choices.includes(choice))
-  assert.match(topicLine(getScene('library'), { ...empty, open_peer: full.open_peer }).text, /還有 1 題/)
+const ALL = { video: true, ask: true, teach: true, quiz: true, practice: true }
+
+test('topics bring their own choices and a way back to the usual opening', () => {
+  const assignment = topicLine(getScene('plaza'), full)
+  assert.ok(assignment.choices.some((choice) => choice.step === 'opening'))
+  // 作業話題不能走進一般解說，免得以為做了作業卻沒交出去
+  assert.ok(assignment.choices.every((choice) => choice.step !== 'rehearse'))
+  const check = topicLine(getScene('studio'), full)
+  assert.deepEqual(check.choices.map((choice) => choice.step), ['opening'])
+  assert.match(topicLine(getScene('library'), { ...empty, open_peer: full.open_peer }).text, /還有 1 封也還沒人回/)
+})
+
+test('the teacher warm-up question comes at most once a day', () => {
+  const memory = { checkedTeach: 5 }
+  const first = topicLine(getScene('studio'), { ...full, assignment: null }, memory)
+  assert.equal(first.topic, 'pop-quiz')
+  assert.equal(topicLine(getScene('studio'), { ...full, assignment: null }, { ...memory, ...first.quiz.remember }), null)
+})
+
+test('lines and choices follow what the course actually has', () => {
+  const library = getScene('library').steps.arrival
+  assert.equal(fitLine(library, ALL).text, library.text)
+  const noVideo = fitLine(library, { ...ALL, video: false })
+  assert.doesNotMatch(noVideo.text, /影片/)
+  assert.deepEqual(noVideo.choices.map((choice) => choice.step), ['question'])
+  const bare = fitLine(library, {})
+  assert.ok(bare.choices.length > 0)
+  const studio = fitLine(getScene('studio').steps.arrival, { ...ALL, quiz: false, practice: false })
+  assert.doesNotMatch(studio.text, /出一題/)
+  assert.ok(studio.choices.every((choice) => choice.step !== 'practice'))
+  for (const scene of SCENES) {
+    for (const line of Object.values(scene.steps)) {
+      for (const has of [ALL, {}]) assert.ok(fitLine(line, has).choices.length > 0, `${scene.id}.${line.step}`)
+    }
+  }
 })
 
 test('every story option reaches an authored scene and step', () => {
   for (const scene of SCENES) {
-    for (const line of Object.values(scene.steps)) {
+    const topics = [full, { ...empty, recent_video: full.recent_video }, { ...empty, junior_gap: full.junior_gap }]
+      .map((state) => topicLine(scene, state)).filter(Boolean)
+    for (const line of [...Object.values(scene.steps), ...topics]) {
       for (const choice of line.choices) {
         const destination = choice.scene ? SCENES.find((item) => item.id === choice.scene) : scene
         assert.ok(destination?.steps[choice.step ?? 'arrival'], choice.label)
