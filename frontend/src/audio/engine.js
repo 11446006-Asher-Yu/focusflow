@@ -29,7 +29,7 @@ function ensure() {
     master.connect(ctx.destination)
     applyVolume()
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+  if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {})   // 背景分頁維持靜音
   return ctx
 }
 
@@ -235,6 +235,7 @@ const playingMedia = new Set()
 let wantedTheme = null
 let playingTheme = null
 let scheduler = null
+let themeBus = null      // 目前這段配樂自己的音量；換曲時舊的那條自己淡出，不會和新曲疊在一起
 let nextStep = 0
 let step = 0
 let mediaPlaying = 0
@@ -250,21 +251,21 @@ function setMusicGain(level, time = 0.4) {
   if (musicBus) musicBus.gain.setTargetAtTime(level, ctx.currentTime, time / 3)
 }
 
-function scheduleStep(theme, when) {
+function scheduleStep(theme, when, bus) {
   const chord = theme.chords[Math.floor(step / 8) % theme.chords.length]
   const eighth = 60 / theme.bpm / 2
   const index = theme.arp[step % 8]
   const at = when - ctx.currentTime
   if (step % 8 === 0) {
     // 鋪底：整小節的柔和和弦＋低音
-    chord.slice(0, 3).forEach((n) => tone(musicBus, { freq: midi(n), type: 'sine', at, dur: eighth * 8.5, gain: theme.padGain, attack: eighth * 2, filter: 1400 }))
-    tone(musicBus, { freq: midi(chord[0] - 12), type: 'sine', at, dur: eighth * 7, gain: theme.padGain * 1.6, attack: 0.05 })
-    if (theme.pages && Math.floor(step / 8) % 6 === 5) hiss(musicBus, { at: at + eighth * 3, dur: 0.3, gain: 0.02, type: 'highpass', freq: 2500 })
+    chord.slice(0, 3).forEach((n) => tone(bus, { freq: midi(n), type: 'sine', at, dur: eighth * 8.5, gain: theme.padGain, attack: eighth * 2, filter: 1400 }))
+    tone(bus, { freq: midi(chord[0] - 12), type: 'sine', at, dur: eighth * 7, gain: theme.padGain * 1.6, attack: 0.05 })
+    if (theme.pages && Math.floor(step / 8) % 6 === 5) hiss(bus, { at: at + eighth * 3, dur: 0.3, gain: 0.02, type: 'highpass', freq: 2500 })
   }
   if (index !== null && index !== undefined) {
     const n = chord[index] + (theme.octave ?? 0)
-    tone(musicBus, { freq: midi(n), type: theme.wave, at, dur: theme.bell ? eighth * 3 : eighth * 1.6, gain: theme.arpGain, attack: 0.01, filter: theme.bell ? null : 2600 })
-    if (theme.bell) tone(musicBus, { freq: midi(n) * 3, type: 'sine', at, dur: eighth, gain: theme.arpGain * 0.15 })
+    tone(bus, { freq: midi(n), type: theme.wave, at, dur: theme.bell ? eighth * 3 : eighth * 1.6, gain: theme.arpGain, attack: 0.01, filter: theme.bell ? null : 2600 })
+    if (theme.bell) tone(bus, { freq: midi(n) * 3, type: 'sine', at, dur: eighth, gain: theme.arpGain * 0.15 })
   }
   step += 1
   return eighth
@@ -277,9 +278,14 @@ function startMusic(name) {
   playingTheme = name
   step = 0
   nextStep = ctx.currentTime + 0.1
+  const bus = ctx.createGain()
+  bus.gain.setValueAtTime(0.0001, ctx.currentTime)
+  bus.gain.setTargetAtTime(1, ctx.currentTime, 0.4)          // 新曲淡入
+  bus.connect(musicBus)
+  themeBus = bus
   setMusicGain(musicLevel(), 1.5)
   scheduler = window.setInterval(() => {
-    while (nextStep < ctx.currentTime + 0.3) nextStep += scheduleStep(theme, nextStep)
+    while (nextStep < ctx.currentTime + 0.3) nextStep += scheduleStep(theme, nextStep, bus)
   }, 100)
 }
 
@@ -287,7 +293,14 @@ function stopMusic() {
   if (scheduler) window.clearInterval(scheduler)
   scheduler = null
   playingTheme = null
-  if (musicBus) setMusicGain(0, 0.3)
+  if (themeBus) {
+    // 舊曲已排好的音符（鋪底和弦最長三秒多）只在自己的音量上淡出，半秒內就聽不到
+    const bus = themeBus
+    themeBus = null
+    bus.gain.cancelScheduledValues(ctx.currentTime)
+    bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15)
+    window.setTimeout(() => bus.disconnect(), 4500)
+  }
 }
 
 function refreshMusic() {
@@ -394,6 +407,13 @@ if (typeof window !== 'undefined') {
   }
   window.addEventListener('pointerdown', unlock, { capture: true })
   window.addEventListener('keydown', unlock, { capture: true })
+
+  // 分頁切到背景就整個靜音（開好幾個分頁時不會好幾段配樂一起放），切回來再繼續
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return
+    if (document.hidden) ctx.suspend().catch(() => {})
+    else if (unlocked) ctx.resume().catch(() => {})
+  })
 
   onSound(() => {
     if (ctx) applyVolume()
