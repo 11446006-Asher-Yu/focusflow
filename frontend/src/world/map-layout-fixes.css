@@ -21,7 +21,7 @@
 /* 手機全螢幕：校園地點與學習活動改放右上角（往下展開），右下角只留對話按鈕，下半部地圖不被擋住 */
 @media (max-width: 650px) {
   .course-world.is-expanded .world-grid:not(.has-activity) .world-side {
-    inset: calc(var(--world-hud-top) + 54px) var(--world-hud-right) auto auto;
+    inset: calc(var(--world-hud-top) + 56px) var(--world-hud-right) auto auto;
     width: auto;
     max-height: none;
   }
@@ -31,4 +31,23 @@
 /* 手機一般模式：上方「← 我的課程」「課程名稱」連結加高到好點的大小 */
 @media (max-width: 650px) {
   .course-world:not(.is-expanded) .world-back a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* 手機全螢幕上方固定兩欄：左欄「← 我的課程」與課程選單，右欄「離開全螢幕」，其下接「校園地點」「學習活動」，
+   右欄按鈕同寬對齊；有課程選單時也不會把「離開全螢幕」擠到第二列、壓在「校園地點」上 */
+@media (max-width: 650px) {
+  .course-world.is-expanded .world-chrome {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 152px;
+    align-items: start;
+    gap: 8px;
+  }
+  .course-world.is-expanded :is(.world-heading, .world-heading-actions) { display: contents; }
+  .course-world.is-expanded .world-back { grid-column: 1; grid-row: 1; justify-self: start; max-width: 100%; }
+  .course-world.is-expanded .world-fullscreen { grid-column: 2; grid-row: 1; display: inline-flex; align-items: center; justify-content: center; }
+  .course-world.is-expanded .world-heading-actions label { grid-column: 1; grid-row: 2; justify-self: start; display: flex; gap: 0; width: auto; max-width: 100%; }
+  .course-world.is-expanded .world-heading-actions select { max-width: 100%; }
+  .course-world.is-expanded .world-heading > div:first-child { grid-column: 1; }
+  .course-world.is-expanded .world-heading > div:first-child:not(:has(.world-preview-label)) { display: none; }
+  .course-world.is-expanded .world-chrome > .world-status { grid-column: 1; }
 }
