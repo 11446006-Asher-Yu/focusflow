@@ -222,7 +222,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       <div className="novel-textbox" data-learning={active ?? undefined} id="novel-textbox" ref={textbox} hidden={textHidden}>
       <div className="world-dialogue">
         <TypedDialogue key={`${speaker}:${reactionText ?? spokenText}`} speaker={cast[speaker].name} text={reactionText ?? spokenText} paused={voicePaused}
-          voice={speaker === 'player' ? null : speaker} mood={expression} />
+          voice={speaker} mood={expression} />
       </div>
       {children}
       <div className="novel-story-options" hidden={Boolean(active)}

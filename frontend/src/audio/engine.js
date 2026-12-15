@@ -167,7 +167,9 @@ const SFX = {
 //   小傅：偏高、短促，音高會小幅跳動 → 活潑
 //   阿棠：中音、圓潤稍長、音高穩定 → 溫和
 //   老師：低沉、厚實、音高穩定 → 穩重
+//   你（主角）：中音、泛音在五度（不是八度），像木琴一樣柔和溫暖，尾音下滑多一點 → 好認、不搶戲
 const BLIP = {
+  player: { freq: 360, type: 'sine', dur: 0.06, gain: 0.085, filter: 1700, jitter: 0.05, overtone: 0.55, ratio: 1.5, drop: 0.9 },
   junior: { freq: 600, type: 'triangle', dur: 0.05, gain: 0.075, filter: 2600, jitter: 0.1, overtone: 0.35 },
   librarian: { freq: 440, type: 'sine', dur: 0.065, gain: 0.09, filter: 2000, jitter: 0.03, overtone: 0.45 },
   teacher: { freq: 240, type: 'triangle', dur: 0.06, gain: 0.085, filter: 1300, jitter: 0.02, overtone: 0.5 },
@@ -184,8 +186,9 @@ export function blip(role, pitch = 1) {
   if (!getSound().sfx || !ensure()) return
   const voice = BLIP[role] ?? DEFAULT_BLIP
   const freq = voice.freq * pitch * (1 + (Math.random() * 2 - 1) * voice.jitter)
-  tone(sfxBus, { freq, to: freq * 0.94, type: voice.type, dur: voice.dur, gain: voice.gain, attack: 0.004, filter: voice.filter })
-  tone(sfxBus, { freq: freq * 2, to: freq * 1.88, type: 'sine', dur: voice.dur * 0.8, gain: voice.gain * voice.overtone, attack: 0.004, filter: voice.filter })
+  const drop = voice.drop ?? 0.94, ratio = voice.ratio ?? 2
+  tone(sfxBus, { freq, to: freq * drop, type: voice.type, dur: voice.dur, gain: voice.gain, attack: 0.004, filter: voice.filter })
+  tone(sfxBus, { freq: freq * ratio, to: freq * ratio * drop, type: 'sine', dur: voice.dur * 0.8, gain: voice.gain * voice.overtone, attack: 0.004, filter: voice.filter })
 }
 
 // ---------- 配樂 ----------

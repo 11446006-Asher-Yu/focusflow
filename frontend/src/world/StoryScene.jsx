@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Portrait, sceneBackground, TypedDialogue } from './DialogueTheatre.jsx'
+import { Portrait, sceneBackground, TypedDialogue, useSpeakerHop } from './DialogueTheatre.jsx'
 import { requestAmbience, requestMusic, sfx, setSound, useSound } from '../audio/index.js'
 import { tokenStore } from '../api.js'
 import { STORY_HOME } from './storyMeta.js'
@@ -63,6 +63,8 @@ export default function StoryScene({ item, playerName, onClose, onFinished }) {
   const actor = NARRATOR.has(line.speaker) ? null : ACTOR[line.speaker] ?? null
   const expression = moodOf(line.text)
   const shownName = line.speaker === '你' ? playerName : NARRATOR.has(line.speaker) ? '' : line.speaker
+  const stage = useRef(null)
+  useSpeakerHop(stage, actor, `${index}:${line.text}`, textHidden)
 
   useEffect(() => { sfx('storyStart') }, [])
   useEffect(() => requestAmbience(mood), [mood])
@@ -105,14 +107,14 @@ export default function StoryScene({ item, playerName, onClose, onFinished }) {
         onClick={(e) => { if (!(e.target instanceof Element && e.target.closest('button, a'))) next() }}>
         <div className="world-dialogue" data-narration={actor ? undefined : 'true'}>
           <TypedDialogue key={`${index}:${line.text}`} speaker={shownName} text={line.text}
-            voice={actor && actor !== 'player' ? actor : null} mood={expression} paused={textHidden} />
+            voice={actor} mood={expression} paused={textHidden} />
         </div>
         <div className="story-next">
           <span className="muted small">{index + 1} / {lines.length}</span>
           <button type="button" onClick={next}>{last ? '結束劇情' : '繼續 ▶'}</button>
         </div>
       </div>
-      <div className="novel-art story-art" aria-hidden="true" onClick={textHidden ? () => setTextHidden(false) : undefined}>
+      <div ref={stage} className="novel-art story-art" aria-hidden="true" onClick={textHidden ? () => setTextHidden(false) : undefined}>
         <img className="novel-background" src={sceneBackground(STORY_HOME[host])} alt="" />
         <div className="story-weather" />
         {!cgShown && <>

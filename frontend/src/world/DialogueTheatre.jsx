@@ -76,10 +76,9 @@ export function Portrait({ actor, expression, role, speaking }) {
   )
 }
 
-export function DialogueArt({ scene, expression, playerExpression, speaker, cue, paused }) {
-  const stage = useRef(null)
+// 換人說話（或同一人說下一句）時，說話的立繪輕輕跳一下；劇情播放也用同一個效果
+export function useSpeakerHop(stage, speaker, cue, paused) {
   const lastSpoken = useRef(null)
-  const background = art[`./dialogue-art/${scene.id}.png`]
   useLayoutEffect(() => {
     if (!cue || paused || prefersReducedMotion()) return
     if (lastSpoken.current?.speaker === speaker && lastSpoken.current.cue === cue) return
@@ -92,7 +91,13 @@ export function DialogueArt({ scene, expression, playerExpression, speaker, cue,
     )
     // React cancels the previous speaker's hop before starting the next one.
     return () => hop.cancel()
-  }, [speaker, cue, paused])
+  }, [stage, speaker, cue, paused])
+}
+
+export function DialogueArt({ scene, expression, playerExpression, speaker, cue, paused }) {
+  const stage = useRef(null)
+  const background = art[`./dialogue-art/${scene.id}.png`]
+  useSpeakerHop(stage, speaker, cue, paused)
   return (
     <div ref={stage} className="novel-art" aria-hidden="true">
       {background && <img className="novel-background" src={background} alt="" />}
