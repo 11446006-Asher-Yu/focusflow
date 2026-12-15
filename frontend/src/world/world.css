@@ -290,7 +290,7 @@
 .world-activity .qa-side { position: static; flex-flow: row wrap; overflow: visible; }
 .world-activity .qa-side .conv { flex: 1 1 125px; max-width: 100%; white-space: normal; }
 .world-activity :is(.askrow, .ask-compact-head) { flex-wrap: wrap; }
-.world-activity .askrow input { flex: 1 1 160px; }
+.world-activity .askrow :is(input, textarea) { flex: 1 1 160px; }
 .world-activity .ask-compact-head select { flex: 1 1 160px; }
 .world-activity .source { grid-template-columns: auto minmax(0, 1fr); }
 .world-activity .panel { min-width: 0; padding: 10px; margin: 0; }

@@ -79,7 +79,7 @@
   position: absolute;
   left: var(--studio-pan-x, 50%);
   top: var(--studio-pan-y, 50%);
-  width: calc(min(100vw, 100dvh * 1586 / 992) * var(--studio-zoom, 1));
+  width: calc(min(100vw - var(--studio-reserve, 0px), 100dvh * 1586 / 992) * var(--studio-zoom, 1));
   translate: none;
   border: 0;
   border-radius: 0;

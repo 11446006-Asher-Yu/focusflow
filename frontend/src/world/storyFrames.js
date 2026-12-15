@@ -2,7 +2,7 @@ import { ACADEMY_PARTS, actorPixelLayers, composeActorLayers } from './actorLaye
 import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
 import playerIdleArt from './actors/player-idle.png'
-import { FRAME_COLUMNS, FRAME_ROWS, framePosition } from './storyMotion.js'
+import { FRAME_COLUMNS, FRAME_ROWS, STORY_FRAMES, framePosition } from './storyMotion.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
 const nativeWalks = import.meta.glob('./actors/native-walks/*.webp', { eager: true, import: 'default', query: '?url' })
@@ -162,11 +162,16 @@ export function storySheet(motion, clip, outfit, preferNative = false) {
   return layered.ready ? layered : original
 }
 
+// 主角站姿是單張圖：比照其他角色的站姿動畫（每 24 格一次呼吸、頭部上下約 2.4%），
+// 以腳底為基準上下伸縮，站著時也有律動
+export const IDLE_BREATH = .012
+export const idleBreath = (frame) => 1 + IDLE_BREATH * Math.sin(2 * Math.PI * (frame % STORY_FRAMES) / STORY_FRAMES)
+
 export function paintStoryFrame(context, sheet, frame) {
   if (sheet.crop) {
     const [x, y, width, height] = sheet.crop
-    const drawnHeight = 533
-    const drawnWidth = Math.round(width * drawnHeight / height)
+    const drawnWidth = Math.round(width * 533 / height)
+    const drawnHeight = 533 * idleBreath(frame)
     resizeFrame(context, 480, 600)
     if (sheet.mirror) {
       context.save()

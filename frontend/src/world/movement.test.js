@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { walkingPose, WALK_CADENCE } from '../character/avatarGait.js'
 import {
-  advanceTo, avatarSpanOnMap, clampZoom, fitMapCamera, footfallsOnMap, MAP_ZOOM, movementKey, nearbyScene, playerGaitOnMap,
+  advanceTo, avatarSpanOnMap, clampZoom, fitMapCamera, footfallsOnMap, keepPersonalSpace, MAP_ZOOM, movementKey, nearbyScene,
+  PERSONAL_SPACE, playerGaitOnMap,
   pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward, WALK_SPEEDS,
 } from './movement.js'
 import { SCENES } from './story.js'
@@ -206,4 +207,14 @@ test('map zoom stays within its range and still fills and clamps the viewport', 
     assert(width >= viewport.width)
     assert(Math.abs(camera.left - (viewport.width - width)) < 1e-7)
   }
+})
+
+test('the player stops beside a resident instead of standing on them, and can still talk or walk away', () => {
+  const npc = { x: 50, y: 50 }
+  const outside = { x: 50 - PERSONAL_SPACE - .1, y: 50, facing: 'right' }
+  const blocked = keepPersonalSpace(outside, { x: 49, y: 50, facing: 'right' }, [npc])
+  assert.equal(blocked.x, outside.x)
+  const inside = { x: 49.5, y: 50, facing: 'left' }
+  assert.equal(keepPersonalSpace(inside, { x: 49, y: 50, facing: 'left' }, [npc]).x, 49)
+  assert.equal(nearbyScene(outside, [{ id: 'npc', npc }])?.id, 'npc')
 })

@@ -1,6 +1,7 @@
 import { createFeetWorld, pointInPolygon, polygon, polygonsIntersect, rectangle } from './feetPhysics.js'
 
-export const STUDIO_BOUNDARY = polygon([[15.5,44],[85.4,44],[96.6,85],[96.6,89],[61.3,89],[61.3,96],[38.5,96],[38.5,89],[3.3,89],[3.3,85]])
+// 前方兩角是花台：最前排（y 85～89）只留中間 24～76，人物不會走進花台裡
+export const STUDIO_BOUNDARY = polygon([[15.5,44],[85.4,44],[96.6,85],[76,85],[76,89],[61.3,89],[61.3,96],[38.5,96],[38.5,89],[24,89],[24,85],[3.3,85]])
 const DOORWAY = rectangle(50, 96, 18, 11)
 const BASES = { desk: [13.1,3.5], chair: [5.8,2.5], plant: [4.3,2], shelf: [12.6,2.5], item: [7.2,3] }
 export const STUDIO_FOREGROUND = [

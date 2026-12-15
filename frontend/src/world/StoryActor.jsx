@@ -53,7 +53,6 @@ export default function StoryActor({
     let actionStart
     let staticSheet
     let staticFacing
-    let lastIdle
 
     if (preloadWalks && !reduce.matches) {
       const { facing: initialFacing, outfit: initialOutfit } = currentPose()
@@ -107,9 +106,7 @@ export default function StoryActor({
       }
 
       if (!sheet.ready) return
-      if (sheet.crop && lastIdle === sheet.crop) return
       paintStoryFrame(context, sheet, index)
-      lastIdle = sheet.crop
     }
 
     function tick(now) {

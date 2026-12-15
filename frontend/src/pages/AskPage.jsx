@@ -213,6 +213,7 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const max = status.max_chars
+  const Field = speaker ? 'textarea' : 'input'
 
   async function submit(e) {
     e.preventDefault()
@@ -233,8 +234,13 @@ function AskBox({ courseId, conversationId, status, onAnswered, disabled, empty,
 
   return (
     <form className="askbox" onSubmit={submit}>
-      <div className="askrow">
-        <input ref={input} value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
+      <div className="askrow" data-multiline={speaker ? 'true' : undefined}>
+        {/* 地圖對話裡改用兩行的輸入框，手機上帶入的問句才看得完整；Enter 送出、Shift＋Enter 換行 */}
+        <Field ref={input} value={text} maxLength={max} onChange={(e) => setText(e.target.value)} disabled={disabled || busy}
+               rows={speaker ? 2 : undefined}
+               onKeyDown={speaker ? (e) => {
+                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit() }
+               } : undefined}
                placeholder={speaker ? `跟${speaker}說說你想問什麼…`
                  : conversationId ? '接著追問…' : '輸入問題，例如：這支影片的重點是什麼？'} aria-label="問題" />
         <button type="submit" disabled={disabled || busy || !text.trim()}>{busy ? '回答中…' : '送出'}</button>

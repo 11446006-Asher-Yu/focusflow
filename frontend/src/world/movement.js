@@ -114,6 +114,14 @@ export function pointOnMap({ x, y }, rect) {
   return { x: 100 * (x - rect.left) / rect.width, y: 100 * (y - rect.top) / rect.height }
 }
 
+// 人物之間保留一點距離：往 NPC 身上走時停在旁邊，不會疊在一起；往外走不受影響
+export const PERSONAL_SPACE = 2.4
+export function keepPersonalSpace(current, next, people, radius = PERSONAL_SPACE) {
+  const gap = (point, person) => Math.hypot(person.x - point.x, (person.y - point.y) / ASPECT)
+  const blocked = people.some((person) => gap(next, person) < radius && gap(next, person) < gap(current, person))
+  return blocked ? { ...current, facing: next.facing ?? current.facing } : next
+}
+
 export function nearbyScene(position, scenes) {
   let nearest
   let closest = TALK_DISTANCE

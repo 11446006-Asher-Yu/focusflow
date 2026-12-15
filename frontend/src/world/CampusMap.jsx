@@ -9,13 +9,15 @@ import campusMap from './maps/campus-v2.png'
 import MapForeground from './MapForeground.jsx'
 import { CAMPUS_FOREGROUND } from './campusGeometry.js'
 import {
-  advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, movementKey,
+  advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, keepPersonalSpace, movementKey,
   nearbyScene, pointOnMap, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 
 const POINTS = [...SCENES, ...CAMPUS_PLACES]
+const RESIDENT_SPOTS = SCENES.map((place) => place.npc)
+const spaced = (current, next) => keepPersonalSpace(current, next, RESIDENT_SPOTS)
 
 function markerStyle({ x, y }) {
   return { '--map-x': `${x}%`, '--map-y': `${y}%`, '--ground-scale': groundScale(y), zIndex: Math.floor(y) }
@@ -177,7 +179,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     cancelRoute()
     setNotice('')
     held.current.set(id, direction)
-    updatePosition(walk(player.current, [...new Set(held.current.values())], .035, pace))
+    updatePosition(spaced(player.current, walk(player.current, [...new Set(held.current.values())], .035, pace)))
   }, [cancelRoute, pace, updatePosition])
 
   const talk = useCallback((target = nearbyScene(player.current, POINTS)) => {
@@ -304,13 +306,16 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       const seconds = (now - previous) / 1000
       const target = route.current[0]
       if (stick.current) {
-        updatePosition(walkToward(player.current, stick.current, seconds, pace))
+        updatePosition(spaced(player.current, walkToward(player.current, stick.current, seconds, pace)))
       } else if (held.current.size) {
-        updatePosition(walk(player.current, [...new Set(held.current.values())], seconds, pace))
+        updatePosition(spaced(player.current, walk(player.current, [...new Set(held.current.values())], seconds, pace)))
       } else if (target) {
-        const next = advanceTo(player.current, target, seconds, pace)
+        const step = advanceTo(player.current, target, seconds, pace)
+        const next = spaced(player.current, step)
+        const blocked = next !== step          // 走到 NPC 旁邊就停下，當作抵達
+        if (blocked) route.current = [target]
         updatePosition(next)
-        if (next.x === target.x && next.y === target.y) {
+        if (blocked || (next.x === target.x && next.y === target.y)) {
           route.current.shift()
           if (!route.current.length) {
             setDestination(null)

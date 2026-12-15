@@ -28,7 +28,9 @@
   bottom: 22px;
   width: 56px;
   height: 56px;
-  opacity: .3;
+  opacity: .78;
+  border-color: #fffdf1;
+  background: radial-gradient(circle, #1e352255 0%, #1e352299 100%);
 }
 .world-joystick-hint::after {
   content: "";

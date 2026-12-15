@@ -95,14 +95,20 @@
   gap: 12px;
   width: min(880px, calc(100% - max(36px, env(safe-area-inset-left) + env(safe-area-inset-right))));
   min-height: 0;
-  max-height: 32dvh;
+  max-height: 54dvh;
   box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
   padding: clamp(15px, 3vw, 27px);
   border: 1px solid #c5bc9a;
   border-radius: 20px;
-  background: #fffaf0f5;
+  /* 捲動陰影：下面還有選項時底部出現陰影，捲到底就消失 */
+  background:
+    linear-gradient(#fffaf0 30%, #fffaf000) center top / 100% 36px no-repeat local,
+    linear-gradient(#fffaf000, #fffaf0 70%) center bottom / 100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, #2f4a3a40, #2f4a3a00) center top / 100% 14px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, #2f4a3a40, #2f4a3a00) center bottom / 100% 14px no-repeat scroll,
+    #fffaf0f5;
   color: #222e28;
   box-shadow: 0 9px 36px #16252073;
   pointer-events: auto;
@@ -120,7 +126,16 @@
 .novel-story-options[hidden],
 .novel-activity[hidden],
 .novel-activity-content[hidden] { display: none; }
-.novel-textbox[data-learning] { max-height: 48dvh; }
+.novel-textbox[data-learning] { max-height: 62dvh; }
+/* 寬螢幕：選項與作答排成兩欄，一次看得到全部 */
+@media (min-width: 761px) {
+  .novel-textbox .world-choices,
+  .novel-textbox .world-activities,
+  .novel-textbox .world-ask-starters,
+  .novel-textbox .dialogue-quiz-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .novel-textbox .novel-consent,
+  .novel-textbox .world-activities > :is(.error, .world-empty) { grid-column: 1 / -1; }
+}
 .novel-activity .panel { margin: 0; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .novel-activity .ask-compact-thread { max-height: none; overflow: visible; }
 .novel-activity .ask-compact-head { display: block; }
@@ -129,7 +144,7 @@
 .novel-activity .bubble { max-width: 100%; overflow-wrap: anywhere; }
 .novel-activity .who { display: block; margin-bottom: 4px; font-size: 18px; color: #315440; }
 .novel-activity .askrow { min-width: 0; }
-.novel-activity .askrow input { min-width: 0; }
+.novel-activity .askrow :is(input, textarea) { min-width: 0; }
 .novel-activity-back { justify-self: start; }
 .novel-consent {
   grid-column: 1 / -1;
@@ -156,8 +171,9 @@
   (hover: none) and (pointer: coarse) and (max-height: 500px) {
   .novel-portrait[data-role="player"] { display: none; }
   .novel-portrait { left: 50%; top: clamp(68px, 16dvh, 145px); }
-  .novel-textbox { max-height: 35dvh; }
-  .novel-textbox[data-learning] { max-height: 51dvh; }
+  .novel-textbox { max-height: 50dvh; gap: 8px; }
+  .novel-textbox[data-learning] { max-height: 62dvh; }
+  .novel-textbox .novel-speaker { min-height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .novel-portrait-frame { transition: none; }

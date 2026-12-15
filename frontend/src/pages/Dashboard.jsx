@@ -86,7 +86,7 @@ function TopSearch() {
   return (
     <form className="top-search" role="search" onSubmit={submit}>
       <IconSearch size={18} />
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋我的課程" aria-label="搜尋我的課程" />
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋課程" aria-label="搜尋我的課程" />
     </form>
   )
 }

@@ -251,7 +251,8 @@ export default function StudioPage() {
     let device = phone.matches
     let zoom = null
     let saveTimer
-    const range = () => studioZoomRange({ width: node.clientWidth, height: node.clientHeight }, phone.matches)
+    let reserve = 0          // 電腦版右側面板打開時，房間只用面板左邊的空間，家具才不會被面板蓋住
+    const range = () => studioZoomRange({ width: node.clientWidth - reserve, height: node.clientHeight }, phone.matches)
     function setZoom(next) {
       wanted = clampStudioZoom(next, range())
       clearTimeout(saveTimer)
@@ -286,6 +287,10 @@ export default function StudioPage() {
     function follow() {
       frame = requestAnimationFrame(follow)
       if (device !== phone.matches) { device = phone.matches; wanted = saved() }
+      const side = document.getElementById('studio-sidebar')          // 看得到才算（隱藏時沒有 client rect）
+      const sideLeft = !phone.matches && side?.getClientRects().length ? side.getBoundingClientRect().left : null
+      const room = sideLeft == null ? 0 : Math.max(0, Math.round(node.getBoundingClientRect().right - sideLeft + 8))
+      if (room !== reserve) { reserve = room; node.style.setProperty('--studio-reserve', `${reserve}px`) }
       const next = clampStudioZoom(wanted, range())
       if (next !== zoom) { zoom = next; node.style.setProperty('--studio-zoom', String(zoom)) }
       const map = node.querySelector('.studio-map')
@@ -294,7 +299,7 @@ export default function StudioPage() {
       const x = Number.parseFloat(target?.style.left)
       const y = Number.parseFloat(target?.style.top)
       if (!Number.isFinite(x) || !Number.isFinite(y)) return
-      const goal = { x: studioPan(node.clientWidth, map.offsetWidth, x), y: studioPan(node.clientHeight, map.offsetHeight, y) }
+      const goal = { x: studioPan(node.clientWidth - reserve, map.offsetWidth, x), y: studioPan(node.clientHeight, map.offsetHeight, y) }
       const close = pan && Math.abs(goal.x - pan.x) < .5 && Math.abs(goal.y - pan.y) < .5
       pan = !pan || close ? goal : { x: pan.x + (goal.x - pan.x) * .15, y: pan.y + (goal.y - pan.y) * .15 }
       node.style.setProperty('--studio-pan-x', `${pan.x}px`)
@@ -323,7 +328,7 @@ export default function StudioPage() {
       node.removeEventListener('touchcancel', touchEnd)
       node.removeEventListener('wheel', wheel, options)
       node.removeEventListener('gesturestart', gesture, options)
-      for (const name of ['--studio-zoom', '--studio-pan-x', '--studio-pan-y']) node.style.removeProperty(name)
+      for (const name of ['--studio-zoom', '--studio-pan-x', '--studio-pan-y', '--studio-reserve']) node.style.removeProperty(name)
     }
   }, [expanded, loaded])
 

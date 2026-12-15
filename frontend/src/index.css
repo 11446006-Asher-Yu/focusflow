@@ -129,6 +129,8 @@ p.small { margin: 6px 0 0; }
 .askbox { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 0; background: #f8fafc; }
 .askrow { display: flex; gap: 8px; }
 .askrow input { flex: 1; min-width: 0; }
+.askrow textarea { flex: 1; min-width: 0; resize: none; font: inherit; line-height: 1.5; }
+.askrow[data-multiline] { align-items: stretch; }
 .modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .6); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
 .modal-body { width: 100%; max-width: 860px; background: #fff; border-radius: 12px; padding: 16px; }
 .modal-body video { width: 100%; margin-top: 12px; border-radius: 8px; background: #000; }

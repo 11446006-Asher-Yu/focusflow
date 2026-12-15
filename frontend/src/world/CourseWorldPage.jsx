@@ -18,6 +18,7 @@ import { fmtTime } from '../labels.js'
 import { announceReward } from '../coins.js'
 import './world.css'
 import './map-controls.css'
+import './map-layout-fixes.css'
 
 
 function sceneLink(scene, step) {
@@ -75,6 +76,14 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
     onAnswered?.(quiz, res.data)
   }
 
+  const resultBox = useRef(null)
+  useEffect(() => {          // 作答後把回饋捲進對話框可見範圍，不然只看得到自己選的答案
+    if (!result) return
+    const frame = requestAnimationFrame(() => resultBox.current?.scrollIntoView({
+      block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    }))
+    return () => cancelAnimationFrame(frame)
+  }, [result])
   const start = Math.floor(Number(result?.start_sec) || 0)
   return (
     <div className="dialogue-quiz">
@@ -89,7 +98,7 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {result && (
-        <div className="dialogue-quiz-result" data-correct={result.is_correct ? 'true' : 'false'} role="status">
+        <div ref={resultBox} className="dialogue-quiz-result" data-correct={result.is_correct ? 'true' : 'false'} role="status">
           <TypedDialogue speaker={speaker} text={result.is_correct ? quiz.right : quiz.wrong} paused={paused} />
           {!result.is_correct && result.answer_text && <p>正確答案：{result.answer_text}</p>}
           {result.explanation && <p className="muted">{result.explanation}</p>}
