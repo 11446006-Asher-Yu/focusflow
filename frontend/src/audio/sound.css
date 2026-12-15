@@ -23,3 +23,14 @@
 .sound-toggle .sound-panel .sound-volume { display: grid; }
 /* 全螢幕地圖：標題列（z-index 3）在地圖底下的圖層會蓋住面板，打開時把整條標題列抬上來 */
 .world-chrome:has(.sound-panel), .course-world.is-expanded .world-chrome:has(.sound-panel) { z-index: 50; }
+
+/* 頭像選單裡的「聲音」：跟其他選單項目同樣式，點開在選單內展開 */
+.menu .menu-sound { display: flex; flex-direction: column; }
+.menu .menu-sound-button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: #374151; font-size: 14px; font-weight: 400; text-align: left; background: none; border: 0; }
+.menu .menu-sound-button:hover { background: var(--primary-soft); color: var(--primary-text); }
+.menu .menu-sound-state { font-size: 12px; color: var(--muted, #6b7280); }
+.menu .menu-sound-panel { display: flex; flex-direction: column; gap: 8px; margin: 2px 6px 6px; padding: 10px 12px; border-radius: 10px; background: var(--primary-soft, #f3f4f6); }
+.menu .menu-sound-panel label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 400; color: #374151; cursor: pointer; }
+.menu .menu-sound-panel input[type="checkbox"] { width: auto; margin: 0; flex: none; }
+.menu .menu-sound-panel .sound-volume { flex-direction: column; align-items: stretch; gap: 4px; }
+.menu .menu-sound-panel input[type="range"] { width: 100%; }

@@ -7,7 +7,7 @@ import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
 import { CoinBadge, CoinToast } from './CoinBadge.jsx'
-import SoundToggle from '../audio/SoundToggle.jsx'
+import { SoundMenuItem } from '../audio/SoundToggle.jsx'
 import { sfx } from '../audio/index.js'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
@@ -60,7 +60,6 @@ export function Layout({ children, hideNavigation = false }) {
           {user.role === 'student' && <TopSearch />}
           <span className="spacer" />
           {user.role === 'student' && !user.must_change_password && <CoinBadge />}
-          {user.role === 'student' && <SoundToggle className="topbar-sound" />}
           <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`} title="通知">
             <IconBell size={22} />{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
           </Link>
@@ -100,7 +99,7 @@ function TopSearch() {
   )
 }
 
-// 頭像選單：個人資料、LINE 綁定、回報問題、登出
+// 頭像選單：校園地圖、聲音、個人資料、LINE 綁定、回報問題、登出
 function UserMenu({ user, from, onLogout }) {
   const [open, setOpenRaw] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -134,6 +133,7 @@ function UserMenu({ user, from, onLogout }) {
         <div className={`menu${closing ? ' closing' : ''}`} role="menu">
           <div className="menu-head"><strong>{user.name}</strong><span className="tag">{ROLE_LABEL[user.role]}</span></div>
           {!user.must_change_password && ['student', 'teacher'].includes(user.role) && <Link role="menuitem" to="/campus">校園地圖</Link>}
+          {!user.must_change_password && ['student', 'teacher'].includes(user.role) && <SoundMenuItem />}
           <Link role="menuitem" to="/profile">個人資料</Link>
           {!user.must_change_password && ['teacher', 'student'].includes(user.role) &&
             <Link role="menuitem" to="/character">我的人物</Link>}

@@ -11,7 +11,39 @@ function SpeakerIcon({ muted }) {
   )
 }
 
-// 聲音開關：音效／配樂兩個開關＋音量，設定記在瀏覽器
+function SoundControls({ sound }) {
+  return (
+    <>
+      <label><input type="checkbox" checked={sound.sfx} onChange={(e) => setSound({ sfx: e.target.checked })} />音效</label>
+      <label><input type="checkbox" checked={sound.music} onChange={(e) => setSound({ music: e.target.checked })} />配樂</label>
+      <label className="sound-volume">音量
+        <input type="range" min="0" max="1" step="0.05" value={sound.volume} onChange={(e) => setSound({ volume: Number(e.target.value) })} />
+      </label>
+    </>
+  )
+}
+
+// 頭像選單裡的「聲音」：點一下在選單內展開設定，不離開頁面
+export function SoundMenuItem() {
+  const sound = useSound()
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div className="menu-sound">
+      <button type="button" role="menuitem" className="menu-sound-button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+        <span>聲音</span><span className="menu-sound-state">{open ? '收起' : soundSummary(sound)}</span>
+      </button>
+      {open && <div className="menu-sound-panel" id={id} role="group" aria-label="聲音設定"><SoundControls sound={sound} /></div>}
+    </div>
+  )
+}
+
+function soundSummary(sound) {
+  if (!sound.sfx && !sound.music) return '靜音'
+  return [sound.sfx && '音效', sound.music && '配樂'].filter(Boolean).join('＋')
+}
+
+// 聲音開關：音效／配樂兩個開關＋音量，設定記在瀏覽器（全螢幕的地圖與工作室用）
 export default function SoundToggle({ className = '' }) {
   const sound = useSound()
   const [open, setOpen] = useState(false)
@@ -34,11 +66,7 @@ export default function SoundToggle({ className = '' }) {
       </button>
       {open && (
         <div className="sound-panel" id={id} role="group" aria-label="聲音設定">
-          <label><input type="checkbox" checked={sound.sfx} onChange={(e) => setSound({ sfx: e.target.checked })} />音效</label>
-          <label><input type="checkbox" checked={sound.music} onChange={(e) => setSound({ music: e.target.checked })} />配樂</label>
-          <label className="sound-volume">音量
-            <input type="range" min="0" max="1" step="0.05" value={sound.volume} onChange={(e) => setSound({ volume: Number(e.target.value) })} />
-          </label>
+          <SoundControls sound={sound} />
         </div>
       )}
     </div>
