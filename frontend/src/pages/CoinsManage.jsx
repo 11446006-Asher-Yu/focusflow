@@ -6,6 +6,7 @@ import { FileInput } from '../ui.jsx'
 import { useSearchParams } from 'react-router-dom'
 import { CoinOverview, SiteLedger, WalletList } from './AdminCoins.jsx'
 import { AuthImage } from './CoinsPage.jsx'
+import { STORY_HOME, STORY_HOST_NAME, STORY_MOODS, STORY_PLACE_NAME } from '../world/storyMeta.js'
 import '../coins.css'
 
 const ITEM_STATUS = { draft: '草稿', published: '上架中', retired: '已下架' }
@@ -290,14 +291,24 @@ function Ledger({ courseId, version, onChanged }) {
 
 // ---------------------------------------------------------------- 商品上架
 
-const IMAGE_TYPES = ['cg', 'furniture']   // 可上傳圖片的商品類型（上架前必須有圖）
-const EMPTY = { item_type: 'furniture', asset_key: '', title: '', description: '', price: '', story: '' }
+const IMAGE_TYPES = ['cg', 'furniture', 'story']   // 可上傳圖片的商品類型（CG、家具上架前必須有圖；劇情的 CG 選填）
+const CG_MARK = '[CG]'                               // 劇情裡單獨一行 [CG]：讀到下一句前展開劇情 CG
+const EMPTY = { item_type: 'furniture', asset_key: '', title: '', description: '', price: '', story: '', story_host: 'junior', story_mood: 'afternoon' }
 
 function parseStory(text) {
-  return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+  const lines = []
+  let cg = false
+  for (const l of text.split('\n').map((x) => x.trim()).filter(Boolean)) {
+    if (l.toUpperCase() === CG_MARK) { cg = true; continue }
     const m = l.match(/^(.{1,20}?)[:：]\s*(.+)$/)
-    return m ? { speaker: m[1].trim(), text: m[2].trim() } : null
-  })
+    lines.push(m ? { speaker: m[1].trim(), text: m[2].trim(), ...(cg ? { cg: true } : {}) } : null)
+    cg = false
+  }
+  return lines
+}
+
+function storyText(lines) {
+  return lines.map((l) => `${l.cg ? `${CG_MARK}\n` : ''}${l.speaker}：${l.text}`).join('\n')
 }
 
 function ShopManager({ courseId, embedded = false, onChanged }) {
@@ -323,10 +334,10 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
       }
     }
     const res = form.item_id
-      ? await api(`/api/shop/items/${form.item_id}`, { method: 'PUT', body: { title: form.title, description: form.description, price: Number(form.price), ...(story ? { story } : {}) } })
+      ? await api(`/api/shop/items/${form.item_id}`, { method: 'PUT', body: { title: form.title, description: form.description, price: Number(form.price), ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood } : {}) } })
       : await api('/api/shop/items', {
         method: 'POST',
-        body: { item_type: form.item_type, asset_key: form.asset_key, title: form.title, description: form.description, price: Number(form.price), course_id: courseId, ...(story ? { story } : {}) },
+        body: { item_type: form.item_type, asset_key: form.asset_key, title: form.title, description: form.description, price: Number(form.price), course_id: courseId, ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood } : {}) },
       })
     if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
     setMessage({ text: form.item_id ? '已儲存。' : '已建立草稿，確認內容後按「上架」學生才看得到。' })
@@ -374,9 +385,17 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
           <label>名稱<input required maxLength={80} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
           <label>價格<input type="number" min="1" max="100000" required value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
           <label style={{ flexBasis: '100%' }}>說明<input maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+          {form.item_type === 'story' && <>
+            <label>觸發角色<select value={form.story_host} onChange={(e) => setForm({ ...form, story_host: e.target.value })}>
+              {Object.entries(STORY_HOST_NAME).map(([value, name]) => <option key={value} value={value}>{name}（{STORY_PLACE_NAME[STORY_HOME[value]]}）</option>)}
+            </select></label>
+            <label>氛圍（背景、配樂、環境音）<select value={form.story_mood} onChange={(e) => setForm({ ...form, story_mood: e.target.value })}>
+              {Object.entries(STORY_MOODS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select></label>
+          </>}
           {form.item_type === 'story' && (
-            <label style={{ flexBasis: '100%' }}>劇情（每行「說話的人：內容」）
-              <textarea rows={6} value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} placeholder={'小傅：學長姐好！\n你：今天來複習外鍵吧'} />
+            <label style={{ flexBasis: '100%' }}>劇情（每行「說話的人：內容」；單獨一行 [CG] 表示在下一句之前展開劇情 CG，CG 圖片建立後在列表上傳）
+              <textarea rows={10} value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} placeholder={'小傅：學長姐好！\n你：今天來複習外鍵吧'} />
             </label>
           )}
           <button>{form.item_id ? '儲存' : '建立草稿'}</button>
@@ -399,7 +418,8 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
                   <td className="row-actions">
                     <button className="ghost" onClick={() => setForm({
                       item_id: i.item_id, item_type: i.item_type, title: i.title, description: i.description, price: i.price,
-                      story: (i.content?.lines ?? []).map((l) => `${l.speaker}：${l.text}`).join('\n'),
+                      story: storyText(i.content?.lines ?? []),
+                      story_host: i.content?.host ?? 'junior', story_mood: i.content?.mood ?? 'afternoon',
                     })}>編輯</button>
                     {i.status !== 'published' && <button className="ghost" onClick={() => setStatus(i, 'published')}>上架</button>}
                     {i.status === 'published' && <button className="ghost" onClick={() => setStatus(i, 'retired')}>下架</button>}

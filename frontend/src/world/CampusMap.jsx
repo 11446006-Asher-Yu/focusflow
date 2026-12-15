@@ -47,7 +47,7 @@ function arrivalAt(scene, previous, visitKey) {
   return spawnAt(scene)
 }
 
-const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth, nearbyId, player }) {
+const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth, nearbyId, player, storyMarks }) {
   const [, setFrame] = useState(0)
   const clocks = useRef({})              // 每位 NPC 自己的時間：被玩家擋住時暫停，等玩家讓開再走
   const waiting = useRef({})
@@ -109,13 +109,14 @@ const ResidentAvatars = memo(function ResidentAvatars({ followWidth, actorWidth,
         <span className="world-actor-motion">
           <StoryActor motion={place.host} facing={pose.facing} walking={pose.walking} action={pose.action} preloadWalks />
         </span>
-        {nearbyId === place.id && <span className="world-talk-hint"><kbd>E</kbd> 對話</span>}
+        {storyMarks?.has(place.id) && nearbyId !== place.id && <span className="world-story-mark" title="有獨家劇情">✦</span>}
+        {nearbyId === place.id && <span className="world-talk-hint">{storyMarks?.has(place.id) && '✦ '}<kbd>E</kbd> 對話</span>}
       </span>
     )
   })
 })
 
-export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, onPlace, talkButton, paused = false }) {
+export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, onTalk, onPlace, talkButton, paused = false, storyMarks }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [position, setPosition] = useState(() => arrivalAt(scene, location.state, visitKey))
@@ -425,7 +426,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         </button>)}
         <CampusPresence player={player} moving={motion} />
         {destination && <span className="world-destination" style={markerStyle(destination)} aria-hidden="true" />}
-        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} player={player} />
+        <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} player={player} storyMarks={storyMarks} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks nativeWalk />

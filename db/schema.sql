@@ -330,7 +330,7 @@ CREATE INDEX idx_line_bind_tokens_user ON line_bind_tokens(user_id);
 CREATE TABLE notifications (
     notification_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     recipient_id     BIGINT        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement', 'teach_assignment', 'coins', 'peer', 'exhibit')),  -- teach_assignment：v0.16；coins、peer：v0.18；exhibit：v0.20
+    type             VARCHAR(20)   NOT NULL CHECK (type IN ('video_completed', 'announcement', 'teach_assignment', 'coins', 'peer', 'exhibit', 'shop')),  -- teach_assignment：v0.16；coins、peer：v0.18；exhibit：v0.20；shop：026
     title            VARCHAR(120)  NOT NULL,
     content          VARCHAR(2000) NOT NULL,
     course_id        BIGINT REFERENCES courses(course_id) ON DELETE CASCADE,
@@ -706,8 +706,18 @@ CREATE TABLE IF NOT EXISTS user_items (
     item_id      BIGINT      NOT NULL REFERENCES shop_items(item_id) ON DELETE CASCADE,
     txn_id       BIGINT REFERENCES coin_transactions(txn_id) ON DELETE SET NULL,   -- NULL＝教師贈送
     acquired_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    story_seen_at TIMESTAMPTZ,                                                     -- 劇情商品第一次在校園地圖看完（027）
     PRIMARY KEY (user_id, item_id)
 );
+
+-- 我的收藏（願望清單，027）：還沒買、先收藏的商品；買下時移除
+CREATE TABLE IF NOT EXISTS wishlist_items (
+    user_id     BIGINT      NOT NULL REFERENCES users(user_id)      ON DELETE CASCADE,
+    item_id     BIGINT      NOT NULL REFERENCES shop_items(item_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS wishlist_items_item_idx ON wishlist_items (item_id);
 
 CREATE TABLE IF NOT EXISTS peer_questions (
     peer_question_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

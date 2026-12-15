@@ -53,6 +53,10 @@ psql -h localhost -U focusflow -d focusflow -f db/migrations/008_feedback.sql
 
 `025_video_last_opened.sql` 新增影片最後開啟時間，用於校園對話的最近觀看判斷。先套用 migration，再啟用使用此欄位的後端。舊資料依首次開啟／完成時間回填；重跑只補空值，保留新增的重看紀錄。`first_opened_at` 與 `completed_at` 保持原值，觀看獎勵的規則不變。
 
+`026_shop_notifications.sql` 新增通知類型 `shop`：商品第一次上架時通知看得到它的學生。先套用 migration，再部署後端；沒套用就上架會因通知類型不符而失敗。
+
+`027_wishlist_story_seen.sql` 新增 `wishlist_items`（商店的「我的收藏」願望清單）與 `user_items.story_seen_at`（角色劇情在校園地圖看完的時間）。先套用 migration，再部署後端。
+
 ### 建立教師與管理員帳號
 
 教師、管理員不能自助註冊，由主機上的指令建立：

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, errorMessage, upload } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import StudioMap from './StudioMap.jsx'
@@ -31,21 +31,28 @@ function Appearance({ draft, onChange }) {
   )
 }
 
-function Furniture({ selected, owned, onAdd, onMove, onRemove }) {
+function Furniture({ selected, owned, placed, onAdd, onMove, onRemove }) {
   return (
     <>
       <p className="studio-palette-title" id="studio-palette-title">新增家具</p>
       <div className="studio-palette" aria-labelledby="studio-palette-title">
         {Object.entries(FURNITURE).map(([kind, item]) => <button className="ghost" type="button" key={kind}
           onClick={() => onAdd(kind)}>{item.label}</button>)}
-        <button className="ghost" type="button" onClick={() => onAdd('plant', null, true)}>門口盆栽</button>
       </div>
       {owned.length > 0 && <>
-        <p className="studio-palette-title" id="studio-owned-title">我的收藏（商店買的家具）</p>
-        <div className="studio-palette" aria-labelledby="studio-owned-title">
-          {owned.map((item) => <button className="ghost" type="button" key={item.item_id}
-            onClick={() => onAdd('item', null, false, item)}>{item.title}</button>)}
-        </div>
+        {/* 商店家具會越買越多：沒擺放的列在前面，已擺放的收進「已擺放」裡 */}
+        <p className="studio-palette-title" id="studio-owned-title">我購買的商品（商店買的家具）</p>
+        {owned.some((item) => !placed.has(item.item_id)) && <div className="studio-palette" aria-labelledby="studio-owned-title">
+          {owned.filter((item) => !placed.has(item.item_id)).map((item) => <button className="ghost studio-new-item" type="button" key={item.item_id}
+            onClick={() => onAdd('item', null, false, item)}>{item.title}<span className="studio-new-tag">未擺放</span></button>)}
+        </div>}
+        {owned.some((item) => placed.has(item.item_id)) && <details className="studio-placed">
+          <summary>已擺放 {owned.filter((item) => placed.has(item.item_id)).length} 件</summary>
+          <div className="studio-palette">
+            {owned.filter((item) => placed.has(item.item_id)).map((item) => <button className="ghost" type="button" key={item.item_id}
+              onClick={() => onAdd('item', null, false, item)}>{item.title}</button>)}
+          </div>
+        </details>}
       </>}
       {selected && <div className="studio-tools" aria-label="移動選取的家具">
         {Object.entries({ 左: [-2, 0], 右: [2, 0], 上: [0, -2], 下: [0, 2] }).map(([label, [x, y]]) =>
@@ -198,6 +205,22 @@ export default function StudioPage() {
   const [collapsed, setCollapsed] = useState(false)   // 全螢幕時面板可收合成標題列，露出後面的房間
   const fullscreenButton = useRef(null)
   const ownedFurniture = useOwnedFurniture(!ownerId && user?.role === 'student')   // 只有自己的工作室需要
+  const navigate = useNavigate()
+  const placeParam = Number(new URLSearchParams(location.search).get('place')) || null   // 商店／錢包「立刻擺放」帶來的商品編號
+  // 已買但還沒擺進房間的家具：頂端提示一鍵擺放；商店帶 ?place= 進來時直接放進房間並選取
+  const placedItems = new Set((draft?.layout.objects ?? []).map((entry) => entry.item).filter(Boolean))
+  const unplaced = ownedFurniture.filter((item) => !placedItems.has(item.item_id))
+  const placeHandled = useRef(null)
+  useEffect(() => {
+    if (!placeParam || !draft || !state?.editable || placeHandled.current === placeParam) return
+    const item = ownedFurniture.find((entry) => entry.item_id === placeParam)
+    if (!item) return                                   // 收藏清單還沒載入，等下一次
+    placeHandled.current = placeParam
+    const existing = draft.layout.objects.find((entry) => entry.item === placeParam)
+    if (existing) { setSelected(existing.id); setEdit(true) } else add('item', null, false, item)
+    navigate(location.pathname, { replace: true, state: location.state })   // 拿掉 ?place，重新整理不會再放一次
+  })
+
   const grid = useRef(null)
   const stick = useRef(null)
   const pinch = useRef(null)
@@ -473,6 +496,14 @@ export default function StudioPage() {
           </button>}
         </div>
       </header>
+      {state.editable && !edit && unplaced.length > 0 && (
+        <p className="studio-notice studio-unplaced" role="status">
+          你有 {unplaced.length} 件新家具還沒擺放：
+          {unplaced.slice(0, 3).map((item) => <button key={item.item_id} type="button" className="linkish"
+            onClick={() => add('item', null, false, item)}>擺放「{item.title}」</button>)}
+          {unplaced.length > 3 && <span className="muted small">其他在「開始佈置」→「我購買的商品」</span>}
+        </p>
+      )}
       {notice && <p className="studio-notice" role={notice.error ? 'alert' : 'status'}>{notice.text}
         {notice.conflict && <button type="button" className="linkish" onClick={() => setReload((key) => key + 1)}>載入已儲存版本</button>}
       </p>}
@@ -497,7 +528,7 @@ export default function StudioPage() {
                 <div className="studio-panel">
                   <h2 className="studio-panel-heading">佈置房間</h2>
                   <Appearance draft={draft.layout} onChange={updateLayout} />
-                  <Furniture selected={choice} owned={ownedFurniture} onAdd={add} onMove={move} onRemove={(id) => {
+                  <Furniture selected={choice} owned={ownedFurniture} placed={placedItems} onAdd={add} onMove={move} onRemove={(id) => {
                     sfx('pop')
                     updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== id) })
                     setSelected(null)

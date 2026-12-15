@@ -1,0 +1,53 @@
+/* 角色劇情（StoryScene）：場景色調、天氣特效、CG 展開 */
+.story-scene .story-art { z-index: -1; }
+.story-scene .story-textbox { cursor: pointer; }
+.story-scene .world-dialogue[data-narration] p { color: #4b5a51; font-style: italic; }
+.story-next { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.story-next button { min-width: 120px; }
+
+/* 色調：疊在原本的場景背景上 */
+.story-weather { position: absolute; inset: 0; pointer-events: none; }
+.story-scene[data-mood="night"] .novel-background { filter: brightness(.42) saturate(.7) hue-rotate(-12deg); }
+.story-scene[data-mood="night"] .story-weather {
+  background:
+    radial-gradient(circle at 18% 22%, #ffe6a855 0 2px, transparent 3px),
+    radial-gradient(circle at 34% 16%, #ffe6a855 0 2px, transparent 3px),
+    radial-gradient(circle at 52% 24%, #ffe6a855 0 2px, transparent 3px),
+    radial-gradient(circle at 68% 15%, #ffe6a855 0 2px, transparent 3px),
+    radial-gradient(circle at 84% 21%, #ffe6a855 0 2px, transparent 3px),
+    linear-gradient(#0d1a3acc, #1a2a4a66 55%, #2b1d1044);
+  animation: story-twinkle 3.2s ease-in-out infinite alternate;
+}
+.story-scene[data-mood="sunset"] .novel-background { filter: brightness(.82) saturate(1.15) sepia(.25); }
+.story-scene[data-mood="sunset"] .story-weather {
+  background: linear-gradient(115deg, #ffb35a55, #ff8a3d33 40%, #5a2a1a44), radial-gradient(circle at 85% 30%, #ffd59a66, transparent 45%);
+  mix-blend-mode: soft-light;
+}
+.story-scene[data-mood="rain"] .novel-background { filter: brightness(.6) saturate(.65); }
+.story-scene[data-mood="rain"] .story-weather {
+  background:
+    repeating-linear-gradient(105deg, transparent 0 22px, #cfe3ff30 22px 23px, transparent 23px 47px),
+    repeating-linear-gradient(100deg, transparent 0 37px, #cfe3ff22 37px 38px, transparent 38px 71px),
+    linear-gradient(#22303f66, #1a222c55);
+  background-size: 100% 220px, 100% 300px, 100% 100%;
+  animation: story-rain .55s linear infinite;
+}
+.story-scene[data-mood="afternoon"] .novel-background { filter: brightness(.9) saturate(1.05); }
+.story-scene[data-mood="afternoon"] .story-weather {
+  background: radial-gradient(circle at 80% 10%, #fff3c855, transparent 50%), linear-gradient(#fff7e022, #00000022);
+}
+@keyframes story-rain { to { background-position: -60px 220px, -50px 300px, 0 0; } }
+@keyframes story-twinkle { from { opacity: .85; } to { opacity: 1; } }
+
+/* CG：整個舞台換成 CG（後面一層模糊放大的同一張圖補滿），淡入並微微推近 */
+.story-cg-stage { position: absolute; inset: 0; background: #120d0a; overflow: hidden; }
+.story-cg-fill { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(28px) brightness(.55); }
+.story-cg-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: story-cg-in 2.4s cubic-bezier(.2, .7, .2, 1) both; }
+.story-cg-stage::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; animation: story-flash 1.1s ease-out; pointer-events: none; }
+@keyframes story-cg-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: scale(1); } }
+@keyframes story-flash { 0% { opacity: .55; } 100% { opacity: 0; } }
+.story-scene[data-portrait-only] .story-art { cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-scene .story-weather, .story-cg-image, .story-cg-stage::after { animation: none; }
+}

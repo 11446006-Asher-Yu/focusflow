@@ -114,6 +114,14 @@ const SFX = {
   },
   paper: (b) => { hiss(b, { dur: 0.22, gain: 0.05, type: 'highpass', freq: 2200 }); hiss(b, { at: 0.1, dur: 0.15, gain: 0.04, type: 'highpass', freq: 3000 }) },
   reveal: (b) => [523, 659, 784, 1047].forEach((f, i) => tone(b, { freq: f, type: 'triangle', at: i * 0.06, dur: 0.22, gain: 0.04 })),
+  // 劇情 CG 展開：低音鋪底＋緩緩上行的和弦＋高處的閃光
+  cgReveal: (b) => {
+    tone(b, { freq: midi(45), type: 'sine', dur: 2.6, gain: 0.06, attack: 0.4 })
+    ;[57, 61, 64, 69, 73, 76].forEach((n, i) => tone(b, { freq: midi(n), type: 'sine', at: 0.15 + i * 0.13, dur: 2.2 - i * 0.15, gain: 0.035, attack: 0.08 }))
+    ;[88, 93, 96].forEach((n, i) => tone(b, { freq: midi(n), type: 'sine', at: 0.9 + i * 0.09, dur: 0.9, gain: 0.012, attack: 0.01 }))
+    hiss(b, { at: 0.1, dur: 1.2, gain: 0.02, type: 'highpass', freq: 5000 })
+  },
+  storyStart: (b) => [72, 76, 79].forEach((n, i) => tone(b, { freq: midi(n), type: 'sine', at: i * 0.12, dur: 0.9, gain: 0.03, attack: 0.02 })),
   mailbox: (b) => { tone(b, { freq: 320, type: 'square', dur: 0.03, gain: 0.03, filter: 1200 }); tone(b, { freq: 210, type: 'square', at: 0.05, dur: 0.05, gain: 0.03, filter: 900 }) },
   // 敲兩下門（清楚的木頭聲）→ 門把轉開、門輕輕推開
   door: (b) => {
@@ -198,6 +206,25 @@ const THEMES = {
   home: { bpm: 92, wave: 'sine', arpGain: 0.028, padGain: 0.008, octave: 12, bell: true,
     chords: [[55, 59, 62, 67], [52, 55, 59, 64], [48, 52, 55, 60], [50, 54, 57, 62]],
     arp: [0, 1, 2, 3, 2, 1, 0, null] },
+  // 角色劇情（商店的獨家劇情）：依氛圍各一段，CG 展開時換成同一段的「高潮版」（storyXxxCg）
+  storyNight: { bpm: 64, wave: 'sine', arpGain: 0.026, padGain: 0.014, octave: 12, bell: true,
+    chords: [[56, 60, 63, 67], [53, 56, 60, 63], [49, 53, 56, 60], [51, 55, 58, 63]],
+    arp: [0, null, 2, null, 1, null, 3, null] },
+  storySunset: { bpm: 72, wave: 'triangle', arpGain: 0.026, padGain: 0.015,
+    chords: [[52, 56, 59, 63], [49, 52, 56, 59], [45, 49, 52, 56], [47, 51, 54, 59]],
+    arp: [0, null, 1, 2, null, 1, 3, null] },
+  storyRain: { bpm: 58, wave: 'sine', arpGain: 0.024, padGain: 0.017, pages: true,
+    chords: [[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [52, 55, 59, 64]],
+    arp: [null, 2, null, null, 3, null, 1, null] },
+  storyAfternoon: { bpm: 84, wave: 'sine', arpGain: 0.027, padGain: 0.011, octave: 12, bell: true,
+    chords: [[60, 64, 67, 72], [55, 59, 62, 67], [57, 60, 64, 69], [53, 57, 60, 65]],
+    arp: [0, 2, 1, 3, null, 2, 1, null] },
+}
+// 高潮版：同一組和弦，琶音更密、鋪底更厚、加上鐘聲泛音
+for (const name of ['storyNight', 'storySunset', 'storyRain', 'storyAfternoon']) {
+  const base = THEMES[name]
+  THEMES[`${name}Cg`] = { ...base, bpm: base.bpm + 4, bell: true, octave: 12, arpGain: base.arpGain * 1.25,
+    padGain: base.padGain * 1.6, pages: false, arp: [0, 1, 2, 3, 2, 1, 3, 2] }
 }
 
 const stack = []
@@ -282,6 +309,77 @@ export function requestMusic(name) {
 }
 
 
+// ---------- 環境音（劇情場景）----------
+// 跟著「音效」開關（不是配樂開關）；同一時間只放最上層要求的那一種
+const AMBIENCE = {
+  // 雨：持續的帶通雜訊（雨幕）＋低沉的雨聲，再隨機落下幾滴
+  rain: { loop: [{ type: 'bandpass', freq: 1300, q: 0.6, gain: 0.05 }, { type: 'lowpass', freq: 380, q: 0.7, gain: 0.05 }],
+    every: 0.11, tick: (b) => { if (Math.random() < 0.5) hiss(b, { dur: 0.03, gain: 0.02 + Math.random() * 0.02, type: 'highpass', freq: 3500 + Math.random() * 2500 }) } },
+  // 夜晚：遠處的蟲鳴（三聲一組）＋很輕的晚風
+  night: { loop: [{ type: 'lowpass', freq: 420, q: 0.5, gain: 0.012 }],
+    every: 0.9, tick: (b) => { if (Math.random() < 0.7) { const f = 4100 + Math.random() * 500; [0, 0.07, 0.14].forEach((at) => tone(b, { freq: f, type: 'sine', at, dur: 0.045, gain: 0.006, attack: 0.004 })) } } },
+  // 黃昏辦公室：牆上時鐘的滴答＋偶爾的遠處鳥鳴
+  sunset: { loop: [{ type: 'lowpass', freq: 300, q: 0.5, gain: 0.008 }],
+    every: 1, tick: (b) => {
+      tone(b, { freq: 2100, type: 'triangle', dur: 0.025, gain: 0.012, attack: 0.002, filter: 4000 })
+      if (Math.random() < 0.08) [0, 0.18].forEach((at) => tone(b, { freq: 1900, to: 1500, type: 'sine', at, dur: 0.14, gain: 0.008 }))
+    } },
+  // 午後：鳥叫聲＋微風
+  afternoon: { loop: [{ type: 'lowpass', freq: 650, q: 0.4, gain: 0.014 }],
+    every: 0.7, tick: (b) => { if (Math.random() < 0.3) { const f = 2600 + Math.random() * 900; [0, 0.09, 0.2].slice(0, 2 + Math.floor(Math.random() * 2)).forEach((at) => tone(b, { freq: f, to: f * 1.25, type: 'sine', at, dur: 0.07, gain: 0.01, attack: 0.005 })) } } },
+}
+const ambienceStack = []
+let ambience = null      // { name, nodes, timer, bus }
+
+function stopAmbience() {
+  if (!ambience) return
+  const { nodes, timer, bus } = ambience
+  window.clearInterval(timer)
+  bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4)
+  window.setTimeout(() => { nodes.forEach((n) => { try { n.stop() } catch { /* 已停止 */ } }); bus.disconnect() }, 1500)
+  ambience = null
+}
+
+function refreshAmbience() {
+  const want = getSound().sfx && unlocked && ambienceStack.length ? ambienceStack[ambienceStack.length - 1].name : null
+  if (want === (ambience?.name ?? null)) return
+  stopAmbience()
+  const spec = AMBIENCE[want]
+  if (!spec || !ensure()) return
+  const bus = ctx.createGain()
+  bus.gain.value = 0.0001
+  bus.connect(sfxBus)
+  bus.gain.setTargetAtTime(1, ctx.currentTime, 0.6)
+  const nodes = spec.loop.map(({ type, freq, q, gain }) => {
+    const src = ctx.createBufferSource()
+    src.buffer = noise()
+    src.loop = true
+    const f = ctx.createBiquadFilter()
+    f.type = type
+    f.frequency.value = freq
+    f.Q.value = q
+    const amp = ctx.createGain()
+    amp.gain.value = gain
+    src.connect(f).connect(amp).connect(bus)
+    src.start(ctx.currentTime, Math.random())
+    return src
+  })
+  const timer = window.setInterval(() => spec.tick(bus), spec.every * 1000)
+  ambience = { name: want, nodes, timer, bus }
+}
+
+// 劇情場景要求環境音（rain／night／sunset／afternoon）；回傳的函式在離開時呼叫
+export function requestAmbience(name) {
+  const token = { name }
+  ambienceStack.push(token)
+  refreshAmbience()
+  return () => {
+    const i = ambienceStack.indexOf(token)
+    if (i >= 0) ambienceStack.splice(i, 1)
+    refreshAmbience()
+  }
+}
+
 // ---------- 啟動 ----------
 if (typeof window !== 'undefined') {
   const unlock = () => {
@@ -289,6 +387,7 @@ if (typeof window !== 'undefined') {
     unlocked = true
     if (getSound().sfx || getSound().music) ensure()
     refreshMusic()
+    refreshAmbience()
   }
   window.addEventListener('pointerdown', unlock, { capture: true })
   window.addEventListener('keydown', unlock, { capture: true })
@@ -296,6 +395,7 @@ if (typeof window !== 'undefined') {
   onSound(() => {
     if (ctx) applyVolume()
     refreshMusic()
+    refreshAmbience()
   })
 
   // 課程影片、片段播放時配樂暫停，播完再回來

@@ -38,12 +38,10 @@
 .studio-map:focus-visible { outline: 3px solid #3e7857; outline-offset: 2px; }
 .studio-landscape { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
 .studio-wall-tint, .studio-floor-tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color; }
-.studio-wall-tint {
-  clip-path: polygon(15.3% 11%, 83.9% 11%, 84.7% 34.9%, 80.7% 34.9%, 80.7% 10%, 63.5% 10%, 63.5% 35.7%, 15.3% 35.7%);
-}
-.studio-floor-tint {
-  clip-path: polygon(15.1% 43%, 86.3% 43%, 97% 84.3%, 95.9% 88.8%, 61.3% 88.8%, 61% 86.4%, 38.5% 86.4%, 38% 89%, 3.5% 89%, 3% 83%);
-}
+/* 牆面、地板的換色範圍：從房間原圖逐像素做出的遮罩（三面牆＋護牆板／整片木地板；不含樑柱、窗戶、植栽、台階） */
+.studio-wall-tint, .studio-floor-tint { mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; }
+.studio-wall-tint { mask-image: url('./maps/studio-wall-mask.webp'); -webkit-mask-image: url('./maps/studio-wall-mask.webp'); }
+.studio-floor-tint { mask-image: url('./maps/studio-floor-mask.webp'); -webkit-mask-image: url('./maps/studio-floor-mask.webp'); }
 .studio-map[data-wall="sage"] .studio-wall-tint { background: #849d6b; opacity: .53; }
 .studio-map[data-wall="rose"] .studio-wall-tint { background: #c98780; opacity: .52; }
 .studio-map[data-floor="walnut"] .studio-floor-tint { background: #6a4431; mix-blend-mode: multiply; opacity: .56; }
@@ -240,3 +238,17 @@
   .mail-actions button { flex: 1; }
   .mail-toolbar .mail-primary { width: 100%; }
 }
+/* 已買但還沒擺放的家具 */
+.studio-new-item { border-color: #e2a35f; background: #fff7ec; }
+.studio-new-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #e8833a; color: #fff; font-size: 11px; font-weight: 700; }
+.studio-unplaced { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; background: #fff3e2; }
+.studio-unplaced .linkish { font-weight: 600; }
+/* 商店家具名稱較長：佔滿一列、可換行，不再超出按鈕 */
+.studio-page .studio-palette[aria-labelledby="studio-owned-title"] { grid-template-columns: 1fr; }
+.studio-page .studio-palette[aria-labelledby="studio-owned-title"] button { white-space: normal; height: auto; min-height: 40px;
+  padding: 6px 10px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+/* 已擺放的商店家具收合起來，清單不會越買越長 */
+.studio-placed { margin-top: 6px; }
+.studio-placed summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: #5b6b60; font-size: 14px; }
+.studio-placed .studio-palette { margin-top: 6px; }

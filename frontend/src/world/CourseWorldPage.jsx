@@ -11,6 +11,8 @@ import CampusMap from './CampusMap.jsx'
 import CampusPlaces, { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import WorldActivities from './WorldActivities.jsx'
+import StoryScene from './StoryScene.jsx'
+import { STORY_HOME } from './storyMeta.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
 import { fitLine, getScene, getStep } from './story.js'
 import { returnLine, topicLine } from './dialogueTopics.js'
@@ -135,7 +137,7 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
 }
 
 function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity, onClose, switchCourse,
-  onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, active, liveOutcome, children }) {
+  onAction, onAsk, onQuizAnswered, actionState, onBranch, activityReturn, active, liveOutcome, stories = [], onStory, children }) {
   const title = useRef(null)
   const textbox = useRef(null)
   const [textHidden, setTextHidden] = useState(false)
@@ -290,6 +292,12 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
         </div>
       )}
       <div className="world-choices" aria-label="對話選項">
+        {/* 商店買的角色劇情：在一開始的對話裡多一個選項 */}
+        {(!line.step || line.step === 'arrival' || line.step === 'opening') && stories.map((story) => (
+          <button key={`story-${story.item_id}`} type="button" className="world-story-choice" onClick={() => onStory(story)}>
+            <span>✦ {story.story_seen_at ? '再看一次' : '獨家劇情'}：{story.title}</span><IconChevron size={16} />
+          </button>
+        ))}
         {line.choices.map(({ label: rawLabel, scene: destination, step }) => ({
           // 題目答完以後，「先不答」就不合理了
           label: reactionText ? rawLabel.replace(/^先不答，/, '') : rawLabel, destination, step,
@@ -501,6 +509,25 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   const [branch, setBranch] = useState(null)
   const [activityReturn, setActivityReturn] = useState(null)
   const [liveOutcome, setLiveOutcome] = useState(null)      // 對話框裡剛作答的結果，讓主持人當場回應
+  const [stories, setStories] = useState([])                // 學生買的角色劇情（商店）
+  const [story, setStory] = useState(null)                  // 正在播放的劇情
+  useEffect(() => {
+    if (user.role !== 'student') return undefined
+    let alive = true
+    api('/api/me/items').then((result) => {
+      if (alive && result.ok) setStories(result.data.items.filter((item) => item.item_type === 'story' && item.content?.lines?.length))
+    })
+    return () => { alive = false }
+  }, [user.role])
+  const storiesFor = (sceneId) => stories.filter((item) => getScene(sceneId)?.host === (item.content?.host ?? 'junior'))
+  // 還沒看過劇情的角色：地圖上頭頂出現 ✦
+  const storyMarks = useMemo(() => new Set(stories.filter((item) => !item.story_seen_at)
+    .map((item) => STORY_HOME[item.content?.host] ?? 'plaza')), [stories])
+  const storySeen = useCallback((item) => {
+    if (item.story_seen_at) return
+    api(`/api/me/items/${item.item_id}/seen`, { method: 'POST' })
+    setStories((list) => list.map((s) => s.item_id === item.item_id ? { ...s, story_seen_at: new Date().toISOString() } : s))
+  }, [])
   useEffect(() => { setLiveOutcome(null) }, [active])
   const activityEntry = useRef(null)
   const toolbar = useRef(null)
@@ -559,7 +586,8 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     function onEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
-      if (place) setPlace(null)
+      if (story) setStory(null)
+      else if (place) setPlace(null)
       else if (active) close()
       else closeDialogue()
     }
@@ -634,6 +662,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
         <CampusMap key={location.state?.campusShortcut ? location.key : scene.id} scene={scene} cast={cast} sceneLink={sceneLink}
           visitKey={visitKey}
           expanded={expanded} onTalk={openDialogue} onPlace={openPlace} talkButton={talkButton} paused={Boolean(showDialogue || active || place)}
+          storyMarks={storyMarks}
         />
       </div>
       <div className="world-side" style={{ '--act-count': Math.max(available.length, 1), '--side-cols': `minmax(0, 4fr) minmax(0, ${Math.max(available.length, 1)}fr)` }}>
@@ -682,7 +711,10 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
       {/* 學習活動開在彈出視窗；關掉後內容保留（再開不用重載） */}
       <DialogueTheatre open={Boolean(showDialogue || active)} talking={Boolean(showDialogue || active)}
         titleId="world-scene-title">
-      {(showDialogue || active) && <SceneDialogue key={`${dialogueScene.id}:${dialogueRequest}`} switchCourse={switchCourse} scene={dialogueScene}
+      {story && showDialogue && <StoryScene key={story.item_id} item={story} playerName={user.name}
+        onClose={() => setStory(null)} onFinished={() => storySeen(story)} />}
+      {(showDialogue || active) && !story && <SceneDialogue key={`${dialogueScene.id}:${dialogueRequest}`} switchCourse={switchCourse} scene={dialogueScene}
+        stories={showDialogue && !active ? storiesFor(dialogueScene.id) : []} onStory={setStory}
         line={showDialogue ? shownLine : dialogueScene.steps.arrival} cast={cast} activities={activities} onAction={runAction}
         onAsk={askWith} onQuizAnswered={rememberAnswer} actionState={actionState} focusOnEntry={!active}
         onActivity={open} onClose={closeDialogue} active={active}

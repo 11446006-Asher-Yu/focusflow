@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { ROLE_HOME, ROLE_HOME_LABEL, useAuth } from '../auth.jsx'
 import { ITEM_TYPE, ITEM_TYPES, announceReward } from '../coins.js'
-import { IconCoin, IconLock } from '../icons.jsx'
+import { IconCoin, IconHeart, IconLock } from '../icons.jsx'
 import { fmtDateTime } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
 import { sfx } from '../audio/index.js'
+import DialogueTheatre from '../world/DialogueTheatre.jsx'
+import StoryScene from '../world/StoryScene.jsx'
+import { STORY_HOME, STORY_HOST_NAME, STORY_PLACE_NAME } from '../world/storyMeta.js'
 import '../coins.css'
 
 // 賺取方式說明（數值以後端目前的全站設定為準；課程可能另有調整）
@@ -17,7 +20,20 @@ const EARN = [
   { title: '交流信箱', desc: '回答同學的問題被採納、被老師推薦' },
 ]
 
-// 錢包：餘額、賺取方式、我的收藏、交易紀錄
+const ITEMS_PREVIEW = 8      // 錢包「我購買的商品」預設顯示幾件
+
+// 劇情還沒看過：告訴學生去哪裡、找誰觸發
+function StoryWhere({ item }) {
+  const host = item.content?.host in STORY_HOME ? item.content.host : 'junior'
+  return (
+    <div className="story-where">
+      <span className="small">✦ 到校園的「{STORY_PLACE_NAME[STORY_HOME[host]]}」找{STORY_HOST_NAME[host]}對話，選「獨家劇情」開始</span>
+      <Link className="button-link small" to="/campus">前往校園</Link>
+    </div>
+  )
+}
+
+// 錢包：餘額、賺取方式、我購買的商品、我的收藏（願望清單）、交易紀錄
 export default function WalletPage() {
   const { user } = useAuth()
   const [wallet, setWallet] = useState(null)
@@ -26,6 +42,14 @@ export default function WalletPage() {
   const [next, setNext] = useState(null)
   const [open, setOpen] = useState(null)
   const [error, setError] = useState('')
+  const [wishes, setWishes] = useState(null)
+  const reading = items?.find((i) => i.item_id === open && i.item_type === 'story')   // 正在回顧的劇情
+  // 商品會越買越多：可依類型篩選，預設只列最近的幾件
+  const [kind, setKind] = useState('')
+  const [all, setAll] = useState(false)
+  const kinds = ITEM_TYPES.filter((t) => items?.some((i) => i.item_type === t))
+  const filtered = (items ?? []).filter((i) => !kind || i.item_type === kind)
+  const shown = all ? filtered : filtered.slice(0, ITEMS_PREVIEW)
 
   const loadTxns = useCallback(async (before = null) => {
     const res = await api(`/api/wallet/transactions?limit=30${before ? `&before=${before}` : ''}`)
@@ -37,8 +61,15 @@ export default function WalletPage() {
   useEffect(() => {
     api('/api/wallet').then((res) => (res.ok ? setWallet(res.data) : setError(errorMessage(res))))
     api('/api/me/items').then((res) => (res.ok ? setItems(res.data.items) : setError(errorMessage(res))))
+    if (user?.role === 'student') api('/api/me/wishlist').then((res) => res.ok && setWishes(res.data.items))
     loadTxns()
-  }, [loadTxns])
+  }, [loadTxns, user?.role])
+
+  async function unwish(item) {
+    setWishes((list) => list.filter((w) => w.item_id !== item.item_id))
+    const res = await api(`/api/shop/items/${item.item_id}/wish`, { method: 'DELETE' })
+    if (!res.ok) setError(errorMessage(res))
+  }
 
   return (
     <Layout>
@@ -63,24 +94,31 @@ export default function WalletPage() {
       </section>
 
       <section className="panel">
-        <h3>我的收藏</h3>
-        {items && items.length === 0 && <p className="muted">還沒有收藏。到<Link to="/shop">商店</Link>用學分幣換角色動畫、CG、劇情、家具與新地圖。</p>}
+        <h3>我購買的商品</h3>
+        {items && items.length === 0 && <p className="muted">還沒有購買商品。到<Link to="/shop">商店</Link>用學分幣換角色動畫、CG、劇情、家具與新地圖。</p>}
+        {items && kinds.length > 1 && (
+          <div className="chips" role="group" aria-label="依類型篩選">
+            <button className={kind === '' ? 'chip on' : 'chip'} aria-pressed={kind === ''} onClick={() => setKind('')}>全部 {items.length}</button>
+            {kinds.map((t) => (
+              <button key={t} className={kind === t ? 'chip on' : 'chip'} aria-pressed={kind === t} onClick={() => setKind(t)}>
+                {ITEM_TYPE[t]} {items.filter((i) => i.item_type === t).length}
+              </button>
+            ))}
+          </div>
+        )}
         {items && items.length > 0 && (
           <div className="shop-grid">
-            {items.map((i) => (
+            {shown.map((i) => (
               <article key={i.item_id} className="shop-card owned">
                 <ItemThumb item={i} />
                 <span className="tag">{ITEM_TYPE[i.item_type]}</span>
                 <h3>{i.title}</h3>
                 {i.description && <p className="desc">{i.description}</p>}
                 <span className="muted small">{fmtDateTime(i.acquired_at)} 取得</span>
-                {i.item_type === 'story' && (
-                  <button className="ghost" onClick={() => setOpen(open === i.item_id ? null : i.item_id)} aria-expanded={open === i.item_id}>
-                    {open === i.item_id ? '收起劇情' : '閱讀劇情'}
-                  </button>
-                )}
-                {i.item_type === 'story' && open === i.item_id && <Story lines={i.content?.lines ?? []} />}
-                {i.item_type === 'furniture' && <Link className="small" to="/studio">到個人工作室擺放</Link>}
+                {i.item_type === 'story' && (i.story_seen_at
+                  ? <button className="ghost" onClick={() => setOpen(i.item_id)}>回顧劇情</button>
+                  : <StoryWhere item={i} />)}
+                {i.item_type === 'furniture' && <Link className="small" to={`/studio?place=${i.item_id}`}>到個人工作室擺放</Link>}
                 {['outfit', 'animation', 'map'].includes(i.item_type) && (
                   <span className="muted small">素材代碼 {i.asset_key}：{USE_HINT[i.item_type]}</span>
                 )}
@@ -88,7 +126,37 @@ export default function WalletPage() {
             ))}
           </div>
         )}
+        {filtered.length > ITEMS_PREVIEW && (
+          <button className="ghost wallet-more" onClick={() => setAll((v) => !v)}>
+            {all ? '收合' : `顯示全部 ${filtered.length} 件`}
+          </button>
+        )}
       </section>
+
+      {wishes && (
+        <section className="panel">
+          <h3>我的收藏</h3>
+          {wishes.length === 0 && <p className="muted">還沒有收藏。在<Link to="/shop">商店</Link>點商品上的愛心，先收藏起來，學分幣夠了再買。</p>}
+          {wishes.length > 0 && (
+            <ul className="wish-list">
+              {wishes.map((w) => {
+                const short = w.price - (wallet?.balance ?? 0)
+                return (
+                  <li key={w.item_id}>
+                    <span className="wish-title"><b>{w.title}</b><span className="muted small">{ITEM_TYPE[w.item_type]}</span></span>
+                    <span className="shop-price"><IconCoin size={15} />{w.price}</span>
+                    <span className="small">{!w.available ? '已下架' : short > 0 ? `還差 ${short}` : '學分幣夠了！'}</span>
+                    {w.available && <Link className="small" to={`/shop?item=${w.item_id}`}>{short > 0 ? '查看' : '去購買'}</Link>}
+                    <button className="linkish small" type="button" onClick={() => unwish(w)}>移除</button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {reading && <StoryReplay item={reading} playerName={user.name} onClose={() => setOpen(null)} />}
 
       <section className="panel">
         <h3>交易紀錄</h3>
@@ -120,6 +188,11 @@ const USE_HINT = {
 }
 
 function ItemThumb({ item, large = false }) {
+  // 劇情 CG 是獨家內容：沒買之前只顯示「購買後解鎖」，不載入圖片
+  if (item.item_type === 'story' && item.has_image && !item.owned && !item.acquired_at) {
+    return <div className={`shop-thumb story-locked${large ? ' large' : ''}`}><span><IconLock size={large ? 22 : 16} /> 含獨家 CG・購買後解鎖</span></div>
+  }
+  if (item.item_type === 'story' && item.has_image) return <AuthImage className={`shop-thumb${large ? ' large' : ''}`} src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
   // 家具是去背圖：完整顯示（contain），不裁掉椅背、櫃頂；CG 是橫幅插畫，維持填滿
   const fit = item.item_type === 'furniture' ? ' contain' : ''
   if (['cg', 'furniture'].includes(item.item_type) && item.has_image) return <AuthImage className={`shop-thumb${fit}${large ? ' large' : ''}`} src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
@@ -143,7 +216,7 @@ export function AuthImage({ src, alt, className }) {
 }
 
 // 商品細節：大圖、完整說明、價格與購買（像逛購物網站點進商品頁）
-function ItemDetail({ item, balance, onClose, buyControls }) {
+function ItemDetail({ item, balance, onClose, buyControls, wishButton }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -163,21 +236,23 @@ function ItemDetail({ item, balance, onClose, buyControls }) {
           <dl className="shop-detail-facts">
             <div><dt>類型</dt><dd>{ITEM_TYPE[item.item_type]}</dd></div>
             <div><dt>適用範圍</dt><dd>{item.course_title ? `「${item.course_title}」的學生` : '所有學生'}</dd></div>
-            {item.item_type === 'furniture' && <div><dt>使用方式</dt><dd>購買後到個人工作室，從「家具與顏色」裡的「我的收藏」放進房間</dd></div>}
+            {item.item_type === 'furniture' && <div><dt>使用方式</dt><dd>購買後按「立刻擺放」，或到「我的工作室」點上方的「擺放」提示，家具就會放進房間</dd></div>}
+            {item.item_type === 'story' && <div><dt>使用方式</dt><dd>購買後到校園地圖找{STORY_HOST_NAME[item.story_host ?? item.content?.host] ?? '角色'}對話（頭上會出現 ✦），選「獨家劇情」開始{item.has_image ? '，劇情高潮會展開獨家 CG' : ''}；看過後可在錢包回顧</dd></div>}
             {!item.owned && <div><dt>我的學分幣</dt><dd>{balance}{short ? `（還差 ${item.price - balance}）` : `（買完剩 ${balance - item.price}）`}</dd></div>}
           </dl>
-          <div className="buy-row">{buyControls}</div>
+          <div className="buy-row">{buyControls}{wishButton}</div>
         </div>
       </div>
     </div>
   )
 }
 
-function Story({ lines }) {
+// 錢包回顧劇情：用校園地圖同一個對話框播放（場景、配樂、環境音、CG 都一樣）
+function StoryReplay({ item, playerName, onClose }) {
   return (
-    <div className="story-box">
-      {lines.map((l, n) => <p key={n} className="story-line"><b>{l.speaker}</b>{l.text}</p>)}
-    </div>
+    <DialogueTheatre open talking titleId="story-scene-title">
+      <StoryScene item={item} playerName={playerName} onClose={onClose} />
+    </DialogueTheatre>
   )
 }
 
@@ -185,7 +260,7 @@ function Story({ lines }) {
 export function ShopPage() {
   const { user } = useAuth()
   const [data, setData] = useState(null)
-  const [type, setType] = useState('')
+  const [type, setType] = useState('')     // '' 全部；'wish' 我的收藏；其他為商品類型
   const [confirm, setConfirm] = useState(null)
   const [detail, setDetail] = useState(null)        // 正在看細節的商品 item_id
   const [busy, setBusy] = useState(false)
@@ -197,6 +272,14 @@ export function ShopPage() {
     else setMessage({ error: true, text: errorMessage(res) })
   }, [])
   useEffect(() => { load() }, [load])
+  // 錢包「我的收藏」帶 ?item= 進來：直接打開那件商品的細節
+  const opened = useRef(false)
+  useEffect(() => {
+    const want = Number(new URLSearchParams(window.location.search).get('item'))
+    if (!data || opened.current || !want) return
+    opened.current = true
+    if (data.items.some((i) => i.item_id === want)) setDetail(want)
+  }, [data])
 
   async function buy(item) {
     setBusy(true)
@@ -205,12 +288,29 @@ export function ShopPage() {
     setConfirm(null)
     if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
     sfx('buy')
-    setMessage({ text: `已購買「${item.title}」，可以在錢包的「我的收藏」找到。` })
+    setMessage({ text: `已購買「${item.title}」，可以在錢包的「我購買的商品」找到。`, place: item.item_type === 'furniture' ? item.item_id : null })
     announceReward({ amount: 0, balance: res.data.balance })
     load()
   }
 
-  const items = (data?.items ?? []).filter((i) => !type || i.item_type === type)
+  const items = (data?.items ?? []).filter((i) => !type || (type === 'wish' ? i.wished && !i.owned : i.item_type === type))
+
+  async function toggleWish(item) {
+    const wished = !item.wished
+    setData((d) => ({ ...d, items: d.items.map((i) => (i.item_id === item.item_id ? { ...i, wished } : i)) }))
+    const res = await api(`/api/shop/items/${item.item_id}/wish`, { method: wished ? 'PUT' : 'DELETE' })
+    if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); load() }
+  }
+  function WishButton({ item, label = false }) {
+    if (user.role !== 'student' || item.owned) return null
+    const text = item.wished ? `取消收藏「${item.title}」` : `收藏「${item.title}」`
+    return (
+      <button type="button" className={`wish-btn${item.wished ? ' on' : ''}${label ? ' labeled' : ''}`} aria-pressed={!!item.wished}
+              aria-label={text} title={text} onClick={(e) => { e.stopPropagation(); toggleWish(item) }}>
+        <IconHeart size={label ? 18 : 20} filled={item.wished} />{label && (item.wished ? '已收藏' : '收藏')}
+      </button>
+    )
+  }
   const balance = data?.balance ?? 0
   const shown = data?.items.find((i) => i.item_id === detail)
 
@@ -242,19 +342,23 @@ export function ShopPage() {
         <span className="spacer" />
         <span className="shop-price"><IconCoin size={18} />{data?.balance ?? '…'}</span>
       </div>
-      {message && <p className={message.error ? 'error' : 'ok'} role="status">{message.text}</p>}
-      {types.length > 1 && (
+      {message && <p className={message.error ? 'error' : 'ok'} role="status">{message.text}
+        {message.place && <> <Link to={`/studio?place=${message.place}`}>立刻擺放到工作室 →</Link></>}</p>}
+      {(types.length > 1 || user.role === 'student') && (
         <div className="shop-filter" role="group" aria-label="商品類型">
           <button className={type === '' ? 'chip on' : 'chip'} aria-pressed={type === ''} onClick={() => setType('')}>全部</button>
-          {types.map((t) => (
+          {user.role === 'student' && <button className={type === 'wish' ? 'chip on' : 'chip'} aria-pressed={type === 'wish'} onClick={() => setType('wish')}>♡ 我的收藏</button>}
+          {types.length > 1 && types.map((t) => (
             <button key={t} className={type === t ? 'chip on' : 'chip'} aria-pressed={type === t} onClick={() => setType(t)}>{ITEM_TYPE[t]}</button>
           ))}
         </div>
       )}
-      {data && items.length === 0 && <p className="muted">商店還沒有上架商品，老師上架後就會出現在這裡。</p>}
+      {data && items.length === 0 && type === 'wish' && <p className="muted">還沒有收藏。點商品圖片右上角的愛心，先收藏起來，學分幣夠了再買。</p>}
+      {data && items.length === 0 && type !== 'wish' && <p className="muted">商店還沒有上架商品，老師上架後就會出現在這裡。</p>}
       <div className="shop-grid">
         {items.map((i) => (
           <article key={i.item_id} className={`shop-card${i.owned ? ' owned' : ''}`}>
+            <WishButton item={i} />
             <button type="button" className="shop-open" onClick={() => { setConfirm(null); setDetail(i.item_id) }}
                     aria-label={`查看「${i.title}」的商品細節`}>
               <ItemThumb item={i} />
@@ -272,7 +376,7 @@ export function ShopPage() {
         ))}
       </div>
       {shown && <ItemDetail item={shown} balance={balance} onClose={() => { setDetail(null); setConfirm(null) }}
-                            buyControls={<BuyControls item={shown} />} />}
+                            buyControls={<BuyControls item={shown} />} wishButton={<WishButton item={shown} label />} />}
     </Layout>
   )
 }

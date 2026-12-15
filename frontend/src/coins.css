@@ -129,3 +129,19 @@
 /* 問題清單：卡片更清楚 */
 .peer-list strong { font-size: 16px; color: var(--heading); }
 .peer-list .meta { margin-top: 6px; align-items: center; }
+/* 劇情商品：沒買前的 CG 佔位，以及閱讀視窗 */
+.shop-thumb.story-locked { background: linear-gradient(135deg, #3b2a22, #6b4532); color: #f6e7d2; font-size: 13px; text-align: center; padding: 8px; }
+.shop-thumb.story-locked span { display: inline-flex; align-items: center; gap: 6px; }
+.story-where { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #fff7e2; border: 1px dashed #d9a33a; color: #7a4a0c; }
+.story-where .button-link { justify-self: start; }
+.wallet-more { margin-top: 12px; }
+/* 我的收藏（願望清單） */
+.shop-card { position: relative; }
+.wish-btn { position: absolute; top: 18px; right: 18px; z-index: 1; width: 36px; height: 36px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--border); background: rgba(255, 255, 255, .92); color: #9a6b5a; cursor: pointer; }
+.wish-btn:hover { color: #d2453b; }
+.wish-btn.on { color: #d2453b; border-color: #f2c4bf; background: #fff5f4; }
+.wish-btn.labeled { position: static; width: auto; height: auto; padding: 8px 14px; border-radius: 10px; display: inline-flex; gap: 6px; font-weight: 600; }
+.wish-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wish-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.wish-title { display: inline-flex; align-items: baseline; gap: 8px; flex: 1 1 200px; }

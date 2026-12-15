@@ -27,7 +27,7 @@ export function ShopFurnitureImage({ itemId }) {
   return url ? <img src={url} alt="" draggable={false} /> : <span className="studio-item-loading" aria-hidden="true" />
 }
 
-// 自己在商店買的家具（工作室「我的收藏」）
+// 自己在商店買的家具（工作室「我購買的商品」）
 export function useOwnedFurniture(enabled) {
   const [items, setItems] = useState([])
   useEffect(() => {

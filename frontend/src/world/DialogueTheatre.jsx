@@ -46,7 +46,10 @@ export function TypedDialogue({ speaker, text, paused = false, voice = null, moo
   )
 }
 
-function Portrait({ actor, expression, role, speaking }) {
+// 場景背景圖（plaza／studio／library），劇情播放也用同一組
+export const sceneBackground = (id) => art[`./dialogue-art/${id}.png`]
+
+export function Portrait({ actor, expression, role, speaking }) {
   const [closeup, setCloseup] = useState({ current: null, previous: null })
   const desired = art[`./dialogue-art/closeups/${actor}-${expression}.webp`]
   useEffect(() => {

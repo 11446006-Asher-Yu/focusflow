@@ -966,3 +966,13 @@ body:has(.course-world.is-expanded) { overflow: hidden; }
 }
 .world-ask-starters button:hover:not(:disabled) { background: #edf3e8; }
 @media (max-width: 420px) { .world-ask-starters { grid-template-columns: minmax(0, 1fr); } }
+
+/* 角色劇情：地圖上頭頂的 ✦、對話裡的劇情選項 */
+.world-story-mark {
+  position: absolute; bottom: 92%; left: 50%; translate: -50% 0;
+  color: #ffcf4a; font-size: 22px; line-height: 1; text-shadow: 0 0 6px #fff6c8, 0 1px 2px #5a3a0a99;
+  animation: world-story-bob 1.6s ease-in-out infinite; pointer-events: none;
+}
+@keyframes world-story-bob { 50% { transform: translateY(-5px) scale(1.1); } }
+.world-choices .world-story-choice { border-color: #d9a33a; background: linear-gradient(90deg, #fff4d6, #fffaf0); color: #7a4a0c; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .world-story-mark { animation: none; } }

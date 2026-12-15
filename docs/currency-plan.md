@@ -318,7 +318,7 @@ UPDATE wallets SET balance = balance - $price, updated_at = now() WHERE user_id 
 | `GET /api/wallet/transactions?cursor=` | 我的交易紀錄（分頁） |
 | `GET /api/shop/items?type=` | 商品列表（含是否已擁有） |
 | `POST /api/shop/items/{id}/purchase` | 購買（請求帶一次性編號防重送） |
-| `GET /api/me/items` | 我的收藏 |
+| `GET /api/me/items` | 我購買的商品 |
 | `GET/POST /api/courses/{id}/peer-questions` | 交流信箱列表、提問 |
 | `POST /api/peer-questions/{id}/answers` | 回答 |
 | `POST /api/peer-questions/{id}/accept` | 採納回答 |

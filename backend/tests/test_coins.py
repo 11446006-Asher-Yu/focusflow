@@ -229,6 +229,82 @@ def test_cg_needs_image_and_story_needs_lines(client, sql, shop, tmp_path):
     assert r.status_code == 201
 
 
+def test_story_cg_is_owner_only_and_marks_position(client, sql, shop):
+    c = shop
+    lines = [{"speaker": "小傅", "text": "你來了！"}, {"speaker": "你", "text": "我坐這裡。", "cg": True}]
+    sid = client.post("/api/shop/items", json={"item_type": "story", "asset_key": "story-junior", "title": "空椅子",
+                                               "price": 10, "story": lines}, headers=c["admin"]).json()["item_id"]
+    stored = sql("SELECT content FROM shop_items WHERE item_id = %s", (sid,))[0][0]
+    assert stored["lines"] == [{"speaker": "小傅", "text": "你來了！"}, {"speaker": "你", "text": "我坐這裡。", "cg": True}]
+    assert stored["host"] == "junior" and stored["mood"] == "afternoon"                   # 沒指定時的預設
+    r = client.put(f"/api/shop/items/{sid}", json={"story_host": "librarian", "story_mood": "rain"}, headers=c["admin"])
+    assert r.status_code == 200
+    stored = sql("SELECT content FROM shop_items WHERE item_id = %s", (sid,))[0][0]
+    assert stored["host"] == "librarian" and stored["mood"] == "rain" and len(stored["lines"]) == 2   # 對話保留
+    assert client.put(f"/api/shop/items/{sid}", json={"story_mood": "storm"}, headers=c["admin"]).status_code == 422
+    # CG 選填：沒有圖也能上架
+    assert client.post(f"/api/shop/items/{sid}/image", files={"file": ("a.png", PNG, "image/png")},
+                       headers=c["admin"]).status_code == 200
+    assert client.post(f"/api/shop/items/{sid}/status", json={"status": "published"}, headers=c["admin"]).status_code == 200
+    listed = [i for i in client.get("/api/shop/items", headers=c["s"]).json()["items"] if i["item_id"] == sid][0]
+    assert listed["story_host"] == "librarian" and "content" not in listed                    # 買之前只透露找誰，不給對話
+    listed = [i for i in client.get("/api/shop/items", headers=c["s"]).json()["items"] if i["item_id"] == sid][0]
+    assert listed["has_image"] is True
+    assert client.get(f"/api/shop/items/{sid}/image", headers=c["s"]).status_code == 404     # 沒買看不到 CG
+    assert grant(client, c, 10).status_code == 200
+    assert client.post(f"/api/shop/items/{sid}/purchase", headers=c["s"]).status_code == 200
+    assert client.get(f"/api/shop/items/{sid}/image", headers=c["s"]).status_code == 200     # 買了才看得到
+    mine = lambda: [i for i in client.get("/api/me/items", headers=c["s"]).json()["items"] if i["item_id"] == sid][0]
+    assert mine()["story_seen_at"] is None
+    assert client.post(f"/api/me/items/{sid}/seen", headers=c["s"]).status_code == 204
+    first = mine()["story_seen_at"]
+    assert first is not None
+    client.post(f"/api/me/items/{sid}/seen", headers=c["s"])
+    assert mine()["story_seen_at"] == first                                                 # 只記第一次
+    assert client.post(f"/api/me/items/{c['item']}/seen", headers=c["s"]).status_code == 404  # 不是劇情／沒買
+
+
+def test_wishlist_add_list_remove_and_cleared_on_purchase(client, sql, shop):
+    c = shop
+    item = c["item"]
+    assert client.put(f"/api/shop/items/{item}/wish", headers=c["s"]).status_code == 204
+    assert client.put(f"/api/shop/items/{item}/wish", headers=c["s"]).status_code == 204          # 重複收藏沒關係
+    assert client.put("/api/shop/items/999999/wish", headers=c["s"]).status_code == 404
+    assert client.put(f"/api/shop/items/{item}/wish", headers=c["t"]).status_code == 403          # 只有學生有收藏
+    listed = [i for i in client.get("/api/shop/items", headers=c["s"]).json()["items"] if i["item_id"] == item][0]
+    assert listed["wished"] is True
+    wl = client.get("/api/me/wishlist", headers=c["s"]).json()
+    assert [i["item_id"] for i in wl["items"]] == [item] and wl["items"][0]["available"] is True
+    client.post(f"/api/shop/items/{item}/status", json={"status": "draft"}, headers=c["admin"])   # 下架仍留在收藏
+    assert client.get("/api/me/wishlist", headers=c["s"]).json()["items"][0]["available"] is False
+    client.post(f"/api/shop/items/{item}/status", json={"status": "published"}, headers=c["admin"])
+    assert client.delete(f"/api/shop/items/{item}/wish", headers=c["s"]).status_code == 204
+    assert client.get("/api/me/wishlist", headers=c["s"]).json()["items"] == []
+    client.put(f"/api/shop/items/{item}/wish", headers=c["s"])
+    assert grant(client, c, 30).status_code == 200
+    assert client.post(f"/api/shop/items/{item}/purchase", headers=c["s"]).status_code == 200
+    assert sql("SELECT count(*) FROM wishlist_items")[0][0] == 0                                   # 買下就從收藏移除
+
+
+def test_first_publish_notifies_students_once(client, sql, shop):
+    c = shop
+    shop_notes = lambda: sql("SELECT n.title, u.role FROM notifications n JOIN users u ON u.user_id = n.recipient_id "
+                             "WHERE n.type = 'shop' ORDER BY n.notification_id")
+    students = sql("SELECT count(*) FROM users WHERE role = 'student' AND is_active")[0][0]
+    first = shop_notes()                                                       # fixture 上架的全站家具：每位學生一則
+    assert len(first) == students and all("紅沙發" in t and role == "student" for t, role in first)
+    item = c["item"]
+    client.post(f"/api/shop/items/{item}/status", json={"status": "draft"}, headers=c["admin"])
+    client.post(f"/api/shop/items/{item}/status", json={"status": "published"}, headers=c["admin"])
+    assert len(shop_notes()) == students                                       # 下架再上架不重複通知
+    hat = client.post("/api/shop/items", json={"item_type": "outfit", "asset_key": "hat-n", "title": "帽子", "price": 5,
+                                               "course_id": c["cid"]}, headers=c["t"]).json()["item_id"]
+    client.post(f"/api/shop/items/{hat}/status", json={"status": "published"}, headers=c["t"])
+    rows = sql("SELECT n.recipient_id, u.role FROM notifications n JOIN users u ON u.user_id = n.recipient_id "
+               "WHERE n.type = 'shop' AND n.title LIKE %s", ("%帽子%",))
+    assert rows and all(role == "student" for _, role in rows)
+
+
 # ---------------------------------------------------------------- 教師發放與扣回
 
 def test_teacher_grant_revoke_and_idempotent(client, sql, shop):

@@ -20,6 +20,7 @@ ItemType = Literal["animation", "cg", "story", "furniture", "map", "outfit"]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 MAX_CG_BYTES = 2 * 1024 * 1024
 IMAGE_TYPES = {"cg": "CG ", "furniture": "家具"}   # 可上傳圖片、上架前必須有圖片的類型
+UPLOAD_TYPES = {*IMAGE_TYPES, "story"}              # 劇情商品可附一張 CG（選填），購買後才看得到
 ITEM_COLUMNS = """i.item_id, i.item_type, i.asset_key, i.title, i.description, i.price, i.course_id, i.status,
                   (a.item_id IS NOT NULL) AS has_image, c.title AS course_title"""
 ITEM_FROM = """shop_items i LEFT JOIN shop_item_assets a ON a.item_id = i.item_id
@@ -83,7 +84,9 @@ def shop_items(user: CurrentUser, type: ItemType | None = None):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
             f"""SELECT {ITEM_COLUMNS},
-                       EXISTS (SELECT 1 FROM user_items ui WHERE ui.item_id = i.item_id AND ui.user_id = %(u)s) AS owned
+                       EXISTS (SELECT 1 FROM user_items ui WHERE ui.item_id = i.item_id AND ui.user_id = %(u)s) AS owned,
+                       EXISTS (SELECT 1 FROM wishlist_items w WHERE w.item_id = i.item_id AND w.user_id = %(u)s) AS wished,
+                       i.content ->> 'host' AS story_host
                 FROM {ITEM_FROM}
                 WHERE {where} AND (%(type)s::text IS NULL OR i.item_type = %(type)s)
                 ORDER BY i.item_type, i.price, i.item_id""",
@@ -101,14 +104,66 @@ def purchase_item(item_id: int, user: Student):
         except coins.CoinError as error:
             conn.rollback()
             raise coin_error(error)
+        cur.execute("DELETE FROM wishlist_items WHERE user_id = %s AND item_id = %s", (user["user_id"], item_id))
     return result
+
+
+@router.post("/me/items/{item_id}/seen", status_code=204)
+def story_seen(item_id: int, user: Student):
+    """在校園地圖看完劇情：只記第一次的時間（之後錢包出現「回顧劇情」）。"""
+    with pool.connection() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE user_items ui SET story_seen_at = COALESCE(ui.story_seen_at, now())
+                       FROM shop_items i
+                       WHERE ui.item_id = i.item_id AND i.item_type = 'story'
+                         AND ui.user_id = %s AND ui.item_id = %s""", (user["user_id"], item_id))
+        if cur.rowcount == 0:
+            raise fail(404, "item_not_found", "你沒有這段劇情")
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- 學生：我的收藏（願望清單）
+
+@router.get("/me/wishlist")
+def my_wishlist(user: Student):
+    """收藏中、還沒買的商品；下架或已看不到的商品仍列出（available=false），讓學生自己移除。"""
+    where, params = _visible_items_filter(user)
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            f"""SELECT {ITEM_COLUMNS}, w.created_at AS wished_at, ({where}) AS available
+                FROM wishlist_items w JOIN {ITEM_FROM} ON i.item_id = w.item_id
+                WHERE w.user_id = %(u)s
+                  AND NOT EXISTS (SELECT 1 FROM user_items ui WHERE ui.item_id = i.item_id AND ui.user_id = %(u)s)
+                ORDER BY w.created_at DESC""",
+            params,
+        ).fetchall()
+        balance = coins.wallet_summary(user["user_id"], conn)["balance"]
+    return {"items": rows, "balance": balance}
+
+
+@router.put("/shop/items/{item_id}/wish", status_code=204)
+def add_wish(item_id: int, user: Student):
+    where, params = _visible_items_filter(user)
+    with pool.connection() as conn, conn.cursor() as cur:
+        if not cur.execute(f"SELECT 1 FROM shop_items i WHERE i.item_id = %(id)s AND {where}",
+                           {**params, "id": item_id}).fetchone():
+            raise fail(404, "item_not_found", "找不到這件商品")
+        cur.execute("""INSERT INTO wishlist_items (user_id, item_id) VALUES (%s, %s)
+                       ON CONFLICT DO NOTHING""", (user["user_id"], item_id))
+    return Response(status_code=204)
+
+
+@router.delete("/shop/items/{item_id}/wish", status_code=204)
+def remove_wish(item_id: int, user: Student):
+    with pool.connection() as conn:
+        conn.execute("DELETE FROM wishlist_items WHERE user_id = %s AND item_id = %s", (user["user_id"], item_id))
+    return Response(status_code=204)
 
 
 @router.get("/me/items")
 def my_items(user: CurrentUser):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
-            f"""SELECT {ITEM_COLUMNS}, i.content, ui.acquired_at
+            f"""SELECT {ITEM_COLUMNS}, i.content, ui.acquired_at, ui.story_seen_at
                 FROM user_items ui JOIN {ITEM_FROM} ON i.item_id = ui.item_id
                 WHERE ui.user_id = %s ORDER BY ui.acquired_at DESC""",
             (user["user_id"],),
@@ -130,9 +185,15 @@ def item_image(item_id: int, user: CurrentUser):
     """商品圖片（CG、家具）：已發布且看得到的商品可預覽（購買前先看）；管理者可看草稿；
     擁有者永遠看得到；家具擺在工作室裡，參觀的人也要看得到，所以有人擁有的家具圖片對登入者開放。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        item = cur.execute("SELECT item_id, course_id, status FROM shop_items WHERE item_id = %s", (item_id,)).fetchone()
+        item = cur.execute("SELECT item_id, item_type, course_id, status FROM shop_items WHERE item_id = %s",
+                           (item_id,)).fetchone()
         if item is None:
             raise fail(404, "item_not_found", "找不到這件商品")
+        if item["item_type"] == "story":     # 劇情 CG 是獨家內容：只有擁有者與管理者看得到，不開放購買前預覽
+            owned = cur.execute("SELECT 1 FROM user_items WHERE item_id = %s AND user_id = %s",
+                                (item_id, user["user_id"])).fetchone()
+            if not owned and not _can_manage_item(cur, item, user):
+                raise fail(404, "item_not_found", "找不到這件商品")
         where, params = _visible_items_filter(user)
         visible = cur.execute(f"SELECT 1 FROM shop_items i WHERE i.item_id = %(id)s AND {where}",
                               {**params, "id": item_id}).fetchone()
@@ -156,6 +217,17 @@ class StoryLine(BaseModel):
     model_config = ConfigDict(extra="forbid")
     speaker: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+    cg: bool = False      # 讀到這句之前先展開劇情 CG（劇情商品有上傳圖片時）
+
+
+StoryHost = Literal["junior", "teacher", "librarian"]       # 在校園地圖觸發劇情的角色（小傅／老師／阿棠）
+StoryMood = Literal["night", "sunset", "rain", "afternoon"]  # 劇情氛圍：對話框背景色調、配樂與環境音
+
+
+def story_content(lines: list[StoryLine], host: str | None, mood: str | None, old: dict | None = None) -> dict:
+    old = old or {}
+    return {"lines": [line.model_dump(exclude_defaults=True) for line in lines],
+            "host": host or old.get("host") or "junior", "mood": mood or old.get("mood") or "afternoon"}
 
 
 class ItemIn(BaseModel):
@@ -167,6 +239,8 @@ class ItemIn(BaseModel):
     price: Annotated[int, Field(gt=0, le=100000)]
     course_id: int | None = None
     story: Annotated[list[StoryLine], Field(max_length=60)] | None = None
+    story_host: StoryHost | None = None
+    story_mood: StoryMood | None = None
 
 
 class ItemUpdate(BaseModel):
@@ -175,6 +249,8 @@ class ItemUpdate(BaseModel):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
     price: Annotated[int, Field(gt=0, le=100000)] | None = None
     story: Annotated[list[StoryLine], Field(min_length=1, max_length=60)] | None = None
+    story_host: StoryHost | None = None
+    story_mood: StoryMood | None = None
 
 
 class StatusIn(BaseModel):
@@ -212,7 +288,7 @@ def create_item(body: ItemIn, user: Staff):
                 raise fail(403, "forbidden", "全站商品只有管理員能上架；教師請選擇自己的課程")
         else:
             get_course_for_manage(cur, body.course_id, user)
-        content = {"lines": [line.model_dump() for line in body.story]} if body.story else None
+        content = story_content(body.story, body.story_host, body.story_mood) if body.story else None
         row = cur.execute(
             """INSERT INTO shop_items (item_type, asset_key, title, description, price, course_id, content, created_by)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
@@ -229,14 +305,19 @@ def create_item(body: ItemIn, user: Staff):
 def update_item(item_id: int, body: ItemUpdate, user: Staff):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = _load_item(cur, item_id, user)
-        if body.story is not None and item["item_type"] != "story":
+        if (body.story is not None or body.story_host or body.story_mood) and item["item_type"] != "story":
             raise fail(400, "not_story", "只有劇情商品有對話內容")
+        content = None
+        if item["item_type"] == "story" and (body.story or body.story_host or body.story_mood):
+            old = item["content"] or {}
+            lines = body.story or [StoryLine(**line) for line in old.get("lines", [])]
+            content = story_content(lines, body.story_host, body.story_mood, old)
         cur.execute(
             """UPDATE shop_items SET title = COALESCE(%s, title), description = COALESCE(%s, description),
                       price = COALESCE(%s, price), content = COALESCE(%s, content), updated_at = now()
                WHERE item_id = %s""",
             (body.title, body.description, body.price,
-             Jsonb({"lines": [line.model_dump() for line in body.story]}) if body.story else None, item_id),
+             Jsonb(content) if content else None, item_id),
         )
     return {"item_id": item_id}
 
@@ -252,7 +333,31 @@ def set_item_status(item_id: int, body: StatusIn, user: Staff):
             if item["item_type"] == "story" and not (item["content"] or {}).get("lines"):
                 raise fail(409, "story_required", "劇情商品需要至少一句對話才能上架")
         cur.execute("UPDATE shop_items SET status = %s, updated_at = now() WHERE item_id = %s", (body.status, item_id))
+        if body.status == "published" and item["status"] != "published":
+            notify_new_item(cur, item, user["user_id"])
     return {"item_id": item_id, "status": body.status}
+
+
+def notify_new_item(cur, item: dict, actor_id: int) -> None:
+    """商品第一次上架時通知看得到它的學生：全站商品＝所有啟用中的學生；課程商品＝已發布課程的有效修課學生。
+    dedupe_key 只帶商品編號：下架後再上架不重複通知。"""
+    scope = (
+        "TRUE" if item["course_id"] is None else
+        """EXISTS (SELECT 1 FROM enrollments e JOIN courses ec USING (course_id)
+                   WHERE e.course_id = %(cid)s AND e.student_id = u.user_id AND e.status = 'active'
+                     AND ec.status = 'published')"""
+    )
+    kind = {"furniture": "家具", "outfit": "服裝", "animation": "角色動畫", "cg": "角色 CG",
+            "story": "角色劇情", "map": "新地圖"}[item["item_type"]]
+    cur.execute(
+        f"""INSERT INTO notifications (recipient_id, type, title, content, course_id, created_by, dedupe_key)
+            SELECT u.user_id, 'shop', left(%(title)s, 120), left(%(content)s, 2000), %(cid)s, %(actor)s, %(key)s
+            FROM users u WHERE u.role = 'student' AND u.is_active AND {scope}
+            ON CONFLICT (recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING""",
+        {"title": f"商店上架新{kind}：{item['title']}",
+         "content": f"「{item['title']}」{item['price']} 學分幣。" + (item["description"] or ""),
+         "cid": item["course_id"], "actor": actor_id, "key": f"shop_item:{item['item_id']}"},
+    )
 
 
 @router.post("/shop/items/{item_id}/image")
@@ -265,8 +370,8 @@ def upload_item_image(item_id: int, user: Staff, file: UploadFile = File(...)):
         raise fail(400, "image_type", "只接受 JPEG、PNG、WebP 圖片")
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = _load_item(cur, item_id, user)
-        if item["item_type"] not in IMAGE_TYPES:
-            raise fail(400, "image_not_allowed", "只有 CG 與家具商品可以上傳圖片")
+        if item["item_type"] not in UPLOAD_TYPES:
+            raise fail(400, "image_not_allowed", "只有 CG、家具與劇情商品可以上傳圖片")
         cur.execute("""INSERT INTO shop_item_assets (item_id, image, mime_type) VALUES (%s, %s, %s)
                        ON CONFLICT (item_id) DO UPDATE SET image = EXCLUDED.image, mime_type = EXCLUDED.mime_type""",
                     (item_id, data, mime))
