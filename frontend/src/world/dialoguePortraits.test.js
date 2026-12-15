@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { PORTRAIT_ATLASES } from './dialoguePortraits.js'
 
 test('all dialogue poses have native high-resolution artwork with transparency', () => {
-  for (const [actor, portrait] of Object.entries(PORTRAIT_ATLASES)) {
-    for (const pose of Object.keys(portrait.frames)) {
+  for (const actor of ['player', 'teacher', 'librarian', 'junior']) {
+    for (const pose of ['rest', 'warm', 'think', 'gesture']) {
       const key = `${actor}-${pose}`
       const asset = readFileSync(new URL(`./dialogue-art/closeups/${key}.webp`, import.meta.url))
       assert.equal(asset.toString('ascii', 8, 16), 'WEBPVP8L', key)
