@@ -37,6 +37,15 @@ export function onSound(listener) {
   return () => listeners.delete(listener)
 }
 
+// 另一個分頁改了設定，這個分頁也跟著更新
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== KEY) return
+    current = read()
+    listeners.forEach((listener) => listener(current))
+  })
+}
+
 export function useSound() {
   return useSyncExternalStore(onSound, getSound, () => DEFAULT_SOUND)
 }

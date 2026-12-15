@@ -51,13 +51,3 @@
   .course-world.is-expanded .world-heading > div:first-child:not(:has(.world-preview-label)) { display: none; }
   .course-world.is-expanded .world-chrome > .world-status { grid-column: 1; }
 }
-
-/* 聲音開關：桌機排在全螢幕按鈕旁；手機全螢幕放在右欄第二列（全螢幕按鈕下面） */
-@media (max-width: 650px) {
-  .course-world.is-expanded .world-sound { grid-column: 2; grid-row: 2; justify-self: stretch; }
-  .course-world.is-expanded .world-sound .sound-toggle-button { width: 100%; justify-content: center; }
-}
-@media (max-width: 650px) {
-  /* 聲音按鈕在右欄第二列（約 36px 高），右上角的校園地點／學習活動往下挪，不被蓋住 */
-  .course-world.is-expanded .world-grid:not(.has-activity) .world-side { top: calc(var(--world-hud-top) + 100px); }
-}

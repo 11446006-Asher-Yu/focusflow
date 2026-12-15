@@ -11,7 +11,6 @@ import { artworkFile } from './artworkFile.js'
 import { useOwnedFurniture } from './shopFurniture.jsx'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
 import { freeFurniturePosition, placementIssue } from './studioGeometry.js'
-import SoundToggle from '../audio/SoundToggle.jsx'
 import { sfx, useMusic } from '../audio/index.js'
 import './studio.css'
 import './studio-adjust.css'
@@ -456,7 +455,6 @@ export default function StudioPage() {
       <header className="studio-header">
         <div><Link to={back}>← 回校園</Link><h1>{editable ? '我的工作室' : `${room.name}的工作室`}</h1></div>
         <div className="studio-tools">
-          <SoundToggle className="studio-sound" />
           <button className="ghost studio-fullscreen" type="button" ref={fullscreenButton} aria-pressed={expanded}
             onClick={() => { setExpanded((current) => !current); setPanelOpen(false) }}>
             {expanded ? '離開全螢幕' : '全螢幕'}

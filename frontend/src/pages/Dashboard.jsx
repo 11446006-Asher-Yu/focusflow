@@ -7,7 +7,7 @@ import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
 import { CoinBadge, CoinToast } from './CoinBadge.jsx'
-import { SoundMenuItem } from '../audio/SoundToggle.jsx'
+import { SoundMenuItem } from '../audio/SoundMenu.jsx'
 import { sfx } from '../audio/index.js'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）

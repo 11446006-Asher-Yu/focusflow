@@ -16,7 +16,6 @@ import { fitLine, getScene, getStep } from './story.js'
 import { returnLine, topicLine } from './dialogueTopics.js'
 import { fmtTime, stripCitations } from '../labels.js'
 import { sfx, useMusic } from '../audio/index.js'
-import SoundToggle from '../audio/SoundToggle.jsx'
 import { announceReward } from '../coins.js'
 import './world.css'
 import './map-controls.css'
@@ -420,7 +419,6 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
                 aria-pressed={expanded} onClick={() => setExpanded((current) => !current)}>
                 {expanded ? '離開全螢幕' : '全螢幕地圖'}
               </button>
-              <SoundToggle className="world-sound" />
             </div>
           </header>
           {listError && <p className="world-status" role="status">暫時無法載入課程，仍可在公共校園散步。</p>}
