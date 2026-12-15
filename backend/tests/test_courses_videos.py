@@ -69,7 +69,7 @@ def test_course_world_shows_only_the_enrolled_courses_teacher_appearance(client,
     data = client.get(path, headers=student).json()
     assert data["title"] == "統計"
     assert data["teacher"] == {"name": "林老師", "character": look}
-    assert data["resources"] == {"video": None, "quiz": False, "practice": False, "teach": False}
+    assert data["resources"] == {"video": None, "quiz": False, "practice": False, "ai_ready": False}
 
     sql(
         """INSERT INTO quiz_questions (course_id, position, qtype, prompt, correct_bool, status)

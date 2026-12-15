@@ -33,8 +33,8 @@ function activitiesFor(resources) {
       label: '播放課程影片', id: 'video',
       description: resources.video.title,
     },
-    ask: resources.teach && { label: '在地圖中提問', id: 'ask' },
-    teach: resources.teach && { label: '向小傅解說', id: 'teach' },
+    ask: resources.ai_ready && { label: '在地圖中提問', id: 'ask' },
+    teach: resources.ai_ready && { label: '向小傅解說', id: 'teach' },
     quiz: resources.quiz && { label: '做觀念測驗', id: 'quiz' },
     practice: resources.practice && { label: '做 SQL 練習', id: 'practice' },
   }
@@ -310,7 +310,7 @@ async function loadAllWorlds(courses) {
       teacher: names.length === 1 ? loaded[0].teacher : { name: '課程教師', character: null },
       resources: {
         video: withVideo > 0 && { title: `${withVideo} 門課有影片` },
-        teach: has('teach'), quiz: has('quiz'), practice: has('practice'),
+        ai_ready: has('ai_ready'), quiz: has('quiz'), practice: has('practice'),
       },
       courses: loaded,
     },
@@ -495,7 +495,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   // 依這門課有的資源調整台詞與選項（沒有影片就不提影片、沒有測驗就不出題……）
   const resources = world.resources
   const shownLine = useMemo(() => fitLine(topicShown, {
-    video: Boolean(resources.video), ask: Boolean(resources.teach), teach: Boolean(resources.teach),
+    video: Boolean(resources.video), ask: Boolean(resources.ai_ready), teach: Boolean(resources.ai_ready),
     quiz: Boolean(resources.quiz), practice: Boolean(resources.practice),
   }), [topicShown, resources])
   const dialogueScene = showDialogue || !active ? scene : getScene(ACTIVITY_SCENES[active])

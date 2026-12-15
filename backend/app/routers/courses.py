@@ -16,6 +16,7 @@ from .. import youtube
 from ..config import resolve_path, settings
 from ..db import pool
 from ..deps import CurrentUser, require_roles
+from ..pipeline.embedding import EMBEDDING_RULE
 
 router = APIRouter(prefix="/api/courses", tags=["courses"])
 
@@ -137,18 +138,21 @@ def get_course_world(course_id: int, user: CurrentUser):
                          WHERE ps.course_id = %(course_id)s
                            AND ps.status = 'published' AND pp.status = 'published'
                       )) AS practice,
+                      -- ai_ready：有影片逐字稿以目前的嵌入模型建好索引，AI 提問與向小傅解說都靠它
+                      --（條件與 questions.py、teach.py 的 ready 相同，地圖顯示的按鈕點了一定能用）
                       EXISTS (
                         SELECT 1 FROM course_videos cv
                           JOIN videos v USING (video_id) JOIN segments s USING (video_id)
                          WHERE cv.course_id = %(course_id)s AND v.status = 'completed'
-                           AND s.embedding IS NOT NULL
-                      ) AS teach
+                           AND s.embedding IS NOT NULL AND s.embedding_model = %(embedding_rule)s
+                      ) AS ai_ready
                  FROM users u WHERE u.user_id = %(teacher_id)s""",
             {
                 "course_id": course_id,
                 "teacher_id": course["teacher_id"],
                 "quiz": "quiz" in course["practice_areas"],
                 "practice": "sql" in course["practice_areas"],
+                "embedding_rule": EMBEDDING_RULE,
             },
         )
         resources = cur.fetchone()

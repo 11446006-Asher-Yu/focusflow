@@ -78,7 +78,7 @@ function CampusVideo({ courseId, initialVideo, visitKey, active, onComplete }) {
 }
 
 // 每個活動需要課程的哪種資源（對應 /api/courses/:id/world 的 resources）
-const NEEDS = { video: 'video', ask: 'teach', teach: 'teach', quiz: 'quiz', practice: 'practice' }
+const NEEDS = { video: 'video', ask: 'ai_ready', teach: 'ai_ready', quiz: 'quiz', practice: 'practice' }
 const ACTIVITY_ORDER = ['video', 'ask', 'teach', 'quiz', 'practice']
 
 // 全部課程模式：開活動前先選課程（只列有這項活動的課）
