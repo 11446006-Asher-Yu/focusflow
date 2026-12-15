@@ -13,10 +13,11 @@ const nativeImages = new Map()
 const waveSheets = new Map()
 const wardrobeSheets = new Map()
 const idlePoses = {
-  down: [248, 21, 181, 558],
-  right: [760, 19, 168, 561],
-  up: [253, 675, 181, 561],
-  left: [754, 674, 183, 560],
+  down: { crop: [240, 16, 196, 573] },
+  right: { crop: [746, 16, 183, 575] },
+  // Keep the satchel on the same hip as the back-view walking frames.
+  up: { crop: [247, 672, 193, 570], mirror: true },
+  left: { crop: [744, 676, 185, 564] },
 }
 
 function cachedImage(url, cache = images) {
@@ -153,7 +154,7 @@ export function storySheet(motion, clip, outfit, preferNative = false) {
   }
   if (motion === 'player' && preferNative && clip.startsWith('rest-')) {
     const source = cachedImage(playerIdleArt)
-    return { ...source, crop: idlePoses[clip.slice('rest-'.length)] }
+    return { ...source, ...idlePoses[clip.slice('rest-'.length)] }
   }
   const original = authoredStorySheet(motion, clip)
   if (motion !== 'junior' || clip !== 'wave') return original
@@ -167,7 +168,13 @@ export function paintStoryFrame(context, sheet, frame) {
     const drawnHeight = 533
     const drawnWidth = Math.round(width * drawnHeight / height)
     resizeFrame(context, 480, 600)
+    if (sheet.mirror) {
+      context.save()
+      context.translate(480, 0)
+      context.scale(-1, 1)
+    }
     context.drawImage(sheet.image, x, y, width, height, (480 - drawnWidth) / 2, 586 - drawnHeight, drawnWidth, drawnHeight)
+    if (sheet.mirror) context.restore()
     return
   }
   const width = sheet.image.width / FRAME_COLUMNS
