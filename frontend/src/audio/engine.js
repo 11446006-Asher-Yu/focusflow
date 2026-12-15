@@ -92,16 +92,47 @@ function hiss(bus, { at = 0, dur = 0.08, gain = 0.1, type = 'bandpass', freq = 8
 }
 
 // ---------- 音效 ----------
+// 左右腳輪流，音高差一點點，聽起來不像機器
+let foot = 0
+const nextFoot = () => { foot = 1 - foot; return foot ? 1 : 0.9 }
+
 const SFX = {
   tick: (b) => tone(b, { freq: 1250, to: 900, type: 'triangle', dur: 0.05, gain: 0.06 }),
   open: (b) => tone(b, { freq: 420, to: 840, dur: 0.18, gain: 0.05, attack: 0.03 }),
   close: (b) => tone(b, { freq: 760, to: 380, dur: 0.16, gain: 0.04, attack: 0.02 }),
-  step: (b) => hiss(b, { dur: 0.06, gain: 0.07, type: 'lowpass', freq: 170 + Math.random() * 60 }),
+  // 校園石板路：清脆的「噠」（一般喇叭聽得到的中高頻）＋底下一點點悶響
+  step: (b) => {
+    const f = nextFoot()
+    hiss(b, { dur: 0.035, gain: 0.11, type: 'bandpass', freq: (1500 + Math.random() * 300) * f, q: 1.6 })
+    tone(b, { freq: 150 * f, to: 85, type: 'sine', dur: 0.06, gain: 0.07, attack: 0.002 })
+  },
+  // 工作室木地板：比較空心的「叩」
+  stepWood: (b) => {
+    const f = nextFoot()
+    tone(b, { freq: 320 * f, to: 210 * f, type: 'triangle', dur: 0.07, gain: 0.08, attack: 0.002, filter: 1800 })
+    hiss(b, { dur: 0.03, gain: 0.06, type: 'bandpass', freq: 900 * f, q: 3 })
+  },
   nearby: (b) => { tone(b, { freq: 880, dur: 0.09, gain: 0.05 }); tone(b, { freq: 1320, at: 0.08, dur: 0.12, gain: 0.05 }) },
   paper: (b) => { hiss(b, { dur: 0.22, gain: 0.05, type: 'highpass', freq: 2200 }); hiss(b, { at: 0.1, dur: 0.15, gain: 0.04, type: 'highpass', freq: 3000 }) },
   reveal: (b) => [523, 659, 784, 1047].forEach((f, i) => tone(b, { freq: f, type: 'triangle', at: i * 0.06, dur: 0.22, gain: 0.04 })),
   mailbox: (b) => { tone(b, { freq: 320, type: 'square', dur: 0.03, gain: 0.03, filter: 1200 }); tone(b, { freq: 210, type: 'square', at: 0.05, dur: 0.05, gain: 0.03, filter: 900 }) },
-  door: (b) => { hiss(b, { dur: 0.07, gain: 0.16, type: 'lowpass', freq: 380 }); hiss(b, { at: 0.16, dur: 0.07, gain: 0.14, type: 'lowpass', freq: 360 }) },
+  // 敲兩下門（清楚的木頭聲）→ 門把轉開、門輕輕推開
+  door: (b) => {
+    for (const at of [0, 0.17]) {
+      tone(b, { at, freq: 260, to: 150, type: 'triangle', dur: 0.08, gain: 0.12, attack: 0.002, filter: 1600 })
+      hiss(b, { at, dur: 0.035, gain: 0.08, type: 'bandpass', freq: 1100, q: 2 })
+    }
+    hiss(b, { at: 0.45, dur: 0.05, gain: 0.07, type: 'bandpass', freq: 2400, q: 4 })                     // 門把「喀」
+    tone(b, { at: 0.5, freq: 230, to: 330, type: 'sawtooth', dur: 0.32, gain: 0.025, attack: 0.06, filter: 900 })   // 門軸輕輕「咿—」
+    hiss(b, { at: 0.52, dur: 0.35, gain: 0.04, type: 'lowpass', freq: 500 })                            // 門推開的風聲
+  },
+  // 走進工作室：溫暖的風鈴歡迎聲
+  welcome: (b) => {
+    ;[84, 88, 91, 96, 91].forEach((n, i) => {
+      tone(b, { at: i * 0.11, freq: midi(n), type: 'sine', dur: 1.1, gain: 0.05, attack: 0.004 })
+      tone(b, { at: i * 0.11, freq: midi(n) * 2.01, type: 'sine', dur: 0.5, gain: 0.012, attack: 0.004 })
+    })
+  },
   bonk: (b) => tone(b, { freq: 170, to: 105, dur: 0.16, gain: 0.12 }),
   correct: (b) => { tone(b, { freq: 659, dur: 0.12, gain: 0.07 }); tone(b, { freq: 988, at: 0.1, dur: 0.24, gain: 0.07 }) },
   wrong: (b) => { tone(b, { freq: 440, type: 'triangle', dur: 0.14, gain: 0.06 }); tone(b, { freq: 330, type: 'triangle', at: 0.13, dur: 0.24, gain: 0.05 }) },

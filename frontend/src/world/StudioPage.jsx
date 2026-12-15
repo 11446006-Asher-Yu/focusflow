@@ -185,6 +185,7 @@ export default function StudioPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
   useMusic('home')                     // 工作室的音樂盒配樂（配樂開關打開時才會播）
+  useEffect(() => { sfx('welcome') }, [])   // 走進工作室：風鈴歡迎聲（還沒點過頁面時瀏覽器不讓出聲，就安靜進來）
   // 「工作室已儲存。」這類成功訊息顯示 1.5 秒後自動消失；錯誤訊息要使用者處理，留著不收
   useEffect(() => {
     if (!notice || notice.error) return undefined

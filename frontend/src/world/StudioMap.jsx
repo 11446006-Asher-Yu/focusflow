@@ -8,6 +8,7 @@ import { ShopFurnitureImage } from './shopFurniture.jsx'
 import { FURNITURE, ROOM_START } from './studioLayout.js'
 import { studioFeet, STUDIO_FOREGROUND } from './studioGeometry.js'
 import MapForeground from './MapForeground.jsx'
+import { sfx } from '../audio/index.js'
 import studioPicture from './maps/studio-hd.webp'
 
 const sprites = import.meta.glob('./maps/furniture/*.webp', { eager: true, import: 'default', query: '?url' })
@@ -25,6 +26,13 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
   const physics = useMemo(() => studioFeet(layout.objects), [layout.objects])
   const [collisionNotice, setCollisionNotice] = useState('')
   const appearance = useMemo(() => animationAppearance(outfit), [outfit])
+  const stepping = !editable && !paused && walking
+  useEffect(() => {                                   // 走在木地板上的腳步聲
+    if (!stepping) return undefined
+    sfx('stepWood')
+    const timer = window.setInterval(() => sfx('stepWood'), 340)
+    return () => window.clearInterval(timer)
+  }, [stepping])
 
   useEffect(() => {
     destination.current = null
