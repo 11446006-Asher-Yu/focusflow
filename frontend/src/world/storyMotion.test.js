@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { gradePlayerWalkFrame } from './playerWalkColor.js'
 import {
   DIRECTIONS_DRAWN, FRAME_COLUMNS, FRAME_HEIGHT, FRAME_ROWS, FRAME_WIDTH, SIGNATURE,
   STORY_FPS, STORY_FRAMES, framePosition, storyFrame,
@@ -45,6 +46,18 @@ test('native player walking atlases provide 480 × 600 frames in all four direct
     const path = `./actors/native-walks/player-walk-${facing}.webp`
     assertAtlasSize(readFileSync(new URL(path, import.meta.url)), 480, 600)
   }
+})
+
+test('the back view keeps matching hair exposure across the walk loop seam', () => {
+  function frame(luma, index) {
+    const pixels = new Uint8ClampedArray(2 * 4 * 600)
+    const offset = 120 * 2 * 4
+    pixels.set([luma, luma, luma, 255, 0, 0, 0, 0], offset)
+    gradePlayerWalkFrame(pixels, 2, 600, 'up', index)
+    return [...pixels.subarray(offset, offset + 8)]
+  }
+  assert.deepEqual(frame(81, 23), [75, 75, 75, 255, 0, 0, 0, 0])
+  assert.deepEqual(frame(75, 0), frame(81, 23))
 })
 
 test('each actor motion has an atlas containing 24 individually addressable images', () => {

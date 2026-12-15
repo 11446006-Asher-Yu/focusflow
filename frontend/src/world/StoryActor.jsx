@@ -11,6 +11,7 @@ export default function StoryActor({
 }) {
   const canvas = useRef(null)
   const isPreview = previewFrame !== undefined
+  const nativePlayer = nativeWalk && motion === 'player' && outfit?.style !== 'academy'
   const requestedClip = previewClip(facing, walking, action)
   const currentPose = useEffectEvent(() => ({ facing, walking, action, cue, outfit }))
 
@@ -42,22 +43,24 @@ export default function StoryActor({
     let actionStart
     let staticSheet
     let staticFacing
+    let lastIdle
 
     if (preloadWalks && !reduce.matches) {
-      const { outfit: initialOutfit } = currentPose()
-      for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit, false)
+      const { facing: initialFacing, outfit: initialOutfit } = currentPose()
+      const directions = nativeWalk && initialOutfit?.style !== 'academy' ? [initialFacing] : DIRECTIONS_DRAWN
+      for (const direction of directions) storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk)
     }
 
     function show(frame, pose) {
-      const resting = storySheet(motion, `rest-${pose.facing}`, pose.outfit)
+      const resting = storySheet(motion, `rest-${pose.facing}`, pose.outfit, nativePlayer)
       const poseFrame = frame - poseStart
       let sheet = resting
       let index = poseFrame % STORY_FRAMES
 
       if (reduce.matches) {
-        if (sheet.ready && (staticSheet !== sheet || staticFacing !== pose.facing)) {
+        if (sheet.ready && (staticSheet !== sheet.image || staticFacing !== pose.facing)) {
           paintStoryFrame(context, sheet, 0)
-          staticSheet = sheet
+          staticSheet = sheet.image
           staticFacing = pose.facing
         }
         return
@@ -65,10 +68,12 @@ export default function StoryActor({
 
       staticSheet = undefined
       if (pose.walking) {
-        const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit, nativeWalk)
+        const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit, nativePlayer)
         if (stride.ready) {
           sheet = stride
           index = (frame - walkStart) % STORY_FRAMES
+        } else {
+          walkStart = frame + 1
         }
       } else if (pose.action === SIGNATURE[motion] || pose.action === 'listen' || pose.action === 'wave') {
         const gesture = storySheet(motion, pose.action, pose.outfit)
@@ -80,7 +85,7 @@ export default function StoryActor({
             index = actionFrame
           }
         }
-      } else if (motion === 'player' && pose.facing === 'down' && poseFrame >= GLANCE_PERIOD) {
+      } else if (!nativePlayer && motion === 'player' && pose.facing === 'down' && poseFrame >= GLANCE_PERIOD) {
         const glanceFrame = poseFrame % GLANCE_PERIOD
         if (glanceFrame < STORY_FRAMES) {
           const glance = storySheet(motion, 'glance', pose.outfit)
@@ -91,7 +96,10 @@ export default function StoryActor({
         }
       }
 
-      if (sheet.ready) paintStoryFrame(context, sheet, index)
+      if (!sheet.ready) return
+      if (sheet.crop && lastIdle === sheet.crop) return
+      paintStoryFrame(context, sheet, index)
+      lastIdle = sheet.crop
     }
 
     function tick(now) {
@@ -115,12 +123,12 @@ export default function StoryActor({
 
     request = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(request)
-  }, [isPreview, motion, preloadWalks, nativeWalk])
+  }, [isPreview, motion, preloadWalks, nativeWalk, nativePlayer])
 
   return (
     <span className="character-figure story-actor" aria-hidden="true"
       data-motion={motion} data-action={action} data-facing={facing} data-walking={walking} data-outfit={outfit?.style}>
-      <canvas ref={canvas} width={FRAME_WIDTH} height={FRAME_HEIGHT} />
+      <canvas ref={canvas} width={nativePlayer ? 480 : FRAME_WIDTH} height={nativePlayer ? 600 : FRAME_HEIGHT} />
     </span>
   )
 }

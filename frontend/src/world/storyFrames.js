@@ -1,7 +1,9 @@
 import { ACADEMY_PARTS, actorPixelLayers, composeActorLayers } from './actorLayers.js'
 import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
+import playerIdleArt from './actors/player-idle.png'
 import { FRAME_COLUMNS, FRAME_ROWS, framePosition } from './storyMotion.js'
+import { playerWalkColor } from './playerWalkColor.js'
 
 const sheets = import.meta.glob('./actors/frames/*.webp', { eager: true, import: 'default', query: '?url' })
 const nativeWalks = import.meta.glob('./actors/native-walks/*.webp', { eager: true, import: 'default', query: '?url' })
@@ -11,6 +13,12 @@ const images = new Map()
 const nativeImages = new Map()
 const waveSheets = new Map()
 const wardrobeSheets = new Map()
+const idlePoses = {
+  down: [248, 21, 181, 558],
+  right: [760, 19, 168, 561],
+  up: [253, 675, 181, 561],
+  left: [754, 674, 183, 560],
+}
 
 function cachedImage(url, cache = images) {
   if (!cache.has(url)) {
@@ -35,7 +43,37 @@ function nativeWalk(clip) {
   }
   // A decoded atlas uses about 26 MB. Retain the two most recently used directions.
   if (nativeImages.size >= 2) nativeImages.delete(nativeImages.keys().next().value)
-  return cachedImage(url, nativeImages)
+  const direction = clip.slice('walk-'.length)
+  const sheet = { ready: false }
+  sheet.loaded = gradeWalkInBackground(url, direction).then((image) => {
+    sheet.image = image
+    sheet.ready = true
+  }).catch(async () => {
+    const fallback = cachedImage(url)
+    await fallback.loaded
+    sheet.image = fallback.image
+    sheet.color = playerWalkColor[direction]
+    sheet.ready = true
+  })
+  sheet.loaded.catch(() => {})
+  nativeImages.set(url, sheet)
+  return sheet
+}
+
+function gradeWalkInBackground(url, direction) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./playerWalkColor.worker.js', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }) => {
+      worker.terminate()
+      if (data.error) reject(new Error(data.error))
+      else resolve(data)
+    }
+    worker.onerror = (event) => {
+      worker.terminate()
+      reject(new Error(event.message))
+    }
+    worker.postMessage({ url: new URL(url, window.location.href).href, direction })
+  })
 }
 
 export function authoredStorySheet(motion, clip) {
@@ -140,25 +178,43 @@ export function storySheet(motion, clip, outfit, preferNative = false) {
     const named = clip === 'glance' ? 'listen' : clip
     return academySheet(named, outfit)
   }
-  const original = authoredStorySheet(motion, clip)
   if (motion === 'player' && preferNative && clip.startsWith('walk-')) {
-    const higherResolution = nativeWalk(clip)
-    if (higherResolution?.ready) return higherResolution
+    const sheet = nativeWalk(clip)
+    if (sheet) return sheet
   }
+  if (motion === 'player' && preferNative && clip.startsWith('rest-')) {
+    const source = cachedImage(playerIdleArt)
+    return { ...source, crop: idlePoses[clip.slice('rest-'.length)] }
+  }
+  const original = authoredStorySheet(motion, clip)
   if (motion !== 'junior' || clip !== 'wave') return original
   const layered = layeredJuniorWave()
   return layered.ready ? layered : original
 }
 
 export function paintStoryFrame(context, sheet, frame) {
+  if (sheet.crop) {
+    const [x, y, width, height] = sheet.crop
+    const drawnHeight = 533
+    const drawnWidth = Math.round(width * drawnHeight / height)
+    resizeFrame(context, 480, 600)
+    context.canvas.style.filter = ''
+    context.drawImage(sheet.image, x, y, width, height, (480 - drawnWidth) / 2, 586 - drawnHeight, drawnWidth, drawnHeight)
+    return
+  }
   const width = sheet.image.width / FRAME_COLUMNS
   const height = sheet.image.height / FRAME_ROWS
   const { x, y } = framePosition(frame, width, height)
+  resizeFrame(context, width, height)
+  context.canvas.style.filter = sheet.color?.[frame] ?? ''
+  context.drawImage(sheet.image, x, y, width, height, 0, 0, width, height)
+}
+
+function resizeFrame(context, width, height) {
   if (context.canvas.width !== width || context.canvas.height !== height) {
     context.canvas.width = width
     context.canvas.height = height
   } else {
     context.clearRect(0, 0, width, height)
   }
-  context.drawImage(sheet.image, x, y, width, height, 0, 0, width, height)
 }
