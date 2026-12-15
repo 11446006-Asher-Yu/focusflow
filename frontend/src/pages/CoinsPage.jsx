@@ -119,8 +119,10 @@ const USE_HINT = {
   animation: '已解鎖，素材上線後可在校園地圖播放', map: '已解鎖，地圖上線後可從校園地圖前往',
 }
 
-function ItemThumb({ item }) {
-  if (['cg', 'furniture'].includes(item.item_type) && item.has_image) return <AuthImage className="shop-thumb" src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
+function ItemThumb({ item, large = false }) {
+  // 家具是去背圖：完整顯示（contain），不裁掉椅背、櫃頂；CG 是橫幅插畫，維持填滿
+  const fit = item.item_type === 'furniture' ? ' contain' : ''
+  if (['cg', 'furniture'].includes(item.item_type) && item.has_image) return <AuthImage className={`shop-thumb${fit}${large ? ' large' : ''}`} src={`/api/shop/items/${item.item_id}/image`} alt={item.title} />
   return <div className="shop-thumb" aria-hidden="true"><span>{ITEM_TYPE[item.item_type]}</span></div>
 }
 
@@ -140,6 +142,37 @@ export function AuthImage({ src, alt, className }) {
   return <div className={className}>{url ? <img src={url} alt={alt} /> : <span className="muted small">載入中…</span>}</div>
 }
 
+// 商品細節：大圖、完整說明、價格與購買（像逛購物網站點進商品頁）
+function ItemDetail({ item, balance, onClose, buyControls }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const short = !item.owned && balance < item.price
+  return (
+    <div className="modal shop-modal" role="dialog" aria-modal="true" aria-label={`${item.title} 商品細節`} onClick={onClose}>
+      <div className="modal-body shop-detail" onClick={(e) => e.stopPropagation()}>
+        <button className="ghost shop-detail-close" onClick={onClose} aria-label="關閉商品細節" autoFocus>✕</button>
+        <ItemThumb item={item} large />
+        <div className="shop-detail-info">
+          <span className="tag">{ITEM_TYPE[item.item_type]}{item.course_title ? `・${item.course_title}` : '・全站商品'}</span>
+          <h3>{item.title}</h3>
+          <span className="shop-price big"><IconCoin size={22} />{item.price}</span>
+          {item.description && <p className="shop-detail-desc">{item.description}</p>}
+          <dl className="shop-detail-facts">
+            <div><dt>類型</dt><dd>{ITEM_TYPE[item.item_type]}</dd></div>
+            <div><dt>適用範圍</dt><dd>{item.course_title ? `「${item.course_title}」的學生` : '所有學生'}</dd></div>
+            {item.item_type === 'furniture' && <div><dt>使用方式</dt><dd>購買後到個人工作室，從「家具與顏色」裡的「我的收藏」放進房間</dd></div>}
+            {!item.owned && <div><dt>我的學分幣</dt><dd>{balance}{short ? `（還差 ${item.price - balance}）` : `（買完剩 ${balance - item.price}）`}</dd></div>}
+          </dl>
+          <div className="buy-row">{buyControls}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Story({ lines }) {
   return (
     <div className="story-box">
@@ -154,6 +187,7 @@ export function ShopPage() {
   const [data, setData] = useState(null)
   const [type, setType] = useState('')
   const [confirm, setConfirm] = useState(null)
+  const [detail, setDetail] = useState(null)        // 正在看細節的商品 item_id
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
 
@@ -177,6 +211,27 @@ export function ShopPage() {
   }
 
   const items = (data?.items ?? []).filter((i) => !type || i.item_type === type)
+  const balance = data?.balance ?? 0
+  const shown = data?.items.find((i) => i.item_id === detail)
+
+  // 購買按鈕（卡片與商品細節共用）：先按「購買」，再「確定購買」
+  function BuyControls({ item }) {
+    const short = balance < item.price
+    if (item.owned) return <span className="tag good">已擁有</span>
+    if (user.role !== 'student') return null
+    if (confirm === item.item_id) return (
+      <span className="buy-confirm">
+        <span className="small">花 {item.price} 學分幣購買？</span>
+        <button onClick={() => buy(item)} disabled={busy}>{busy ? '購買中…' : '確定購買'}</button>
+        <button className="ghost" onClick={() => setConfirm(null)} disabled={busy}>取消</button>
+      </span>
+    )
+    return (
+      <button onClick={() => setConfirm(item.item_id)} disabled={short} title={short ? `還差 ${item.price - balance} 學分幣` : undefined}>
+        {short ? <><IconLock size={14} /> 還差 {item.price - balance}</> : '購買'}
+      </button>
+    )
+  }
   const types = ITEM_TYPES.filter((t) => data?.items.some((i) => i.item_type === t))
 
   return (
@@ -198,36 +253,26 @@ export function ShopPage() {
       )}
       {data && items.length === 0 && <p className="muted">商店還沒有上架商品，老師上架後就會出現在這裡。</p>}
       <div className="shop-grid">
-        {items.map((i) => {
-          const short = (data?.balance ?? 0) < i.price
-          return (
-            <article key={i.item_id} className={`shop-card${i.owned ? ' owned' : ''}`}>
+        {items.map((i) => (
+          <article key={i.item_id} className={`shop-card${i.owned ? ' owned' : ''}`}>
+            <button type="button" className="shop-open" onClick={() => { setConfirm(null); setDetail(i.item_id) }}
+                    aria-label={`查看「${i.title}」的商品細節`}>
               <ItemThumb item={i} />
               <span className="tag">{ITEM_TYPE[i.item_type]}{i.course_title ? `・${i.course_title}` : ''}</span>
               <h3>{i.title}</h3>
               <p className="desc">{i.description}</p>
-              <div className="buy-row">
-                <span className="shop-price"><IconCoin size={16} />{i.price}</span>
-                <span className="spacer" />
-                {i.owned && <span className="tag good">已擁有</span>}
-                {!i.owned && user.role === 'student' && confirm !== i.item_id && (
-                  <button onClick={() => setConfirm(i.item_id)} disabled={short}
-                          title={short ? `還差 ${i.price - (data?.balance ?? 0)} 學分幣` : undefined}>
-                    {short ? <><IconLock size={14} /> 還差 {i.price - (data?.balance ?? 0)}</> : '購買'}
-                  </button>
-                )}
-              </div>
-              {confirm === i.item_id && (
-                <div className="buy-row">
-                  <span className="small">花 {i.price} 學分幣購買？</span>
-                  <button onClick={() => buy(i)} disabled={busy}>{busy ? '購買中…' : '確定購買'}</button>
-                  <button className="ghost" onClick={() => setConfirm(null)} disabled={busy}>取消</button>
-                </div>
-              )}
-            </article>
-          )
-        })}
+            </button>
+            <div className="buy-row">
+              <span className="shop-price"><IconCoin size={16} />{i.price}</span>
+              <span className="spacer" />
+              {confirm !== i.item_id && <BuyControls item={i} />}
+            </div>
+            {confirm === i.item_id && detail === null && <div className="buy-row"><BuyControls item={i} /></div>}
+          </article>
+        ))}
       </div>
+      {shown && <ItemDetail item={shown} balance={balance} onClose={() => { setDetail(null); setConfirm(null) }}
+                            buyControls={<BuyControls item={shown} />} />}
     </Layout>
   )
 }
