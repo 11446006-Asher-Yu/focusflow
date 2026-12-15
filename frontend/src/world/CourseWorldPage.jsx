@@ -371,6 +371,9 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
     teacher: courseId && `/teacher/courses/${courseId}`,
   }[user.role]
   const visitKey = `focusflow:campus:${user.user_id}:${courseId || 'lobby'}`
+  // 進到地圖時要不要直接開對話，只看導覽時明確帶的 state.talk，不看網址的 ?scene=：
+  // 那個參數只記得人在哪一區，從工作室回來、重新整理、按上一頁都會帶著它，不代表想聊天
+  const location = useLocation()
   const saved = recallCampus(visitKey)
   const scene = getScene(params.get('scene') ?? saved.scene)
   const step = params.has('scene') ? params.get('step') : saved.step
@@ -415,7 +418,7 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
           )}
         </div>
         <WorldView key={courseId || 'lobby'} courseId={courseId} visitKey={visitKey} user={user} world={world ?? OPEN_CAMPUS}
-          scene={scene} line={line} expanded={expanded} focusOnEntry={params.has('scene')}
+          scene={scene} line={line} expanded={expanded} focusOnEntry={Boolean(location.state?.talk)}
           switchCourse={courseChoices && {
             options: courseChoices,
             current: selectedCourse,
