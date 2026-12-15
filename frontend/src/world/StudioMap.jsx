@@ -41,7 +41,13 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
     let frame
     let last = performance.now()
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const strideReady = (facing) => reduceMotion.matches || storySheet('player', `walk-${facing}`, appearance, true).ready
+    // 等走路圖準備好再移動，腳步才對得上；但最多等 0.3 秒，網路慢時不會按了沒反應
+    let waitingSince = null
+    const strideReady = (facing) => {
+      if (reduceMotion.matches || storySheet('player', `walk-${facing}`, appearance, true).ready) { waitingSince = null; return true }
+      waitingSince ??= performance.now()
+      return performance.now() - waitingSince > 300
+    }
     function move(now) {
       const next = destination.current
       const current = location.current

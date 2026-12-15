@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { DIRECTIONS_DRAWN, FRAME_HEIGHT, FRAME_WIDTH, SIGNATURE, STORY_FRAMES, previewClip, storyFrame } from './storyMotion.js'
-import { paintStoryFrame, storySheet } from './storyFrames.js'
+import { paintStoryFrame, preloadNativeWalks, storySheet } from './storyFrames.js'
 import './story-actor.css'
 
 const GLANCE_PERIOD = 8 * STORY_FRAMES
@@ -56,8 +56,8 @@ export default function StoryActor({
 
     if (preloadWalks && !reduce.matches) {
       const { facing: initialFacing, outfit: initialOutfit } = currentPose()
-      const directions = nativeWalk && initialOutfit?.style !== 'academy' ? [initialFacing] : DIRECTIONS_DRAWN
-      for (const direction of directions) storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk)
+      if (nativeWalk && motion === 'player' && initialOutfit?.style !== 'academy') preloadNativeWalks(initialFacing)
+      else for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk)
     }
 
     function show(frame, pose) {

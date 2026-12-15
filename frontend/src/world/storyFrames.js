@@ -32,18 +32,46 @@ function cachedImage(url, cache = images) {
   return cache.get(url)
 }
 
+// 主角四方向走路圖集（每張 2880×2400，6×4 格、每格 480×600）。
+// 以 createImageBitmap 在背景解碼，第一次畫出來時不會卡住主執行緒；四個方向都留在快取，轉向時不必重新解碼。
+// 手機與小螢幕解成一半解析度（每張約 7 MB，四張約 28 MB），電腦維持原解析度。
+const NATIVE_ATLAS = { width: 2880, height: 2400 }
+const NATIVE_FRAME = { width: NATIVE_ATLAS.width / FRAME_COLUMNS, height: NATIVE_ATLAS.height / FRAME_ROWS }
+const nativeScale = () => (window.matchMedia('(max-width: 900px), (pointer: coarse)').matches ? .5 : 1)
+
+function bitmapAsset(url) {
+  const asset = { image: null, ready: false, frameSize: NATIVE_FRAME }
+  asset.loaded = (async () => {
+    if (typeof createImageBitmap !== 'function') throw new Error('no createImageBitmap')
+    const blob = await (await fetch(url)).blob()
+    const scale = nativeScale()
+    asset.image = await createImageBitmap(blob, scale < 1 ? {
+      resizeWidth: Math.round(NATIVE_ATLAS.width * scale),
+      resizeHeight: Math.round(NATIVE_ATLAS.height * scale),
+      resizeQuality: 'high',
+    } : {})
+  })().catch(async () => {          // 不支援時退回一般圖片解碼
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    asset.image = image
+  })
+  asset.loaded.then(() => { asset.ready = true }, () => {})
+  return asset
+}
+
 function nativeWalk(clip) {
   const url = nativeWalks[`./actors/native-walks/player-${clip}.webp`]
   if (!url) return null
-  const cached = nativeImages.get(url)
-  if (cached) {
-    nativeImages.delete(url)
-    nativeImages.set(url, cached)
-    return cached
-  }
-  // A decoded atlas uses about 26 MB. Retain the two most recently used directions.
-  if (nativeImages.size >= 2) nativeImages.delete(nativeImages.keys().next().value)
-  return cachedImage(url, nativeImages)
+  if (!nativeImages.has(url)) nativeImages.set(url, bitmapAsset(url))
+  return nativeImages.get(url)
+}
+
+// 先載入目前面向，其餘三個方向接著在背景依序載入（一次只解一張，避免同時佔用大量記憶體與頻寬）
+export function preloadNativeWalks(first = 'down') {
+  const order = [first, ...['down', 'left', 'right', 'up'].filter((direction) => direction !== first)]
+  order.reduce((previous, direction) => previous.then(() => nativeWalk(`walk-${direction}`)?.loaded.catch(() => {})),
+    Promise.resolve())
 }
 
 export function authoredStorySheet(motion, clip) {
@@ -185,8 +213,10 @@ export function paintStoryFrame(context, sheet, frame) {
   const width = sheet.image.width / FRAME_COLUMNS
   const height = sheet.image.height / FRAME_ROWS
   const { x, y } = framePosition(frame, width, height)
-  resizeFrame(context, width, height)
-  context.drawImage(sheet.image, x, y, width, height, 0, 0, width, height)
+  // 半解析度的走路圖仍畫進原尺寸畫布，和站姿同大小，切換走／停時畫布不必重新配置
+  const target = sheet.frameSize ?? { width, height }
+  resizeFrame(context, target.width, target.height)
+  context.drawImage(sheet.image, x, y, width, height, 0, 0, target.width, target.height)
 }
 
 function resizeFrame(context, width, height) {
