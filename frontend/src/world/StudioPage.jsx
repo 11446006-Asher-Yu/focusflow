@@ -183,6 +183,12 @@ export default function StudioPage() {
   const [edit, setEdit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
+  // 「工作室已儲存。」這類成功訊息顯示 1.5 秒後自動消失；錯誤訊息要使用者處理，留著不收
+  useEffect(() => {
+    if (!notice || notice.error) return undefined
+    const timer = setTimeout(() => setNotice((current) => (current === notice ? null : current)), 1500)
+    return () => clearTimeout(timer)
+  }, [notice])
   const [reload, setReload] = useState(0)
   const [expanded, setExpanded] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
