@@ -8,6 +8,7 @@ import { SectionTitle } from '../ui.jsx'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
 import '../coins.css'
+import './teach-layout.css'
 
 const JUNIOR = '小傅'
 
@@ -256,17 +257,16 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
 
   return (
     <Frame>
-      {onBack ? <button className="linkish" onClick={onBack}>← 我的練習</button>
+      {onBack ? <button className="linkish teach-back" onClick={onBack}>← 我的練習</button>
         : <p className="small"><Link to={back}>← {owner ? '我的練習' : '回到課程管理'}</Link></p>}
-      <div className="heading-row">
-        {inDialogue ? <strong>{s.topic}</strong> : <h2>教 AI 學弟：{s.topic}</h2>}
+      <div className="heading-row teach-heading">
+        {inDialogue ? <strong className="teach-topic">{s.topic}</strong> : <h2>教 AI 學弟：{s.topic}</h2>}
         <span className="spacer" />
         {owner && !active && !s.assignment_id && (
           <button className={s.shared_at ? 'ghost' : ''} onClick={toggleShare} disabled={!!busy}>
             {s.shared_at ? '收回（不給老師看）' : '交給老師'}
           </button>
         )}
-        {owner && <button className="ghost" onClick={remove} disabled={!!busy}>刪除</button>}
       </div>
       {!owner && <p className="muted small">學生：{s.student_name}　交給老師：{fmtDateTime(s.shared_at)}</p>}
       {owner && s.assignment_id && active && <p className="muted small">這是老師出的題目：結束並看完回饋時會自動交給老師。</p>}
@@ -274,18 +274,16 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
 
       {!active && s.feedback && <Feedback s={s} onPlay={onPlayClip ?? setPlayer} />}
 
-      {!inDialogue && <h3>對話</h3>}
-      <div className="qa-main">
-        {s.turns.map((t) => (
-          <div key={t.seq} className={t.role === 'student' ? 'bubble me' : 'bubble bot'}>
-            {t.role === 'junior' && <strong className="who">{JUNIOR}：</strong>}
-            <p className="pre">{t.content}</p>
-          </div>
-        ))}
-        {busy === 'turn' && <div className="bubble bot muted">{lastRound ? '評分中…' : `${JUNIOR}思考中…`}</div>}
-        {busy === 'finish' && <div className="bubble bot muted">評分中…</div>}
-        <div ref={bottom} />
-      </div>
+      {/* 練習中：對話直接展開；已評分：先看回饋，對話紀錄收起來，要看再點開 */}
+      {active ? <>
+        {!inDialogue && <h3>對話</h3>}
+        <Transcript turns={s.turns} busy={busy} lastRound={lastRound} bottom={bottom} />
+      </> : (
+        <details className="teach-transcript">
+          <summary>對話紀錄（{s.turns.length} 則）</summary>
+          <Transcript turns={s.turns} busy={busy} lastRound={lastRound} bottom={bottom} />
+        </details>
+      )}
 
       {owner && active && (
         <form className="askbox" onSubmit={send}>
@@ -305,20 +303,43 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
         </form>
       )}
       {error && <p className="error">{error}</p>}
+      {owner && !active && <div className="teach-danger">
+        <button type="button" className="linkish" onClick={remove} disabled={!!busy}>刪除這次練習</button>
+      </div>}
       {player && <VideoPlayer clip={player} courseId={s.course_id} onClose={() => setPlayer(null)} />}
     </Frame>
+  )
+}
+
+function Transcript({ turns, busy, lastRound, bottom }) {
+  return (
+    <div className="qa-main teach-turns">
+      {turns.map((t) => (
+        <div key={t.seq} className={t.role === 'student' ? 'bubble me' : 'bubble bot'}>
+          <strong className="who">{t.role === 'junior' ? `${JUNIOR}：` : '你：'}</strong>
+          <p className="pre">{t.content}</p>
+        </div>
+      ))}
+      {busy === 'turn' && <div className="bubble bot muted">{lastRound ? '評分中…' : `${JUNIOR}思考中…`}</div>}
+      {busy === 'finish' && <div className="bubble bot muted">評分中…</div>}
+      <div ref={bottom} />
+    </div>
   )
 }
 
 function Feedback({ s, onPlay }) {
   const fb = s.feedback
   const byRank = Object.fromEntries(s.sources.map((x) => [x.rank, x]))
+  // 片段都來自同一支影片時，標籤只寫時間，影片名稱在下面寫一次；來自多支影片才在標籤加上簡短片名
+  const titles = [...new Set(s.sources.map((x) => x.video_title).filter(Boolean))]
+  const short = (title) => (title.length > 10 ? `${title.slice(0, 10)}…` : title)
   const refs = (used) => (
     <span className="refs">
       {used.map((n) => byRank[n] && (
-        <button key={n} className="ref" onClick={() => onPlay(byRank[n])} disabled={!byRank[n].video_id}
-                title={byRank[n].excerpt}>
-          ▶ {byRank[n].video_title} {fmtTime(byRank[n].start_sec)}{byRank[n].source === 'slide' ? '（投影片）' : ''}
+        <button key={n} type="button" className="ref" onClick={() => onPlay(byRank[n])} disabled={!byRank[n].video_id}
+                title={`${byRank[n].video_title ?? ''} ${fmtTime(byRank[n].start_sec)}\n${byRank[n].excerpt ?? ''}`}
+                aria-label={`看影片「${byRank[n].video_title ?? ''}」${fmtTime(byRank[n].start_sec)} 的片段`}>
+          ▶ {titles.length > 1 && byRank[n].video_title ? `${short(byRank[n].video_title)} ` : ''}{fmtTime(byRank[n].start_sec)}{byRank[n].source === 'slide' ? '（投影片）' : ''}
         </button>
       ))}
     </span>
@@ -327,13 +348,16 @@ function Feedback({ s, onPlay }) {
   return (
     <section className="panel teach-feedback">
       <div className="score-row">
-        <div className={`score-total ${scoreClass(s.score_total)}`}><strong>{s.score_total}</strong><span>總分</span></div>
-        {s.coins_earned > 0 && <span className="tag gold">獲得 {s.coins_earned} 學分幣</span>}
+        <div className="score-total-wrap">
+          <div className={`score-total ${scoreClass(s.score_total)}`}><strong>{s.score_total}</strong><span>總分</span></div>
+          {s.coins_earned > 0 && <span className="tag gold">獲得 {s.coins_earned} 學分幣</span>}
+        </div>
         <div className="score-bars">
           {scores.map(([label, n]) => (
-            <div key={label} className="score-bar">
+            <div key={label} className="score-bar teach-score-bar">
               <span>{label}</span>
-              <div className="progress"><div style={{ width: `${n}%` }} /><span>{n}</span></div>
+              <div className="progress" role="img" aria-label={`${label} ${n} 分`}><div style={{ width: `${n}%` }} /></div>
+              <b>{n}</b>
             </div>
           ))}
         </div>
@@ -355,7 +379,9 @@ function Feedback({ s, onPlay }) {
           ))}
         </ul>
       </>}
-      <p className="muted small">分數由 AI 依這門課影片的片段評估，僅供參考；點 ▶ 可以看老師怎麼講。</p>
+      <p className="muted small">
+        {titles.length === 1 && <>▶ 的片段都出自「{titles[0]}」。</>}分數由 AI 依這門課影片的片段評估，僅供參考；點 ▶ 可以看老師怎麼講。
+      </p>
     </section>
   )
 }

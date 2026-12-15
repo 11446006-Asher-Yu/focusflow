@@ -1,0 +1,34 @@
+/* 教學練習結果（頁面與地圖對話共用）：分數、回饋、影片片段標籤、對話紀錄 */
+.teach-back { justify-self: start; align-self: flex-start; width: auto; text-align: left; }
+.teach-heading .teach-topic { font-size: 18px; line-height: 1.4; }
+
+.teach-feedback .score-row { align-items: center; gap: 16px 24px; }
+.score-total-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.teach-score-bar { grid-template-columns: 56px minmax(0, 1fr) 2.5em; }
+.teach-score-bar b { font-variant-numeric: tabular-nums; text-align: right; }
+.teach-score-bar .progress { height: 12px; border-radius: 999px; }
+
+/* 回饋清單：重點文字後面接小小的時間標籤，同一行放不下才換行 */
+.teach-feedback .fb-list { line-height: 1.7; }
+.teach-feedback .fb-list li + li { margin-top: 6px; }
+.teach-feedback .refs { display: inline-flex; vertical-align: middle; gap: 4px 6px; margin-left: 6px; }
+.teach-feedback .ref,
+.novel-textbox .teach-feedback .ref {
+  min-height: 28px;
+  height: auto;
+  padding: 2px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 對話紀錄：已評分時收起；「你」的話改淺色，不比小傅的話搶眼 */
+.teach-transcript { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
+.teach-transcript > summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
+.teach-turns .bubble { max-width: min(85%, 640px); }
+.teach-turns .bubble.me { background: #fbeee2; color: #3d2a1c; border: 1px solid #ecd2b9; }
+.teach-turns .bubble.me .who { color: #9a4a17; }
+
+.teach-danger { margin-top: 18px; padding-top: 10px; border-top: 1px dashed var(--border); text-align: right; }
+.teach-danger .linkish { color: #9a3412; font-size: 14px; }

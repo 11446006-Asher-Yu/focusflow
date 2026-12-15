@@ -185,3 +185,14 @@
   bottom: calc(var(--keyboard-inset, 0px) + 8px);
   max-height: calc(var(--keyboard-room, 100dvh) - 16px);
 }
+
+/* 對話框的捲軸：上下留出圓角的空間、改細，不再突出圓框 */
+.novel-textbox { scrollbar-width: thin; scrollbar-color: #b9ad8c transparent; }
+.novel-textbox::-webkit-scrollbar { width: 8px; }
+.novel-textbox::-webkit-scrollbar-track { margin-block: 18px; background: transparent; }
+.novel-textbox::-webkit-scrollbar-thumb { border-radius: 999px; background: #b9ad8c; border: 2px solid transparent; background-clip: padding-box; }
+
+/* 對話框裡的提問／解說輸入區：不沿用頁面版的白底卡片，直接融入對話框 */
+.novel-textbox .askbox { position: static; padding: 4px 0 0; background: transparent; border-top: 0; }
+.novel-textbox .askbox textarea, .novel-textbox .askrow textarea { background: #fffdf8; }
+.novel-textbox .ask-left { background: transparent; border: 0; padding: 0 2px; }
