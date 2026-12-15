@@ -5,6 +5,7 @@ import { useAuth } from '../auth.jsx'
 import { fmtTime, stripCitations } from '../labels.js'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
+import { sfx } from '../audio/index.js'
 
 // 觀念測驗練習區（v0.17）：單選、是非、填空（含數值誤差）、簡答（AI 依老師的參考答案評分）
 const QTYPE = { choice: '單選題', truefalse: '是非題', fill: '填空題', short: '簡答題' }
@@ -343,6 +344,7 @@ function QuizItem({ q, n, onPlay, onAnswer }) {
     const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body: { answer } })
     setBusy(false)
     if (res.ok) {
+      sfx(res.data.is_correct ? 'correct' : 'wrong')
       setResult(res.data)
       onAnswer?.(res.data.is_correct ? 'done' : 'wrong')
     }

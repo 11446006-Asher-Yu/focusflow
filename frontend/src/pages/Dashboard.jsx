@@ -7,6 +7,8 @@ import StudentHome from './StudentHome.jsx'
 import TeacherHome from './TeacherHome.jsx'
 import { IconBell, IconDown, IconSearch } from '../icons.jsx'
 import { CoinBadge, CoinToast } from './CoinBadge.jsx'
+import SoundToggle from '../audio/SoundToggle.jsx'
+import { sfx } from '../audio/index.js'
 
 // 未讀通知數：各頁面共用（通知中心標記已讀後，頂部列的數字同步更新）
 let unread = 0
@@ -25,6 +27,12 @@ export function Layout({ children, hideNavigation = false }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { unread: count } = useUnread()
+  // 學生有新通知時響一聲（第一次載入的數字不算）
+  const lastCount = useRef(null)
+  useEffect(() => {
+    if (lastCount.current !== null && count > lastCount.current && user?.role === 'student') sfx('notify')
+    lastCount.current = count
+  }, [count, user?.role])
 
   useEffect(() => {
     if (user.must_change_password) return undefined     // 改密碼前後端不開放其他 API
@@ -52,6 +60,7 @@ export function Layout({ children, hideNavigation = false }) {
           {user.role === 'student' && <TopSearch />}
           <span className="spacer" />
           {user.role === 'student' && !user.must_change_password && <CoinBadge />}
+          {user.role === 'student' && <SoundToggle className="topbar-sound" />}
           <Link className="bell" to="/notifications" aria-label={`通知，${count} 則未讀`} title="通知">
             <IconBell size={22} />{count > 0 && <span className="count">{count > 99 ? '99+' : count}</span>}
           </Link>

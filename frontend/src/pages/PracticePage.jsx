@@ -5,6 +5,7 @@ import { useAuth } from '../auth.jsx'
 import { fmtDateTime, fmtTime } from '../labels.js'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
+import { sfx } from '../audio/index.js'
 
 // 實作練習區（v0.14）：SQL 查詢練習。學生寫 SQL → 執行看結果 → 提交批改；教師審核 AI 出的題目後上架。
 
@@ -180,8 +181,8 @@ function PracticeSolver({ data, reload, onBack, onPlayClip, onAnswer }) {
     setBusy('run'); setError(''); setGrade(null)
     const r = await api(`/api/practice/sets/${data.set_id}/run`, { method: 'POST', body: { sql } })
     setBusy('')
-    if (r.ok) setResult(r.data)
-    else setError(errorMessage(r))
+    if (r.ok) { setResult(r.data); sfx(r.data?.ok === false ? 'wrong' : 'done') }
+    else { setError(errorMessage(r)); sfx('wrong') }
   }
 
   async function submit() {
@@ -191,6 +192,7 @@ function PracticeSolver({ data, reload, onBack, onPlayClip, onAnswer }) {
     setBusy('')
     if (!r.ok) { setError(errorMessage(r)); return }
     setGrade(r.data)
+    sfx(r.data.correct ? 'correct' : 'wrong')
     onAnswer?.(r.data.correct ? 'done' : 'wrong')
     reload()
   }

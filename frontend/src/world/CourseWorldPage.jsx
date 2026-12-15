@@ -15,6 +15,8 @@ import { recallCampus, rememberCampus } from './campusMemory.js'
 import { fitLine, getScene, getStep } from './story.js'
 import { returnLine, topicLine } from './dialogueTopics.js'
 import { fmtTime, stripCitations } from '../labels.js'
+import { sfx, useMusic } from '../audio/index.js'
+import SoundToggle from '../audio/SoundToggle.jsx'
 import { announceReward } from '../coins.js'
 import './world.css'
 import './map-controls.css'
@@ -82,6 +84,7 @@ function DialogueQuiz({ quiz, onActivity, onAnswered, paused, speaker }) {
     const res = await api(`/api/quiz/questions/${q.question_id}/answer`, { method: 'POST', body })
     setBusy(false)
     if (!res.ok) { setError(errorMessage(res)); return }
+    sfx(res.data.is_correct ? 'correct' : 'wrong')
     if (res.data.reward) announceReward(res.data.reward)     // 老師驗收答對的學分幣
     setResult({ ...res.data, picked: value })
     onAnswered?.(quiz, res.data)
@@ -149,6 +152,7 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
     ? reaction.correct ? line.quiz.right : line.quiz.wrong
     : null
   const voicePaused = textHidden
+  useEffect(() => { sfx('open'); return () => sfx('close') }, [])
   useEffect(() => {
     if (!focusOnEntry) return
     title.current.focus({ preventScroll: true })
@@ -196,6 +200,13 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
   const playerExpression = outcome === 'done' ? 'warm'
     : outcome === 'wrong' ? 'gesture'
     : picking ? 'think' : line.playerExpression ?? (line.quiz ? 'think' : 'rest')
+  // 角色換表情時的小反應音（笑一下、嗯…、輕輕一聲）
+  const lastExpression = useRef(expression)
+  useEffect(() => {
+    if (lastExpression.current === expression) return
+    lastExpression.current = expression
+    if (['warm', 'think', 'gesture'].includes(expression)) sfx(expression)
+  }, [expression])
   return (
     <section className="novel-scene" aria-labelledby="world-scene-title"
       data-portrait-only={textHidden ? 'true' : undefined}>
@@ -209,10 +220,12 @@ function SceneDialogue({ scene, line, cast, activities, focusOnEntry, onActivity
       </div>
       <div className="novel-textbox" data-learning={active ?? undefined} id="novel-textbox" ref={textbox} hidden={textHidden}>
       <div className="world-dialogue">
-        <TypedDialogue key={`${speaker}:${reactionText ?? spokenText}`} speaker={cast[speaker].name} text={reactionText ?? spokenText} paused={voicePaused} />
+        <TypedDialogue key={`${speaker}:${reactionText ?? spokenText}`} speaker={cast[speaker].name} text={reactionText ?? spokenText} paused={voicePaused}
+          voice={speaker === 'player' ? null : speaker} mood={expression} />
       </div>
       {children}
-      <div className="novel-story-options" hidden={Boolean(active)}>
+      <div className="novel-story-options" hidden={Boolean(active)}
+        onClickCapture={(event) => { if (event.target instanceof Element && event.target.closest('button, a')) sfx('tick') }}>
       {picking ? (
         <>
           <div className="world-choices" aria-label="選擇課程">
@@ -407,6 +420,7 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
                 aria-pressed={expanded} onClick={() => setExpanded((current) => !current)}>
                 {expanded ? '離開全螢幕' : '全螢幕地圖'}
               </button>
+              <SoundToggle className="world-sound" />
             </div>
           </header>
           {listError && <p className="world-status" role="status">暫時無法載入課程，仍可在公共校園散步。</p>}
@@ -519,6 +533,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
     quiz: Boolean(resources.quiz), practice: Boolean(resources.practice),
   }), [topicShown, resources])
   const dialogueScene = showDialogue || !active ? scene : getScene(ACTIVITY_SCENES[active])
+  useMusic(showDialogue || active ? dialogueScene.id : 'campus')
 
   const openPlace = useCallback((next) => {
     setActive(null)

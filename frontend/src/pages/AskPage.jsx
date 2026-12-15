@@ -6,6 +6,7 @@ import { announceReward } from '../coins.js'
 import { fmtTime } from '../labels.js'
 import ClipPlayer from './ClipPlayer.jsx'
 import { Layout } from './Dashboard.jsx'
+import { sfx } from '../audio/index.js'
 
 // 課程問答頁（手冊 UC-04）：左側對話列表，右側一問一答與引用片段；點引用開啟影片並跳到該時間點
 export default function AskPage() {
@@ -102,7 +103,10 @@ export function AskPanel({ courseId, onPlay, onStatus = null, compact = false, s
   }
 
   function onAnswered(question, newStatus) {
-    if (question.status === 'answered') onAnswer?.()
+    if (question.status === 'answered') {
+      sfx('found')
+      onAnswer?.()
+    }
     setStatus(newStatus)
     setActive(question.conversation_id)
     setQuestions((qs) => {

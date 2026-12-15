@@ -14,6 +14,9 @@ import {
 } from './movement.js'
 import { SCENES } from './story.js'
 import { recallCampus, rememberCampus } from './campusMemory.js'
+import { sfx } from '../audio/index.js'
+
+const PLACE_SOUND = { notice: 'paper', gallery: 'reveal', mail: 'mailbox', door: 'door' }
 
 const POINTS = [...SCENES, ...CAMPUS_PLACES]
 const RESIDENT_SPOTS = SCENES.map((place) => place.npc)
@@ -117,6 +120,14 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const pinch = useRef(null)
   const justPinched = useRef(false)
   const interaction = nearbyScene(position, POINTS)
+  const nearbyId = interaction?.id ?? null
+  useEffect(() => { if (nearbyId) sfx('nearby') }, [nearbyId])       // 靠近人物或地點：出現 E 提示時的小提示音
+  useEffect(() => {                                                  // 走路時的輕腳步聲
+    if (!walking) return undefined
+    sfx('step')
+    const timer = window.setInterval(() => sfx('step'), 330)
+    return () => window.clearInterval(timer)
+  }, [walking])
   const followCamera = size && fitMapCamera(position, size, false, zoom)
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
@@ -188,6 +199,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     cancelRoute()
     setNotice('')
     if (target.icon) {
+      sfx(PLACE_SOUND[target.icon] ?? 'open')
       onPlace(target)
       return
     }
@@ -226,6 +238,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
     const path = routeTo(player.current, target)
     if (!path.length) {
       cancelRoute()
+      sfx('bonk')
       setNotice('這裡走不過去，請點步道或廣場。')
       return
     }

@@ -6,6 +6,7 @@ import { ITEM_TYPE, ITEM_TYPES, announceReward } from '../coins.js'
 import { IconCoin, IconLock } from '../icons.jsx'
 import { fmtDateTime } from '../labels.js'
 import { Layout } from './Dashboard.jsx'
+import { sfx } from '../audio/index.js'
 import '../coins.css'
 
 // 賺取方式說明（數值以後端目前的全站設定為準；課程可能另有調整）
@@ -169,6 +170,7 @@ export function ShopPage() {
     setBusy(false)
     setConfirm(null)
     if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
+    sfx('buy')
     setMessage({ text: `已購買「${item.title}」，可以在錢包的「我的收藏」找到。` })
     announceReward({ amount: 0, balance: res.data.balance })
     load()

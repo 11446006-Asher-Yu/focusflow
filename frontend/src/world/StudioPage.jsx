@@ -11,6 +11,8 @@ import { artworkFile } from './artworkFile.js'
 import { useOwnedFurniture } from './shopFurniture.jsx'
 import { FLOORS, FURNITURE, VISIBILITY, WALLS, furniturePosition } from './studioLayout.js'
 import { freeFurniturePosition, placementIssue } from './studioGeometry.js'
+import SoundToggle from '../audio/SoundToggle.jsx'
+import { sfx, useMusic } from '../audio/index.js'
 import './studio.css'
 import './studio-adjust.css'
 
@@ -183,6 +185,7 @@ export default function StudioPage() {
   const [edit, setEdit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState(null)
+  useMusic('home')                     // 工作室的音樂盒配樂（配樂開關打開時才會播）
   // 「工作室已儲存。」這類成功訊息顯示 1.5 秒後自動消失；錯誤訊息要使用者處理，留著不收
   useEffect(() => {
     if (!notice || notice.error) return undefined
@@ -275,7 +278,10 @@ export default function StudioPage() {
       if (!dragStart || page?.hasAttribute('data-dragging')) return
       if (Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 6) page?.setAttribute('data-dragging', 'true')
     }
-    function release() { dragging = false; dragStart = null; page?.removeAttribute('data-dragging') }
+    function release() {
+      if (page?.hasAttribute('data-dragging')) sfx('place')
+      dragging = false; dragStart = null; page?.removeAttribute('data-dragging')
+    }
     const spread = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY)
     function touchStart(event) {
       if (event.touches.length !== 2 || event.target.closest?.('.studio-sidebar')) return
@@ -383,6 +389,7 @@ export default function StudioPage() {
 
   function add(kind, work = null, porch = false, shopItem = null) {
     if (draft.layout.objects.length >= 30) {
+      sfx('bonk')
       setNotice({ error: true, text: '工作室最多可放置 30 件物件。' })
       return
     }
@@ -390,7 +397,8 @@ export default function StudioPage() {
     const extra = shopItem ? { item: shopItem.item_id, title: shopItem.title } : {}
     const next = freeFurniturePosition(draft.layout.objects,
       { id: crypto.randomUUID(), kind, work, ...extra, ...furniturePosition(kind, pos, porch) })
-    if (!next) { setNotice({ error: true, text: '沒有足夠的擺放空間，請先移動或收起其他家具。' }); return }
+    if (!next) { sfx('bonk'); setNotice({ error: true, text: '沒有足夠的擺放空間，請先移動或收起其他家具。' }); return }
+    sfx('place')
     updateLayout({ objects: [...draft.layout.objects, next] })
     setSelected(next.id)
     setEdit(true)
@@ -404,7 +412,7 @@ export default function StudioPage() {
     if (!item) return
     const proposed = { ...item, ...furniturePosition(item.kind, point, point.y >= 87) }
     const issue = placementIssue(draft.layout.objects, proposed)
-    if (issue) { setNotice({ error: true, text: issue }); return }
+    if (issue) { sfx('bonk'); setNotice({ error: true, text: issue }); return }
     setNotice(null)
     setDraft((previous) => ({ ...previous, layout: { ...previous.layout, objects: previous.layout.objects.map((item) =>
       item.id === id ? { ...item, ...furniturePosition(item.kind, point, point.y >= 87) } : item) } }))
@@ -418,6 +426,7 @@ export default function StudioPage() {
       const saved = response.data.room
       setState((old) => ({ ...old, room: saved }))
       setDraft({ layout: saved.layout, visibility: saved.visibility, invitees: saved.invitees })
+      sfx('save')
       setNotice({ text: '工作室已儲存。' })
     } else {
       setNotice({ error: true, conflict: response.status === 409, text: errorMessage(response) })
@@ -447,6 +456,7 @@ export default function StudioPage() {
       <header className="studio-header">
         <div><Link to={back}>← 回校園</Link><h1>{editable ? '我的工作室' : `${room.name}的工作室`}</h1></div>
         <div className="studio-tools">
+          <SoundToggle className="studio-sound" />
           <button className="ghost studio-fullscreen" type="button" ref={fullscreenButton} aria-pressed={expanded}
             onClick={() => { setExpanded((current) => !current); setPanelOpen(false) }}>
             {expanded ? '離開全螢幕' : '全螢幕'}
@@ -489,6 +499,7 @@ export default function StudioPage() {
                   <h2 className="studio-panel-heading">佈置房間</h2>
                   <Appearance draft={draft.layout} onChange={updateLayout} />
                   <Furniture selected={choice} owned={ownedFurniture} onAdd={add} onMove={move} onRemove={(id) => {
+                    sfx('pop')
                     updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== id) })
                     setSelected(null)
                   }} />
@@ -533,6 +544,7 @@ export default function StudioPage() {
           <button className="ghost" type="button" key={label} aria-label={`向${label}微調`}
             onClick={() => move(choice.id, { x: choice.x + x, y: choice.y + y })}>{label}</button>)}
         <button className="ghost studio-quickbar-remove" type="button" onClick={() => {
+          sfx('pop')
           updateLayout({ objects: draft.layout.objects.filter((item) => item.id !== choice.id) })
           setSelected(null)
         }}>移除家具</button>

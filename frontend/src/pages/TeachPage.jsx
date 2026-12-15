@@ -7,6 +7,7 @@ import { fmtDateTime, fmtTime } from '../labels.js'
 import { SectionTitle } from '../ui.jsx'
 import { VideoPlayer } from './AskPage.jsx'
 import { Layout } from './Dashboard.jsx'
+import { sfx } from '../audio/index.js'
 import '../coins.css'
 import './teach-layout.css'
 
@@ -222,12 +223,16 @@ export function TeachSession({ embeddedSessionId, onBack, onPlayClip, onFinished
     e.preventDefault()
     if (!text.trim() || busy) return
     const data = await call('turn', `/api/teach/${sessionId}/turns`, { content: text.trim() })
-    if (data) { setText(''); setS(data) }
+    if (data) {
+      setText('')
+      setS(data)
+      if (data.status === 'finished') sfx('score')
+    }
   }
 
   async function finish() {
     const data = await call('finish', `/api/teach/${sessionId}/finish`)
-    if (data) setS(data)
+    if (data) { setS(data); sfx('score') }
   }
 
   async function toggleShare() {

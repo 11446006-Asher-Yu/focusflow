@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './dialogue-theatre.css'
+import { blip } from '../audio/index.js'
+import { speechPlan } from './speech.js'
 
 const art = import.meta.glob(
   ['./dialogue-art/{plaza,studio,library}.png', './dialogue-art/closeups/*.webp'],
@@ -10,18 +12,24 @@ const dialogueSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmen
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Mount with the utterance as a key so a different line starts at its first character.
-export function TypedDialogue({ speaker, text, paused = false }) {
+export function TypedDialogue({ speaker, text, paused = false, voice = null, mood = 'rest' }) {
   const characters = useMemo(() => dialogueSegmenter
     ? Array.from(dialogueSegmenter.segment(text), ({ segment }) => segment)
     : Array.from(text), [text])
   const [count, setCount] = useState(() => prefersReducedMotion() ? characters.length : 1)
   const done = count >= characters.length
+  // 語氣決定節奏：開心講得快、思考講得慢，句尾標點再調整速度與音高
+  const plan = useMemo(() => speechPlan(characters, mood), [characters, mood])
   useEffect(() => {
     if (paused || done) return
-    const delay = /[，。、！？；：]/u.test(characters[count - 1]) ? 165 : 48
-    const timer = window.setTimeout(() => setCount((current) => Math.max(current, count + 1)), delay)
+    const delay = plan[count - 1]?.delay ?? 50
+    const timer = window.setTimeout(() => {
+      const next = plan[count]
+      if (voice && next?.sound) blip(voice, next.pitch)      // 每打出一個字，角色「說」一聲
+      setCount((current) => Math.max(current, count + 1))
+    }, delay)
     return () => window.clearTimeout(timer)
-  }, [characters, count, done, paused])
+  }, [plan, count, done, paused, voice])
   return (
     <div className="novel-speech">
       <div className="novel-speaker">
