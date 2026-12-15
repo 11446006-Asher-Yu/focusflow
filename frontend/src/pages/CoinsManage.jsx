@@ -293,7 +293,7 @@ function Ledger({ courseId, version, onChanged }) {
 
 const IMAGE_TYPES = ['cg', 'furniture', 'story']   // 可上傳圖片的商品類型（CG、家具上架前必須有圖；劇情的 CG 選填）
 const CG_MARK = '[CG]'                               // 劇情裡單獨一行 [CG]：讀到下一句前展開劇情 CG
-const EMPTY = { item_type: 'furniture', asset_key: '', title: '', description: '', price: '', story: '', story_host: 'junior', story_mood: 'afternoon' }
+const EMPTY = { item_type: 'furniture', asset_key: '', title: '', description: '', price: '', story: '', story_host: 'junior', story_mood: 'afternoon', story_reflection: '' }
 
 function parseStory(text) {
   const lines = []
@@ -333,11 +333,16 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
         return
       }
     }
+    const reflection = (form.story_reflection ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+    if (story && reflection.length > 8) {
+      setMessage({ error: true, text: '結尾心得最多 8 行。' })
+      return
+    }
     const res = form.item_id
-      ? await api(`/api/shop/items/${form.item_id}`, { method: 'PUT', body: { title: form.title, description: form.description, price: Number(form.price), ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood } : {}) } })
+      ? await api(`/api/shop/items/${form.item_id}`, { method: 'PUT', body: { title: form.title, description: form.description, price: Number(form.price), ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood, story_reflection: reflection } : {}) } })
       : await api('/api/shop/items', {
         method: 'POST',
-        body: { item_type: form.item_type, asset_key: form.asset_key, title: form.title, description: form.description, price: Number(form.price), course_id: courseId, ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood } : {}) },
+        body: { item_type: form.item_type, asset_key: form.asset_key, title: form.title, description: form.description, price: Number(form.price), course_id: courseId, ...(story ? { story, story_host: form.story_host, story_mood: form.story_mood, story_reflection: reflection } : {}) },
       })
     if (!res.ok) { setMessage({ error: true, text: errorMessage(res) }); return }
     setMessage({ text: form.item_id ? '已儲存。' : '已建立草稿，確認內容後按「上架」學生才看得到。' })
@@ -398,6 +403,11 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
               <textarea rows={10} value={form.story} onChange={(e) => setForm({ ...form, story: e.target.value })} placeholder={'小傅：學長姐好！\n你：今天來複習外鍵吧'} />
             </label>
           )}
+          {form.item_type === 'story' && (
+            <label style={{ flexBasis: '100%' }}>結尾心得（劇情播完後在黑畫面上逐行出現的主角心聲：對角色的新印象、學到的事；每行一句，最多 8 行，可留白）
+              <textarea rows={4} value={form.story_reflection} onChange={(e) => setForm({ ...form, story_reflection: e.target.value })} placeholder={'原來小傅也會緊張，只是比我早一步開口。\n我學到：外鍵指向的那一筆，一定要先存在。'} />
+            </label>
+          )}
           <button>{form.item_id ? '儲存' : '建立草稿'}</button>
           <button type="button" className="ghost" onClick={() => setForm(null)}>取消</button>
         </form>
@@ -420,6 +430,7 @@ function ShopManager({ courseId, embedded = false, onChanged }) {
                       item_id: i.item_id, item_type: i.item_type, title: i.title, description: i.description, price: i.price,
                       story: storyText(i.content?.lines ?? []),
                       story_host: i.content?.host ?? 'junior', story_mood: i.content?.mood ?? 'afternoon',
+                      story_reflection: (i.content?.reflection ?? []).join('\n'),
                     })}>編輯</button>
                     {i.status !== 'published' && <button className="ghost" onClick={() => setStatus(i, 'published')}>上架</button>}
                     {i.status === 'published' && <button className="ghost" onClick={() => setStatus(i, 'retired')}>下架</button>}

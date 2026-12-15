@@ -242,6 +242,22 @@ def test_story_cg_is_owner_only_and_marks_position(client, sql, shop):
     stored = sql("SELECT content FROM shop_items WHERE item_id = %s", (sid,))[0][0]
     assert stored["host"] == "librarian" and stored["mood"] == "rain" and len(stored["lines"]) == 2   # 對話保留
     assert client.put(f"/api/shop/items/{sid}", json={"story_mood": "storm"}, headers=c["admin"]).status_code == 422
+    # 結尾心得：可單獨更新；只改其他欄位時保留；空清單清掉
+    assert "reflection" not in stored
+    r = client.put(f"/api/shop/items/{sid}", json={"story_reflection": ["原來小傅很勇敢。", "我學到：先開口。"]},
+                   headers=c["admin"])
+    assert r.status_code == 200
+    client.put(f"/api/shop/items/{sid}", json={"story_mood": "night"}, headers=c["admin"])
+    stored = sql("SELECT content FROM shop_items WHERE item_id = %s", (sid,))[0][0]
+    assert stored["reflection"] == ["原來小傅很勇敢。", "我學到：先開口。"] and stored["mood"] == "night"
+    client.put(f"/api/shop/items/{sid}", json={"story_reflection": []}, headers=c["admin"])
+    assert "reflection" not in sql("SELECT content FROM shop_items WHERE item_id = %s", (sid,))[0][0]
+    assert client.put(f"/api/shop/items/{sid}", json={"story_reflection": ["x"] * 9},
+                      headers=c["admin"]).status_code == 422
+    assert client.put(f"/api/shop/items/{c['item']}", json={"story_reflection": ["x"]},
+                      headers=c["admin"]).status_code == 400                                 # 不是劇情商品
+    client.put(f"/api/shop/items/{sid}", json={"story_mood": "rain", "story_reflection": ["我學到：先開口。"]},
+               headers=c["admin"])
     # CG 選填：沒有圖也能上架
     assert client.post(f"/api/shop/items/{sid}/image", files={"file": ("a.png", PNG, "image/png")},
                        headers=c["admin"]).status_code == 200

@@ -222,12 +222,20 @@ class StoryLine(BaseModel):
 
 StoryHost = Literal["junior", "teacher", "librarian"]       # 在校園地圖觸發劇情的角色（小傅／老師／阿棠）
 StoryMood = Literal["night", "sunset", "rain", "afternoon"]  # 劇情氛圍：對話框背景色調、配樂與環境音
+# 結尾心得：劇情播完後黑畫面上的主角心聲（對角色的新印象、學到的事），一行一句
+ReflectionLine = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Reflection = Annotated[list[ReflectionLine], Field(max_length=8)]
 
 
-def story_content(lines: list[StoryLine], host: str | None, mood: str | None, old: dict | None = None) -> dict:
+def story_content(lines: list[StoryLine], host: str | None, mood: str | None, old: dict | None = None,
+                  reflection: list[str] | None = None) -> dict:
     old = old or {}
-    return {"lines": [line.model_dump(exclude_defaults=True) for line in lines],
-            "host": host or old.get("host") or "junior", "mood": mood or old.get("mood") or "afternoon"}
+    content = {"lines": [line.model_dump(exclude_defaults=True) for line in lines],
+               "host": host or old.get("host") or "junior", "mood": mood or old.get("mood") or "afternoon"}
+    kept = old.get("reflection") if reflection is None else reflection   # None＝沿用；空清單＝清掉
+    if kept:
+        content["reflection"] = list(kept)
+    return content
 
 
 class ItemIn(BaseModel):
@@ -241,6 +249,7 @@ class ItemIn(BaseModel):
     story: Annotated[list[StoryLine], Field(max_length=60)] | None = None
     story_host: StoryHost | None = None
     story_mood: StoryMood | None = None
+    story_reflection: Reflection | None = None
 
 
 class ItemUpdate(BaseModel):
@@ -251,6 +260,7 @@ class ItemUpdate(BaseModel):
     story: Annotated[list[StoryLine], Field(min_length=1, max_length=60)] | None = None
     story_host: StoryHost | None = None
     story_mood: StoryMood | None = None
+    story_reflection: Reflection | None = None
 
 
 class StatusIn(BaseModel):
@@ -288,7 +298,8 @@ def create_item(body: ItemIn, user: Staff):
                 raise fail(403, "forbidden", "全站商品只有管理員能上架；教師請選擇自己的課程")
         else:
             get_course_for_manage(cur, body.course_id, user)
-        content = story_content(body.story, body.story_host, body.story_mood) if body.story else None
+        content = (story_content(body.story, body.story_host, body.story_mood, reflection=body.story_reflection)
+                   if body.story else None)
         row = cur.execute(
             """INSERT INTO shop_items (item_type, asset_key, title, description, price, course_id, content, created_by)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
@@ -305,13 +316,15 @@ def create_item(body: ItemIn, user: Staff):
 def update_item(item_id: int, body: ItemUpdate, user: Staff):
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         item = _load_item(cur, item_id, user)
-        if (body.story is not None or body.story_host or body.story_mood) and item["item_type"] != "story":
+        story_change = (body.story is not None or body.story_host or body.story_mood
+                        or body.story_reflection is not None)
+        if story_change and item["item_type"] != "story":
             raise fail(400, "not_story", "只有劇情商品有對話內容")
         content = None
-        if item["item_type"] == "story" and (body.story or body.story_host or body.story_mood):
+        if item["item_type"] == "story" and story_change:
             old = item["content"] or {}
             lines = body.story or [StoryLine(**line) for line in old.get("lines", [])]
-            content = story_content(lines, body.story_host, body.story_mood, old)
+            content = story_content(lines, body.story_host, body.story_mood, old, body.story_reflection)
         cur.execute(
             """UPDATE shop_items SET title = COALESCE(%s, title), description = COALESCE(%s, description),
                       price = COALESCE(%s, price), content = COALESCE(%s, content), updated_at = now()
