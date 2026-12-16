@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import StoryActor from './StoryActor.jsx'
 import { animationAppearance } from './animationAppearance.js'
 import { storySheet } from './storyFrames.js'
-import { academyDistance } from './academyGait.js'
 import { movementKey, pointOnMap } from './movement.js'
 import { ArtworkImage } from './StudioArtwork.jsx'
 import { ShopFurnitureImage } from './shopFurniture.jsx'
@@ -22,28 +21,12 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
   const [pose, setPose] = useState(ROOM_START)
   const [walking, setWalking] = useState(false)
   const motion = useRef(false)
-  const stride = useRef(0)
-  const player = useRef(null)
-  const avatarSpan = useRef(16)
   const held = useRef(new Set())
   const path = useRef([])
   const physics = useMemo(() => studioFeet(layout.objects), [layout.objects])
   const [collisionNotice, setCollisionNotice] = useState('')
   const appearance = useMemo(() => animationAppearance(outfit), [outfit])
   const stepping = !editable && !paused && walking
-  useEffect(() => {
-    if (appearance.style !== 'academy') return undefined
-    const map = plane.current
-    const figure = player.current.firstElementChild
-    const measure = () => {
-      if (map.clientWidth && figure.offsetWidth) avatarSpan.current = 100 * figure.offsetWidth / map.clientWidth
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(map)
-    observer.observe(figure)
-    return () => observer.disconnect()
-  }, [appearance.style])
   useEffect(() => {                                   // 走在木地板上的腳步聲
     if (!stepping) return undefined
     sfx('stepWood')
@@ -113,9 +96,6 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
         }
       }
       const moving = location.current.x !== current.x || location.current.y !== current.y
-      if (moving && appearance.style === 'academy') {
-        stride.current += academyDistance(current, location.current, avatarSpan.current, .63)
-      }
       if (moving !== motion.current) {
         motion.current = moving
         setWalking(moving)
@@ -212,9 +192,9 @@ export default function StudioMap({ layout, works, outfit, editable, selected, o
           </button>
         )
       })}
-      <span className="studio-player" ref={player} style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y * 10) }}>
+      <span className="studio-player" style={{ left: pose.x + '%', top: pose.y + '%', zIndex: Math.round(pose.y * 10) }}>
         <StoryActor motion="player" facing={pose.facing} walking={!editable && !paused && walking}
-          outfit={appearance} travel={stride} preloadWalks nativeWalk />
+          outfit={appearance} preloadWalks nativeWalk />
       </span>
       <MapForeground picture={studioPicture} layers={STUDIO_FOREGROUND} depthScale={10}>
         <div className="studio-wall-tint" />

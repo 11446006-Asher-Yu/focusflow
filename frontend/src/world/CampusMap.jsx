@@ -8,8 +8,7 @@ import { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import campusMap from './maps/campus-v2.png'
 import MapForeground from './MapForeground.jsx'
-import { CAMPUS_ASPECT, CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
-import { academyDistance } from './academyGait.js'
+import { CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
 import {
   advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, keepPersonalSpace, movementKey,
   nearbyScene, pointOnMap, residentMayStep, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
@@ -133,7 +132,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const route = useRef([])
   const placeOnArrival = useRef(null)
   const motion = useRef(false)
-  const stride = useRef(0)
   const lastSaved = useRef(0)
   const viewport = useRef(null)
   const plane = useRef(null)
@@ -205,8 +203,6 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         }
         return false
       }
-      const span = avatarSpanOnMap(followWidth, actorWidth, next.y)
-      stride.current += academyDistance(player.current, next, span, 1 / CAMPUS_ASPECT)
     }
     if (moving || next.facing !== player.current.facing) {
       player.current = next
@@ -221,7 +217,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       setWalking(moving)
     }
     return true
-  }, [visitKey, scene.id, academy, outfit, followWidth, actorWidth])
+  }, [visitKey, scene.id, academy, outfit])
 
   const start = useCallback((id, direction) => {
     if (held.current.has(id)) return
@@ -448,7 +444,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
           <StoryActor motion="player" facing={position.facing} walking={walking}
-            outfit={cast.player.outfit} travel={stride} preloadWalks nativeWalk />
+            outfit={cast.player.outfit} preloadWalks nativeWalk />
         </span>
         <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} depthScale={10} />
         </div>

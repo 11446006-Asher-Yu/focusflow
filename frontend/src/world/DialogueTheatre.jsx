@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './dialogue-theatre.css'
 import { blip } from '../audio/index.js'
 import { speechPlan } from './speech.js'
+import { useAuth } from '../auth.jsx'
 
 const art = import.meta.glob(
-  ['./dialogue-art/{plaza,studio,library}.png', './dialogue-art/closeups/*.webp'],
+  ['./dialogue-art/{plaza,studio,library}.png', './dialogue-art/closeups/*.webp', './dialogue-art/closeups/academy-*.png'],
   { eager: true, import: 'default' },
 )
 
@@ -50,8 +51,11 @@ export function TypedDialogue({ speaker, text, paused = false, voice = null, moo
 export const sceneBackground = (id) => art[`./dialogue-art/${id}.png`]
 
 export function Portrait({ actor, expression, role, speaking }) {
+  const auth = useAuth()
   const [closeup, setCloseup] = useState({ current: null, previous: null })
-  const desired = art[`./dialogue-art/closeups/${actor}-${expression}.webp`]
+  const academy = actor === 'player' && auth?.user?.character?.animation?.style === 'academy'
+  const pose = academy ? `academy-${expression}.png` : `${actor}-${expression}.webp`
+  const desired = art[`./dialogue-art/closeups/${pose}`]
   useEffect(() => {
     if (!desired) return
     let alive = true

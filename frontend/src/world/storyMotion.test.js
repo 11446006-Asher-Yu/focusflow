@@ -48,6 +48,22 @@ test('native player walking atlases provide 480 × 600 frames in all four direct
   }
 })
 
+test('the academy has complete 480 × 600 walking and standing sequences', () => {
+  for (const direction of DIRECTIONS_DRAWN) {
+    for (const motion of ['walk', 'rest']) {
+      const path = `./actors/academy-sequences/academy-${motion}-${direction}.webp`
+      assertAtlasSize(readFileSync(new URL(path, import.meta.url)), 480, 600)
+    }
+  }
+  for (const expression of ['rest', 'warm', 'think', 'gesture']) {
+    const path = `./dialogue-art/closeups/academy-${expression}.png`
+    const png = readFileSync(new URL(path, import.meta.url))
+    assert.equal(png.toString('ascii', 12, 16), 'IHDR', expression)
+    assert.ok(png.readUInt32BE(16) >= 1024 && png.readUInt32BE(20) >= 1536, expression)
+    assert.equal(png[25], 6, expression)
+  }
+})
+
 test('the back view keeps matching hair exposure across the walk loop seam', () => {
   function frame(luma, index) {
     const pixels = new Uint8ClampedArray(2 * 4 * 600)
