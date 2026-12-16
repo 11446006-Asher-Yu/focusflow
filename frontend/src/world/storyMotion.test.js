@@ -48,12 +48,11 @@ test('native player walking atlases provide 480 × 600 frames in all four direct
   }
 })
 
-test('the academy has complete 480 × 600 walking and standing sequences', () => {
+test('the academy has 576 × 720 walk frames and 480 × 600 standing frames in all directions', () => {
   for (const direction of DIRECTIONS_DRAWN) {
-    for (const motion of ['walk', 'rest']) {
-      const path = `./actors/academy-sequences/academy-${motion}-${direction}.webp`
-      assertAtlasSize(readFileSync(new URL(path, import.meta.url)), 480, 600)
-    }
+    const asset = (motion) => readFileSync(new URL(`./actors/academy-sequences/academy-${motion}-${direction}.webp`, import.meta.url))
+    assertAtlasSize(asset('walk'), 576, 720)
+    assertAtlasSize(asset('rest'), 480, 600)
   }
   for (const expression of ['rest', 'warm', 'think', 'gesture']) {
     const path = `./dialogue-art/closeups/academy-${expression}.png`
