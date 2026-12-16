@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Portrait, sceneBackground, TypedDialogue, useSpeakerHop } from './DialogueTheatre.jsx'
 import { requestAmbience, requestMusic, sfx, setSound, useSound } from '../audio/index.js'
 import { tokenStore } from '../api.js'
-import { STORY_HOME } from './storyMeta.js'
+import { INDOOR_HOMES, STORY_HOME } from './storyMeta.js'
 import './story-scene.css'
 
 // 商店買的「角色劇情」在對話框裡播放：校園地圖跟角色對話時觸發，錢包看過後也能回顧。
@@ -137,9 +137,23 @@ export default function StoryScene({ item, playerName, onClose, onFinished }) {
   useSpeakerHop(stage, actor, `${index}:${line.text}`, textHidden)
 
   useEffect(() => { sfx('storyStart') }, [])
-  useEffect(() => requestAmbience(mood), [mood])
+  // 雨天：CG 之前只有雨聲（室內是隔著窗的悶雨聲），不放配樂；CG 出現時配樂進來、雨聲慢慢收掉
+  const indoor = INDOOR_HOMES.has(STORY_HOME[host])
+  const rainy = mood === 'rain'
+  const ambienceName = rainy && indoor ? 'rainIndoor' : mood
+  const rainOver = rainy && cgShown
+  const ambienceFade = useRef(0.4)
+  // 在下面的 cleanup 之前更新：CG 出現時慢慢收（約 6 秒），離開劇情時照常快速收掉
+  useLayoutEffect(() => { ambienceFade.current = rainOver ? 1.2 : 0.4 }, [rainOver])
+  useEffect(() => {
+    if (rainOver) return undefined
+    const release = requestAmbience(ambienceName)
+    return () => release(ambienceFade.current)
+  }, [ambienceName, rainOver])
   // 結尾黑畫面換回平靜版配樂，讓高潮慢慢收掉
-  useEffect(() => requestMusic(cgShown && !ending ? `${MUSIC[mood]}Cg` : MUSIC[mood]), [mood, cgShown, ending])
+  // null＝這段時間不要任何配樂（地圖原本的配樂也先停）
+  useEffect(() => requestMusic(rainy && !cgShown ? null : cgShown && !ending ? `${MUSIC[mood]}Cg` : MUSIC[mood]),
+    [mood, rainy, cgShown, ending])
   useEffect(() => { if (cgShown) sfx('cgReveal') }, [cgShown])
 
   const finish = useCallback(() => {
@@ -166,7 +180,7 @@ export default function StoryScene({ item, playerName, onClose, onFinished }) {
 
   return (
     <section ref={scene} className="novel-scene story-scene" aria-labelledby="story-scene-title" data-mood={mood}
-      data-portrait-only={textHidden ? 'true' : undefined}>
+      data-indoor={indoor ? 'true' : undefined} data-portrait-only={textHidden ? 'true' : undefined}>
       <div className="world-activity-header">
         <h2 id="story-scene-title" tabIndex={-1}>✦ {item.title}</h2>
         <div className="novel-controls">

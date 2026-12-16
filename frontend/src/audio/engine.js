@@ -310,7 +310,7 @@ function refreshMusic() {
   else stopMusic()
 }
 
-// 頁面告訴引擎現在該放哪一段；回傳的函式在離開頁面時呼叫
+// 頁面告訴引擎現在該放哪一段（null＝暫時不放配樂）；回傳的函式在離開頁面時呼叫
 export function requestMusic(name) {
   const token = { name }
   stack.push(token)
@@ -328,6 +328,9 @@ export function requestMusic(name) {
 // ---------- 環境音（劇情場景）----------
 // 跟著「音效」開關（不是配樂開關）；同一時間只放最上層要求的那一種
 const AMBIENCE = {
+  // 室內聽到的雨（圖書館、辦公室）：隔著窗戶，比較悶、比較遠，偶爾打在玻璃上
+  rainIndoor: { loop: [{ type: 'bandpass', freq: 650, q: 0.5, gain: 0.04 }, { type: 'lowpass', freq: 230, q: 0.7, gain: 0.055 }],
+    every: 0.16, tick: (b) => { if (Math.random() < 0.3) hiss(b, { dur: 0.04, gain: 0.006 + Math.random() * 0.008, type: 'bandpass', freq: 900 + Math.random() * 700, q: 2 }) } },
   // 雨：持續的帶通雜訊（雨幕）＋低沉的雨聲，再隨機落下幾滴
   rain: { loop: [{ type: 'bandpass', freq: 1300, q: 0.6, gain: 0.05 }, { type: 'lowpass', freq: 380, q: 0.7, gain: 0.05 }],
     every: 0.11, tick: (b) => { if (Math.random() < 0.5) hiss(b, { dur: 0.03, gain: 0.02 + Math.random() * 0.02, type: 'highpass', freq: 3500 + Math.random() * 2500 }) } },
@@ -347,19 +350,21 @@ const AMBIENCE = {
 const ambienceStack = []
 let ambience = null      // { name, nodes, timer, bus }
 
-function stopAmbience() {
+// fade：淡出的時間常數（秒）；約 5 倍時間後完全安靜
+function stopAmbience(fade = 0.4) {
   if (!ambience) return
   const { nodes, timer, bus } = ambience
   window.clearInterval(timer)
-  bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.4)
-  window.setTimeout(() => { nodes.forEach((n) => { try { n.stop() } catch { /* 已停止 */ } }); bus.disconnect() }, 1500)
+  bus.gain.cancelScheduledValues(ctx.currentTime)
+  bus.gain.setTargetAtTime(0.0001, ctx.currentTime, fade)
+  window.setTimeout(() => { nodes.forEach((n) => { try { n.stop() } catch { /* 已停止 */ } }); bus.disconnect() }, fade * 5000 + 300)
   ambience = null
 }
 
-function refreshAmbience() {
+function refreshAmbience(fade) {
   const want = getSound().sfx && unlocked && ambienceStack.length ? ambienceStack[ambienceStack.length - 1].name : null
   if (want === (ambience?.name ?? null)) return
-  stopAmbience()
+  stopAmbience(fade)
   const spec = AMBIENCE[want]
   if (!spec || !ensure()) return
   const bus = ctx.createGain()
@@ -384,15 +389,16 @@ function refreshAmbience() {
   ambience = { name: want, nodes, timer, bus }
 }
 
-// 劇情場景要求環境音（rain／night／sunset／afternoon）；回傳的函式在離開時呼叫
+// 劇情場景要求環境音（rain／rainIndoor／night／sunset／afternoon）；回傳的函式在離開時呼叫，
+// 可以傳淡出時間常數（秒），例如 CG 出現時讓雨聲慢慢收掉
 export function requestAmbience(name) {
   const token = { name }
   ambienceStack.push(token)
   refreshAmbience()
-  return () => {
+  return (fade) => {
     const i = ambienceStack.indexOf(token)
     if (i >= 0) ambienceStack.splice(i, 1)
-    refreshAmbience()
+    refreshAmbience(fade)
   }
 }
 
@@ -438,5 +444,5 @@ if (typeof window !== 'undefined') {
 // 開發時用來檢查引擎狀態（正式版不會有）
 if (typeof window !== 'undefined' && import.meta.env?.DEV) {
   window.__ffAudio = () => ({ unlocked, context: ctx?.state ?? null, theme: playingTheme, wanted: wantedTheme,
-    musicGain: musicBus ? Number(musicBus.gain.value.toFixed(3)) : null, mediaPlaying })
+    musicGain: musicBus ? Number(musicBus.gain.value.toFixed(3)) : null, mediaPlaying, ambience: ambience?.name ?? null })
 }

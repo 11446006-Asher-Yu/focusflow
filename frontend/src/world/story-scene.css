@@ -36,6 +36,11 @@
 .story-scene[data-mood="afternoon"] .story-weather {
   background: radial-gradient(circle at 80% 10%, #fff3c855, transparent 50%), linear-gradient(#fff7e022, #00000022);
 }
+/* 室內（圖書館、辦公室）：只有光線變暗、偏冷，雨在窗外，不畫雨絲 */
+.story-scene[data-mood="rain"][data-indoor] .story-weather {
+  background: linear-gradient(#22303f55, #1a222c44);
+  animation: none;
+}
 @keyframes story-rain { to { background-position: -60px 220px, -50px 300px, 0 0; } }
 @keyframes story-twinkle { from { opacity: .85; } to { opacity: 1; } }
 
