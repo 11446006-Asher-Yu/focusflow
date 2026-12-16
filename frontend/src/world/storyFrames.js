@@ -1,5 +1,6 @@
 import { ACADEMY_PARTS, actorPixelLayers, composeActorLayers } from './actorLayers.js'
 import { COAT_COLORS, HAIR_COLORS } from './animationAppearance.js'
+import { academyMapSheet } from './academyMotion.js'
 import juniorWaveMask from './actors/layers/junior-wave.png'
 import playerIdleArt from './actors/player-idle.png'
 import { FRAME_COLUMNS, FRAME_ROWS, STORY_FRAMES, framePosition } from './storyMotion.js'
@@ -173,6 +174,7 @@ function academySheet(clip, outfit) {
 
 export function storySheet(motion, clip, outfit, preferNative = false) {
   if (motion === 'player' && outfit?.style === 'academy') {
+    if (preferNative && /^(rest|walk)-(down|right|up|left)$/.test(clip)) return academyMapSheet(clip, outfit)
     const named = clip === 'glance' ? 'listen' : clip
     return academySheet(named, outfit)
   }
@@ -196,6 +198,11 @@ export const IDLE_BREATH = .012
 export const idleBreath = (frame) => 1 + IDLE_BREATH * Math.sin(2 * Math.PI * (frame % STORY_FRAMES) / STORY_FRAMES)
 
 export function paintStoryFrame(context, sheet, frame) {
+  if (sheet.paint) {
+    resizeFrame(context, sheet.width, sheet.height)
+    sheet.paint(context, frame)
+    return
+  }
   if (sheet.crop) {
     const [x, y, width, height] = sheet.crop
     const drawnWidth = Math.round(width * 533 / height)

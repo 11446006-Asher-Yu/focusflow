@@ -11,7 +11,7 @@ export default function StoryActor({
 }) {
   const canvas = useRef(null)
   const isPreview = previewFrame !== undefined
-  const nativePlayer = nativeWalk && motion === 'player' && outfit?.style !== 'academy'
+  const nativePlayer = nativeWalk && motion === 'player'
   const requestedClip = previewClip(facing, walking, action)
   const currentPose = useEffectEvent(() => ({ facing, walking, action, cue, outfit }))
   const startWalk = useEffectEvent(() => {
@@ -56,8 +56,13 @@ export default function StoryActor({
 
     if (preloadWalks && !reduce.matches) {
       const { facing: initialFacing, outfit: initialOutfit } = currentPose()
-      if (nativeWalk && motion === 'player' && initialOutfit?.style !== 'academy') preloadNativeWalks(initialFacing)
-      else for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk)
+      if (nativePlayer && initialOutfit?.style !== 'academy') preloadNativeWalks(initialFacing)
+      else if (nativePlayer) {
+        const directions = [initialFacing, ...DIRECTIONS_DRAWN.filter((direction) => direction !== initialFacing)]
+        directions.reduce((ready, direction) => ready.then(() =>
+          storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk).loaded.catch(() => {})),
+        Promise.resolve())
+      } else for (const direction of DIRECTIONS_DRAWN) storySheet(motion, `walk-${direction}`, initialOutfit, nativeWalk)
     }
 
     function show(frame, pose) {
@@ -67,9 +72,10 @@ export default function StoryActor({
       let index = poseFrame % STORY_FRAMES
 
       if (reduce.matches) {
-        if (sheet.ready && (staticSheet !== sheet.image || staticFacing !== pose.facing)) {
+        const sprite = sheet.image ?? sheet
+        if (sheet.ready && (staticSheet !== sprite || staticFacing !== pose.facing)) {
           paintStoryFrame(context, sheet, 0)
-          staticSheet = sheet.image
+          staticSheet = sprite
           staticFacing = pose.facing
         }
         return
