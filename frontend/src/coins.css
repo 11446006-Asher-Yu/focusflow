@@ -46,7 +46,8 @@
 .shop-open:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
 .shop-card .buy-confirm, .shop-detail .buy-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .shop-detail { position: relative; max-width: 820px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; padding: 22px; }
-.shop-detail-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 16px; }
+.shop-detail-close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 16px;
+                     background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }   /* 疊在商品圖上面（手機版圖片會蓋住） */
 .shop-thumb.large { height: auto; aspect-ratio: 1; min-height: 260px; background: radial-gradient(circle at 50% 40%, #fff, #f3eee4); }
 .shop-thumb.large.contain img { padding: 22px; }
 .shop-detail-info { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding-top: 18px; }
@@ -61,6 +62,8 @@
 @media (max-width: 640px) {
   .shop-detail { grid-template-columns: 1fr; max-height: calc(100dvh - 32px); overflow: auto; padding: 16px; }
   .shop-thumb.large { min-height: 0; max-height: 46dvh; }
+  /* 視窗內容會捲動：叉叉固定在上方，捲到下面也按得到 */
+  .shop-detail-close { position: sticky; top: 0; justify-self: end; margin-bottom: -36px; }
 }
 .shop-price { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #8a5a00; }
 .shop-price svg { color: #c98a00; }

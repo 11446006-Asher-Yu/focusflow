@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { COURSE_STATUS, QUESTION_STATUS, fmtDateTime, fmtTime } from '../labels.js'
@@ -45,6 +45,91 @@ function RecentQuestion({ q }) {
   )
 }
 
+// 學生提問清單：依狀態、課程篩選，一次 20 題，「看更多」接著載入更舊的（提問再多也找得到）
+const STATUS_FILTERS = [
+  { key: '', label: '全部' },
+  { key: 'no_match', label: '無法回答' },
+  { key: 'answered', label: '已回答' },
+]
+
+function QuestionBrowser({ courses }) {
+  const [status, setStatus] = useState('')
+  const [courseId, setCourseId] = useState('')
+  const [page, setPage] = useState(null)        // { questions, has_more, counts }
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const fetchPage = useCallback((before) => {
+    const query = new URLSearchParams({ limit: '20' })
+    if (status) query.set('status', status)
+    if (courseId) query.set('course_id', courseId)
+    if (before) query.set('before', String(before))
+    return api(`/api/stats/teacher/questions?${query}`)
+  }, [status, courseId])
+
+  useEffect(() => {
+    let alive = true
+    fetchPage(null).then((r) => {
+      if (!alive) return
+      if (r.ok) { setPage(r.data); setError('') } else setError(errorMessage(r))
+    })
+    return () => { alive = false }
+  }, [fetchPage])
+
+  async function more() {
+    const last = page.questions[page.questions.length - 1]
+    setLoading(true)
+    const r = await fetchPage(last.question_id)
+    setLoading(false)
+    if (r.ok) setPage((old) => ({ ...r.data, questions: [...old.questions, ...r.data.questions] }))
+    else setError(errorMessage(r))
+  }
+
+  const counts = page?.counts ?? {}
+  const total = Object.values(counts).reduce((sum, n) => sum + Number(n), 0)
+  return (
+    <section className="panel">
+      <div className="question-browser-head">
+        <h3>學生的提問</h3>
+        {counts.no_match > 0 && status !== 'no_match' && (
+          <button type="button" className="question-alert" onClick={() => setStatus('no_match')}>
+            有 {counts.no_match} 題 AI 無法回答，看看是不是教材沒講到 →</button>
+        )}
+      </div>
+      <div className="question-filters">
+        <div className="segmented" role="group" aria-label="依回答狀態篩選">
+          {STATUS_FILTERS.map((f) => (
+            <button key={f.key} type="button" className={status === f.key ? 'on' : ''} aria-pressed={status === f.key}
+              onClick={() => setStatus(f.key)}>
+              {f.label}{page && ` ${f.key ? Number(counts[f.key] ?? 0) : total}`}
+            </button>
+          ))}
+        </div>
+        <label className="question-course">課程
+          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+            <option value="">全部課程</option>
+            {courses.map((c) => <option key={c.course_id} value={c.course_id}>{c.title}{c.status === 'archived' ? '（已封存）' : ''}</option>)}
+          </select>
+        </label>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {page && page.questions.length === 0 && <p className="muted">{status || courseId ? '沒有符合條件的提問。' : '學生還沒有提問。'}</p>}
+      {page && page.questions.length > 0 && (
+        <ul className="list compact">
+          {page.questions.map((q) => <RecentQuestion key={q.question_id} q={q} />)}
+        </ul>
+      )}
+      {!page && !error && <p className="muted small">載入中…</p>}
+      {page?.has_more && (
+        <div className="question-more">
+          <button type="button" className="ghost" disabled={loading} onClick={more}>{loading ? '載入中…' : '看更多'}</button>
+          <span className="muted small-inline">已顯示 {page.questions.length} 題</span>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export default function TeacherHome() {
   const [courses, setCourses] = useState(null)
   const [stats, setStats] = useState(null)            // 儀表板統計（FR-19）
@@ -85,14 +170,7 @@ export default function TeacherHome() {
         <CourseList items={archived} stats={stats} />
       </>}
 
-      {stats?.recent_questions.length > 0 && (
-        <section className="panel">
-          <h3>學生最近的提問</h3>
-          <ul className="list compact">
-            {stats.recent_questions.map((q) => <RecentQuestion key={q.question_id} q={q} />)}
-          </ul>
-        </section>
-      )}
+      {stats?.recent_questions.length > 0 && courses && <QuestionBrowser courses={courses} />}
 
       <section className="panel narrow">
         <h3>建立課程</h3>

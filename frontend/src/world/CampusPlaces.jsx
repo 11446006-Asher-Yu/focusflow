@@ -14,9 +14,17 @@ const endpoints = {
 // 交流信箱：選了某一門課就看那門課最新的待解決問題；「全部課程」或公共校園則列出可以進去的課
 const singleCourse = (courseId) => /^\d+$/.test(String(courseId ?? ''))
 // 公告欄：在某一門課裡＝這門課的公告＋全站公告；公共校園或「全部課程」＝自己所有課的公告＋全站公告
+// 公告欄一開始只放最新 5 則，「顯示較早的公告」每次再取 10 則
+function noticeUrl(courseId, limit, before = null) {
+  const query = new URLSearchParams({ limit: String(limit) })
+  if (singleCourse(courseId)) query.set('course_id', String(courseId))
+  if (before) query.set('before', String(before))
+  return `/api/announcements?${query}`
+}
+
 function placeEndpoint(id, courseId) {
   if (id === 'mailbox') return '/api/courses'
-  if (id === 'notices') return singleCourse(courseId) ? `/api/announcements?course_id=${courseId}` : '/api/announcements'
+  if (id === 'notices') return noticeUrl(courseId, 5)
   return endpoints[id]
 }
 
@@ -50,18 +58,46 @@ export function PlaceIcon({ name }) {
   )
 }
 
-function NoticeList({ list }) {
+// 長公告先顯示前三行，點「展開全文」才看完整內容；公告再多，視窗也不會一路拉長
+const isLong = (text) => text.length > 90 || text.split('\n').length > 3
+
+function Notice({ item }) {
+  const [open, setOpen] = useState(false)
+  const long = isLong(item.content)
+  return (
+    <article className={`campus-notice${item.course_id ? '' : ' site'}`}>
+      <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</time>
+      <span className={`campus-notice-scope${item.course_id ? '' : ' site'}`}>
+        {item.course_id ? item.course_title : '全站公告'}{item.author_name ? `・${item.author_name}` : ''}
+      </span>
+      <h3>{item.title}</h3>
+      <p className={long && !open ? 'clamped' : undefined}>{item.content}</p>
+      {long && <button type="button" className="linkish campus-notice-toggle" aria-expanded={open}
+        onClick={() => setOpen((on) => !on)}>{open ? '收合' : '展開全文'}</button>}
+    </article>
+  )
+}
+
+function NoticeList({ first, courseId }) {
+  const [list, setList] = useState(first.announcements)
+  const [hasMore, setHasMore] = useState(Boolean(first.has_more))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function older() {
+    setBusy(true)
+    const r = await api(noticeUrl(courseId, 10, list[list.length - 1].announcement_id))
+    setBusy(false)
+    if (!r.ok) { setError(errorMessage(r)); return }
+    setList((old) => [...old, ...r.data.announcements])
+    setHasMore(Boolean(r.data.has_more))
+  }
   if (!list.length) return <p>目前沒有公告。</p>
   return (
     <div className="campus-notices">
-      {list.map((item) => <article key={item.announcement_id}>
-        <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</time>
-        <span className={`campus-notice-scope${item.course_id ? '' : ' site'}`}>
-          {item.course_id ? item.course_title : '全站公告'}{item.author_name ? `・${item.author_name}` : ''}
-        </span>
-        <h3>{item.title}</h3>
-        <p>{item.content}</p>
-      </article>)}
+      {list.map((item) => <Notice key={item.announcement_id} item={item} />)}
+      {error && <p role="alert">{error}</p>}
+      {hasMore && <button type="button" className="ghost campus-notice-more" disabled={busy} onClick={older}>
+        {busy ? '載入中…' : '顯示較早的公告'}</button>}
     </div>
   )
 }
@@ -80,9 +116,10 @@ export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
 
   const data = result?.data
   const visitors = place.id === 'studios' ? data?.neighbors?.filter((person) => person.can_visit) : null
+  // 裡面的作品放大檢視也是 dialog：它的 Esc（cancel）只關放大檢視，不關這個視窗
   return (
     <dialog ref={ref} className="studio-campus-window" aria-labelledby="campus-place-heading" data-campus-activity
-      onCancel={(event) => { event.preventDefault(); onClose() }}>
+      onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}>
       <header>
         <h2 id="campus-place-heading"><PlaceIcon name={place.icon} />{place.title}</h2>
         <button type="button" className="ghost" onClick={onClose}>關閉</button>
@@ -90,7 +127,7 @@ export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
       {place.id === 'studios' && <Link className="campus-my-studio" to="/studio" state={{ campus: campusPath }}>進入我的工作室</Link>}
       {!result && <p role="status">載入中…</p>}
       {result && !result.ok && <p role="alert">{errorMessage(result)}</p>}
-      {result?.ok && place.id === 'notices' && <NoticeList list={data.announcements} />}
+      {result?.ok && place.id === 'notices' && <NoticeList key={courseId ?? 'campus'} first={data} courseId={courseId} />}
       {result?.ok && place.id === 'exhibit' && <>
         <p className="campus-exhibit-date">{data.week.replaceAll('-', '/')} 起展出</p>
         {data.artwork.length ? <div className="studio-art-wall">

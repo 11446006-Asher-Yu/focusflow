@@ -4,7 +4,9 @@
 教師：每門課的修課人數、平均進度、近 7 天提問與無法回答的題數、最近的提問（不顯示學生姓名）。
 單一課程：每支影片的觀看／看完人數、近 14 天每日提問數、最近無法回答的問題（找出教材沒講清楚的地方）。
 """
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.rows import dict_row
 
 from ..db import pool
@@ -152,6 +154,37 @@ def course_stats(course_id: int, user: dict = Depends(require_roles("teacher", "
         )
         no_match = cur.fetchall()
     return {"students": students, "videos": videos, "daily": daily, "recent_no_match": no_match}
+
+
+@router.get("/stats/teacher/questions")
+def teacher_questions(user: dict = Depends(require_roles("teacher", "admin")),
+                      course_id: Annotated[int | None, Query(gt=0)] = None,
+                      status: Literal["answered", "no_match", "failed", "pending"] | None = None,
+                      before: Annotated[int | None, Query(gt=0, description="上一頁最後一題的 question_id")] = None,
+                      limit: Annotated[int, Query(ge=1, le=50)] = 20):
+    """學生提問清單（新到舊、分頁）：可依課程、狀態篩選；含已封存的課。不顯示學生姓名。
+    同時回傳每種狀態的總數（套用課程篩選），讓老師一眼看到有幾題無法回答。"""
+    params = {"u": user["user_id"], "admin": user["role"] == "admin", "c": course_id,
+              "s": status, "before": before, "n": limit + 1}
+    scope = """FROM questions q JOIN courses c ON c.course_id = q.course_id
+               JOIN users s ON s.user_id = q.user_id AND s.role = 'student'
+               WHERE (%(admin)s OR c.teacher_id = %(u)s)
+                 AND (%(c)s::bigint IS NULL OR q.course_id = %(c)s)"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"""SELECT q.question_id, q.course_id, c.title AS course_title, q.question_text, q.status,
+                       q.channel, q.asked_at
+                {scope}
+                  AND (%(s)s::text IS NULL OR q.status = %(s)s)
+                  AND (%(before)s::bigint IS NULL OR (q.asked_at, q.question_id) <
+                       (SELECT asked_at, question_id FROM questions WHERE question_id = %(before)s))
+                ORDER BY q.asked_at DESC, q.question_id DESC LIMIT %(n)s""",
+            params,
+        )
+        rows = cur.fetchall()
+        cur.execute(f"SELECT q.status, count(*) AS n {scope} GROUP BY q.status", params)
+        counts = {r["status"]: r["n"] for r in cur.fetchall()}
+    return {"questions": rows[:limit], "has_more": len(rows) > limit, "counts": counts}
 
 
 @router.get("/stats/teacher/questions/{question_id}")

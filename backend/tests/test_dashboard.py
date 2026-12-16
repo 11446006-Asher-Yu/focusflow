@@ -336,3 +336,25 @@ def test_dismiss_notifications_keeps_rows_and_dedupe(course, client, auth, sql):
     with pytest.raises(Exception):
         sql("INSERT INTO notifications (recipient_id, type, title, content, dedupe_key) VALUES (%s, 'announcement', 'x', 'y', 'demo:1')",
             (sid,))
+
+
+def test_teacher_question_list_filters_and_pages(course, client, sql, auth):
+    """老師的學生提問清單：依狀態、課程篩選，分頁不漏不重複；狀態總數；別的老師看不到。"""
+    rows = [(course["sid"], course["cid"], f"問題{i}", "no_match" if i % 3 == 0 else "answered") for i in range(8)]
+    for r in rows:
+        sql("""INSERT INTO questions (user_id, course_id, channel, question_text, status)
+               VALUES (%s, %s, 'web', %s, %s)""", r)
+    sql("UPDATE questions SET asked_at = now()")                     # 同一時間：靠 question_id 排序
+    t = course["teacher"]
+    first = client.get("/api/stats/teacher/questions?limit=5", headers=t).json()
+    assert [q["question_text"] for q in first["questions"]] == ["問題7", "問題6", "問題5", "問題4", "問題3"]
+    assert first["has_more"] and first["counts"] == {"answered": 5, "no_match": 3}
+    nxt = client.get(f"/api/stats/teacher/questions?limit=5&before={first['questions'][-1]['question_id']}", headers=t).json()
+    assert [q["question_text"] for q in nxt["questions"]] == ["問題2", "問題1", "問題0"] and not nxt["has_more"]
+    nm = client.get("/api/stats/teacher/questions?status=no_match", headers=t).json()
+    assert [q["question_text"] for q in nm["questions"]] == ["問題6", "問題3", "問題0"]
+    assert "user_name" not in nm["questions"][0]
+    assert client.get(f"/api/stats/teacher/questions?course_id={course['cid']}", headers=t).json()["counts"]["no_match"] == 3
+    other = auth("other-t@example.com", "teacher")
+    assert client.get("/api/stats/teacher/questions", headers=other).json()["questions"] == []
+    assert client.get("/api/stats/teacher/questions?status=bogus", headers=t).status_code == 422

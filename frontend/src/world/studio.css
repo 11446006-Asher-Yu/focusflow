@@ -107,6 +107,22 @@
 .studio-art-card { min-width: 0; display: grid; gap: 5px; }
 .studio-art-card h3 { margin: 0; overflow-wrap: anywhere; font-size: 17px; }
 .studio-art-picture { display: block; width: 100%; max-height: 275px; object-fit: contain; background: #ede4cf; border-radius: 6px; }
+/* 作品圖可以點開放大 */
+.studio-art-zoom { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 6px; cursor: zoom-in; position: relative; }
+.studio-art-zoom::after { content: '⤢ 放大'; position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px;
+                          background: rgba(30, 30, 30, .55); color: #fff; font-size: 12px; opacity: .85; pointer-events: none; }
+.studio-art-zoom:hover .studio-art-picture { filter: brightness(1.04); }
+.studio-art-zoom:focus-visible { outline: 3px solid #2f5a3f; outline-offset: 2px; }
+.art-viewer { width: min(96vw, 1100px); max-height: 94dvh; padding: 0; border: 0; border-radius: 14px; background: #1d1b18; color: #f4efe4;
+              overflow: auto; }
+.art-viewer::backdrop { background: rgba(10, 10, 10, .78); }
+.art-viewer-image { display: block; width: 100%; max-height: 78dvh; object-fit: contain; background: #111; }
+.art-viewer-info { padding: 12px 18px 16px; display: grid; gap: 4px; }
+.art-viewer-info h3 { margin: 0; font-size: 18px; color: #fff; }
+.art-viewer-info span { font-size: 13px; color: #c9c1b0; }
+.art-viewer-info p { margin: 4px 0 0; line-height: 1.6; overflow-wrap: anywhere; }
+.art-viewer-close { position: sticky; top: 8px; float: right; margin: 8px 8px -44px 0; z-index: 1; width: 36px; height: 36px; padding: 0;
+                    border-radius: 50%; border: 0; background: rgba(255, 255, 255, .92); color: #222; font-size: 16px; cursor: pointer; }
 .studio-art-card span { font-size: 13px; color: #5c6b55; }
 .studio-notice { margin-block: 0 10px; padding: 8px 10px; border-radius: 8px; background: #eef1dc; }
 
@@ -164,6 +180,10 @@
 .campus-notice-scope { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #e3eddc; color: #2f5a3f; font-size: 12px; }
 .campus-notice-scope.site { background: #f3e3c4; color: #7a5420; }
 .campus-notices article p { white-space: pre-wrap; margin: 5px 0; }
+/* 長公告先收成三行 */
+.campus-notices article p.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.campus-notice-toggle { font-size: 13px; }
+.campus-notice-more { display: block; width: 100%; margin-top: 12px; }
 .campus-my-studio, .campus-visit-list a { display: inline-block; padding: 7px 11px; border-radius: 8px; }
 .campus-my-studio { background: #305846; color: #fffbf2; font-weight: 700; }
 .campus-visit-list { list-style: none; display: grid; padding: 0; gap: 5px; }
@@ -177,7 +197,10 @@
 .studio-confirm span { flex-basis: 100%; }
 
 /* 本週展覽：按讚與留言 */
-.exhibit-entry { display: grid; gap: 8px; align-content: start; min-width: 0; }
+/* 本週展覽：每件作品一張卡片，寬螢幕兩欄 */
+.studio-art-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 10px; }
+.exhibit-entry { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 12px; border-radius: 12px;
+                 background: #fffdf7; border: 1px solid #e6dcca; box-shadow: 0 1px 3px rgba(60, 50, 30, .08); }
 .exhibit-feedback { display: grid; gap: 6px; font-size: 14px; }
 .exhibit-actions { display: flex; align-items: center; gap: 12px; }
 .studio-campus-window .exhibit-like { min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid #cbd5bb;
@@ -221,6 +244,10 @@
 .mail-question { padding: 10px 12px; border-radius: 10px; background: #f6f1e3; }
 .mail-question h3 { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
 .mail-question p, .mail-answer p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+/* 問題相關影片：在信箱裡展開播放，不離開地圖 */
+.mail-video-toggle { font-size: 13px; color: #2f5a3f; text-align: left; }
+.mail-video { margin-top: 10px; border-radius: 8px; overflow: hidden; background: #000; }
+.mail-video video, .mail-video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; }
 .campus-mailbox h4 { margin: 4px 0 0; }
 .mail-answers { display: grid; gap: 8px; }
 .mail-answer { display: grid; gap: 6px; padding: 9px 12px; border: 1px solid #e5dcc4; border-radius: 10px; background: #fffdf7; }

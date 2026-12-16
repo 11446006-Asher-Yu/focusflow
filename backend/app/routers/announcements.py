@@ -39,6 +39,24 @@ def _err(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status, {"code": code, "message": message})
 
 
+Limit = Annotated[int, Query(ge=1, le=50)]
+Before = Annotated[int | None, Query(gt=0, description="上一頁最後一則的 announcement_id：只取比它舊的")]
+
+
+def page(cur, where: str, params: dict, limit: int, before: int | None) -> dict:
+    """公告分頁（新到舊）。多取一則判斷還有沒有更舊的；before 指的公告被撤下時，從最新開始。"""
+    cursor = ""
+    if before is not None:
+        cursor = """AND (a.created_at, a.announcement_id) <
+                      (SELECT created_at, announcement_id FROM announcements WHERE announcement_id = %(before)s)"""
+    cur.execute(f"""SELECT {COLUMNS} FROM {FROM}
+                    WHERE ({where}) {cursor}
+                    ORDER BY a.created_at DESC, a.announcement_id DESC LIMIT %(n)s""",
+                {**params, "before": before, "n": limit + 1})
+    rows = cur.fetchall()
+    return {"announcements": rows[:limit], "has_more": len(rows) > limit}
+
+
 def get_announcement(cur, announcement_id: int) -> dict:
     cur.execute(f"SELECT {COLUMNS} FROM {FROM} WHERE a.announcement_id = %s", (announcement_id,))
     return cur.fetchone()
@@ -46,7 +64,7 @@ def get_announcement(cur, announcement_id: int) -> dict:
 
 @router.get("/announcements")
 def board(user: CurrentUser, course_id: Annotated[int | None, Query(gt=0)] = None,
-          limit: Annotated[int, Query(ge=1, le=50)] = 30):
+          limit: Limit = 30, before: Before = None):
     """公告欄：全站公告＋課程公告（新到舊）。
     有 course_id：只看那門課（要能進那門課）；沒有：看自己所有課的公告（學生＝修課中的已發布課程，老師＝自己的課）。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -61,20 +79,15 @@ def board(user: CurrentUser, course_id: Annotated[int | None, Query(gt=0)] = Non
             scope = """EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.student_id = %(u)s
                                  AND e.status = 'active') AND c.status = 'published'"""
             params = {"u": user["user_id"]}
-        cur.execute(f"""SELECT {COLUMNS} FROM {FROM}
-                        WHERE a.course_id IS NULL OR ({scope})
-                        ORDER BY a.created_at DESC, a.announcement_id DESC LIMIT %(n)s""", {**params, "n": limit})
-        return {"announcements": cur.fetchall()}
+        return page(cur, f"a.course_id IS NULL OR ({scope})", params, limit, before)
 
 
 @router.get("/courses/{course_id}/announcements")
-def course_announcements(course_id: int, user: CurrentUser):
-    """老師管理頁：這門課發過的公告（不含全站公告）。"""
+def course_announcements(course_id: int, user: CurrentUser, limit: Limit = 20, before: Before = None):
+    """老師管理頁：這門課發過的公告（不含全站公告），分頁。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         get_course_for_view(cur, course_id, user)          # 老師、管理員會改用「可管理」檢查
-        cur.execute(f"SELECT {COLUMNS} FROM {FROM} WHERE a.course_id = %s ORDER BY a.created_at DESC, a.announcement_id DESC",
-                    (course_id,))
-        return {"announcements": cur.fetchall()}
+        return page(cur, "a.course_id = %(c)s", {"c": course_id}, limit, before)
 
 
 @router.post("/courses/{course_id}/announcements", status_code=201)

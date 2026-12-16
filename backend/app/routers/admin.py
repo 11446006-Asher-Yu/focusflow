@@ -16,7 +16,7 @@ from .. import youtube
 from ..config import settings
 from ..db import pool
 from ..deps import USER_PUBLIC_COLUMNS, require_roles
-from .announcements import COLUMNS as ANNOUNCEMENT_COLUMNS, FROM as ANNOUNCEMENT_FROM, AnnouncementIn, get_announcement
+from .announcements import AnnouncementIn, Before, Limit, get_announcement, page as announcement_page
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -169,9 +169,7 @@ def send_announcement(body: AnnouncementIn, user: Admin):
 
 
 @router.get("/announcements")
-def list_announcements(user: Admin):
-    """最近的全站公告。"""
+def list_announcements(user: Admin, limit: Limit = 20, before: Before = None):
+    """全站公告，新到舊分頁。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(f"""SELECT {ANNOUNCEMENT_COLUMNS} FROM {ANNOUNCEMENT_FROM}
-                        WHERE a.course_id IS NULL ORDER BY a.created_at DESC, a.announcement_id DESC LIMIT 20""")
-        return {"announcements": cur.fetchall()}
+        return announcement_page(cur, "a.course_id IS NULL", {}, limit, before)

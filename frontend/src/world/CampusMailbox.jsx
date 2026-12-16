@@ -3,7 +3,20 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { refreshCoins } from '../coins.js'
-import { fmtDateTime } from '../labels.js'
+import { fmtDateTime, fmtTime } from '../labels.js'
+import ClipPlayer from '../pages/ClipPlayer.jsx'
+import { recallCampus, rememberCampus } from './campusMemory.js'
+
+// 信箱狀態（看到哪一題、篩選、打到一半的內容）存在瀏覽器裡：離開地圖再回來可以接著做
+const memoryKey = (courseId) => `ff-campus-mailbox:${courseId}`
+const recallMail = (courseId) => recallCampus(memoryKey(courseId))
+const rememberMail = (courseId, changes) => rememberCampus(memoryKey(courseId), changes)
+function rememberDraft(courseId, field, key, text) {
+  const drafts = { ...(recallMail(courseId)[field] ?? {}) }
+  if (text) drafts[key] = text
+  else delete drafts[key]
+  rememberMail(courseId, { [field]: drafts })
+}
 
 const FILTERS = [['open', '待解決'], ['', '全部'], ['resolved', '已解決'], ['mine', '我問的']]
 
@@ -17,8 +30,13 @@ function StatusTag({ status }) {
 // initialQuestion：從地圖對話（阿棠邀請回答）進來時，直接打開那一題
 export default function CampusMailbox({ courseId, initialQuestion = null }) {
   const { user } = useAuth()
-  const [view, setView] = useState(() => initialQuestion ? { name: 'question', id: initialQuestion } : { name: 'list' })     // list | ask | question
-  const [filter, setFilter] = useState('open')
+  const [view, setView] = useState(() => {        // list | ask | question
+    if (initialQuestion) return { name: 'question', id: initialQuestion }
+    const saved = recallMail(courseId).view
+    return saved?.name === 'question' || saved?.name === 'ask' ? saved : { name: 'list' }
+  })
+  const [filter, setFilter] = useState(() => recallMail(courseId).filter ?? 'open')
+  useEffect(() => { rememberMail(courseId, { view, filter }) }, [courseId, view, filter])
   const [list, setList] = useState(null)
   const [message, setMessage] = useState(null)
 
@@ -32,11 +50,11 @@ export default function CampusMailbox({ courseId, initialQuestion = null }) {
   const manage = user?.role === 'teacher' ? `/teacher/courses/${courseId}/mailbox` : `/courses/${courseId}/mailbox`
 
   if (view.name === 'ask') {
-    return <AskForm courseId={courseId} onCancel={() => setView({ name: 'list' })}
+    return <AskForm courseId={courseId} onCancel={() => { rememberDraft(courseId, 'ask', 'new', ''); setView({ name: 'list' }) }}
       onDone={(id) => { setMessage({ text: '已送出問題，同學回答時你會收到通知。' }); load(); setView({ name: 'question', id }) }} />
   }
   if (view.name === 'question') {
-    return <QuestionView id={view.id} onBack={() => { setMessage(null); setView({ name: 'list' }); load() }} manage={manage}
+    return <QuestionView id={view.id} courseId={courseId} onBack={() => { setMessage(null); setView({ name: 'list' }); load() }} manage={manage}
       note={message} />
   }
 
@@ -72,17 +90,19 @@ export default function CampusMailbox({ courseId, initialQuestion = null }) {
 }
 
 function AskForm({ courseId, onCancel, onDone }) {
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const draft = recallMail(courseId).ask?.new ?? {}
+  const [title, setTitle] = useState(draft.title ?? '')
+  const [body, setBody] = useState(draft.body ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => { rememberDraft(courseId, 'ask', 'new', title || body ? { title, body } : '') }, [courseId, title, body])
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     const r = await api(`/api/courses/${courseId}/peer-questions`, { method: 'POST', body: { title, body } })
     setBusy(false)
-    if (r.ok) onDone(r.data.peer_question_id)
+    if (r.ok) { rememberDraft(courseId, 'ask', 'new', ''); onDone(r.data.peer_question_id) }
     else setError(errorMessage(r))
   }
   return (
@@ -101,9 +121,11 @@ function AskForm({ courseId, onCancel, onDone }) {
   )
 }
 
-function QuestionView({ id, onBack, manage, note }) {
+function QuestionView({ id, courseId, onBack, manage, note }) {
   const [q, setQ] = useState(null)
-  const [reply, setReply] = useState('')
+  const [reply, setReply] = useState(() => recallMail(courseId).replies?.[id] ?? '')
+  const [playing, setPlaying] = useState(false)      // 相關影片在信箱裡展開播放，不離開地圖
+  useEffect(() => { rememberDraft(courseId, 'replies', String(id), reply) }, [courseId, id, reply])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(note)
 
@@ -139,8 +161,16 @@ function QuestionView({ id, onBack, manage, note }) {
       <article className="mail-question">
         <h3>{q.title} <StatusTag status={q.status} /></h3>
         <span className="mail-meta">{q.mine ? '我' : q.asker_name}・{fmtDateTime(q.created_at)}
-          {q.video_id && <>・<Link to={`/videos/${q.video_id}?course=${q.course_id}${q.start_sec != null ? `&t=${Math.floor(q.start_sec)}` : ''}`}>{q.video_title}</Link></>}</span>
+          {q.video_id && <>・<button type="button" className="linkish mail-video-toggle" aria-expanded={playing}
+            onClick={() => setPlaying((on) => !on)}>
+            {playing ? '收起影片' : `▶ ${q.video_title}${q.start_sec != null ? ` · ${fmtTime(q.start_sec)}` : ''}`}</button></>}</span>
         <p>{q.body}</p>
+        {playing && q.video_id && (
+          <div className="mail-video">
+            <ClipPlayer key={`${q.video_id}:${q.start_sec ?? 0}`} videoId={q.video_id} courseId={q.course_id}
+              start={Number(q.start_sec) || 0} />
+          </div>
+        )}
       </article>
       {message && <p className={message.error ? 'mail-error' : 'mail-ok'} role="status">{message.text}</p>}
       <h4>{q.answers.length} 則回答</h4>

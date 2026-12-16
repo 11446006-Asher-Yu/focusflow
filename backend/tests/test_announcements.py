@@ -84,3 +84,25 @@ def test_delete_rules(client, two_courses):
     assert client.delete(f"/api/announcements/{aid}", headers=c["teacher"]).status_code == 404
     assert client.delete(f"/api/announcements/{site}", headers=c["admin"]).status_code == 200
     assert titles(client.get(f"/api/announcements?course_id={c['a']}", headers=c["student"])) == []
+
+
+def test_board_pages_older_announcements(client, sql, two_courses):
+    """公告欄分頁：limit 筆＋has_more，before 接著取更舊的；同一秒發的也不會漏或重複。"""
+    c = two_courses
+    for i in range(7):
+        post(client, c["a"], c["teacher"], f"公告{i}")
+    sql("UPDATE announcements SET created_at = now()")            # 全部同一時間：靠 announcement_id 排序
+    first = client.get(f"/api/announcements?course_id={c['a']}&limit=3", headers=c["student"]).json()
+    assert [a["title"] for a in first["announcements"]] == ["公告6", "公告5", "公告4"] and first["has_more"]
+    rest, last = [], first["announcements"][-1]["announcement_id"]
+    while True:
+        r = client.get(f"/api/announcements?course_id={c['a']}&limit=3&before={last}", headers=c["student"]).json()
+        rest += [a["title"] for a in r["announcements"]]
+        if not r["has_more"]:
+            break
+        last = r["announcements"][-1]["announcement_id"]
+    assert rest == ["公告3", "公告2", "公告1", "公告0"]
+    # 老師管理頁、管理員全站公告也分頁
+    m = client.get(f"/api/courses/{c['a']}/announcements?limit=5", headers=c["teacher"]).json()
+    assert len(m["announcements"]) == 5 and m["has_more"]
+    assert client.get("/api/admin/announcements", headers=c["admin"]).json() == {"announcements": [], "has_more": False}

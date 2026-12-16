@@ -364,7 +364,8 @@ function CourseWorld({ courseId, courses, selectedCourse, onSelectCourse, listEr
   useEffect(() => {
     if (!expanded) return
     function onEscape(event) {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.fullscreenElement) {
+      // 作品放大檢視（<dialog>）開著時，Esc 只關放大檢視
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.fullscreenElement && !document.querySelector('dialog.art-viewer[open]')) {
         setExpanded(false)
         fullscreenButton.current?.focus({ preventScroll: true })
       }
@@ -497,9 +498,11 @@ export function CampusLandingPage() {
 function WorldView({ courseId, visitKey, user, world, scene, line, expanded, focusOnEntry, switchCourse }) {
   const location = useLocation()
   const [active, setActive] = useState(null)
-  const [place, setPlace] = useState(null)
+  // 開著的地點視窗（交流信箱、公告欄…）記在瀏覽器裡：從視窗裡的連結離開地圖，回來時會重新打開
+  const [place, setPlace] = useState(() => CAMPUS_PLACES.find((point) => point.id === recallCampus(visitKey).openPlace) ?? null)
+  useEffect(() => { rememberCampus(visitKey, { openPlace: place?.id ?? null }) }, [visitKey, place])
   const [opened, setOpened] = useState([])
-  const [dialogueOpen, setDialogueOpen] = useState(focusOnEntry)
+  const [dialogueOpen, setDialogueOpen] = useState(() => focusOnEntry && !recallCampus(visitKey).openPlace)
   const [dialogueRequest, setDialogueRequest] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [placesOpen, setPlacesOpen] = useState(false)
@@ -584,7 +587,7 @@ function WorldView({ courseId, visitKey, user, world, scene, line, expanded, foc
   useEffect(() => {
     if (!place && !active && !dialogueOpen) return undefined
     function onEscape(event) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog.art-viewer[open]')) return
       event.preventDefault()
       if (story) setStory(null)
       else if (place) setPlace(null)

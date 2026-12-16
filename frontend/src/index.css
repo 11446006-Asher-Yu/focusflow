@@ -209,6 +209,11 @@ video.watch { width: 100%; max-height: 70vh; background: #000; border-radius: 10
 .meter > span { display: block; height: 100%; background: var(--primary); border-radius: 999px; transition: width .2s; }
 .meter.small { display: inline-block; width: 80px; vertical-align: middle; margin-right: 6px; }
 .list.compact > li { padding: 8px 14px; }
+/* 公告管理：標題列＋完整內容（老師課程公告、管理員全站公告共用） */
+.list > li.announce-item { display: block; }
+.announce-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.announce-head button { margin-left: auto; }
+.announce-content { margin: 6px 0 0; white-space: pre-wrap; line-height: 1.6; color: #334155; font-size: 14px; }
 .video-list li { display: flex; align-items: center; gap: 10px; }
 .badge.answered { background: #dcfce7; color: #15803d; }
 .badge.no_match { background: #fef9c3; color: #a16207; }
@@ -674,6 +679,16 @@ button.tool-tile:hover:not(:disabled) { background: #fff; }
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
 }
 
+/* 老師首頁：學生的提問清單（篩選、看更多） */
+.question-browser-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
+.question-browser-head h3 { margin: 0; }
+button.question-alert { padding: 5px 12px; border-radius: 999px; border: 1px solid #fde68a; background: #fef9c3; color: #92400e; font-size: 13px; font-weight: 600; }
+button.question-alert:hover:not(:disabled) { background: #fef08a; color: #78350f; }
+.question-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+.question-filters .segmented { min-width: min(100%, 340px); }
+label.question-course { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; color: #475569; }
+.question-course select { min-width: 12em; max-width: 100%; }
+.question-more { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 /* 老師首頁：學生最近的提問（可展開看 AI 回答） */
 .list.compact > li.recent-q { padding: 0; }
 .recent-q-head { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px;
