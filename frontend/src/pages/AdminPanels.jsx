@@ -5,6 +5,7 @@ import {
   COURSE_STATUS, FEEDBACK_CATEGORY, FEEDBACK_SEVERITY, FEEDBACK_STATUS, USAGE_EVENT, VIDEO_STATUS, fmtDateTime,
 } from '../labels.js'
 import { AuthImage } from './FeedbackPage.jsx'
+import AnnouncementsPanel from './AnnouncementsPanel.jsx'
 
 // ---------------------------------------------------------------- 全站統計、服務狀態、近期事件
 
@@ -93,64 +94,11 @@ export function OverviewPanel() {
   )
 }
 
-// ---------------------------------------------------------------- 系統公告
+// ---------------------------------------------------------------- 全站公告（公告欄）
 
 export function AnnouncementPanel() {
-  const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState(null)        // { ok, text }
-  const [list, setList] = useState([])
-
-  const load = useCallback(async () => {
-    const res = await api('/api/admin/announcements')
-    if (res.ok) setList(res.data.announcements)
-  }, [])
-  useEffect(() => { load() }, [load])
-
-  async function send(e) {
-    e.preventDefault()
-    if (!window.confirm(`確定要把「${title.trim()}」發給所有啟用中的學生？送出後無法收回。`)) return
-    setBusy(true)
-    setMsg(null)
-    const res = await api('/api/admin/announcements', { method: 'POST', body: { title, content } })
-    setBusy(false)
-    if (res.ok) {
-      setMsg({ ok: true, text: `已發送給 ${res.data.recipients} 位學生。` })
-      setTitle(''); setContent(''); load()
-    } else setMsg({ ok: false, text: errorMessage(res) })
-  }
-
-  return (
-    <section className="panel">
-      <h3>系統公告</h3>
-      <p className="muted small-inline">公告會成為每位啟用中學生的站內通知。</p>
-      <div className={list.length > 0 ? 'split-2 in-panel' : 'narrow-form'}>
-      <form className="form" onSubmit={send}>
-        <label>標題<input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label>內容
-          <textarea required maxLength={2000} rows={3} value={content} onChange={(e) => setContent(e.target.value)} />
-        </label>
-        <span className="muted small-inline">{content.length}／2000 字</span>
-        {msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
-        <div><button type="submit" disabled={busy || !title.trim() || !content.trim()}>{busy ? '發送中…' : '發送公告'}</button></div>
-      </form>
-      {list.length > 0 && (
-        <div>
-          <h4>最近的公告</h4>
-          <ul className="list compact">
-            {list.map((a) => (
-              <li key={`${a.sent_at}-${a.title}`}>
-                <strong>{a.title}</strong>
-                <span className="muted small-inline">{fmtDateTime(a.sent_at)}・{a.read_count}／{a.recipients} 人已讀</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      </div>
-    </section>
-  )
+  return <AnnouncementsPanel listUrl="/api/admin/announcements" postUrl="/api/admin/announcements" heading="全站公告"
+    hint="全站公告會貼在每一門課與公共校園的公告欄（不會另外發個人通知）。課程公告由各課老師在課程管理頁發布。" />
 }
 
 // ---------------------------------------------------------------- 使用者管理

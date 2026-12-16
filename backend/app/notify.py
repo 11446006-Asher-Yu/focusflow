@@ -3,7 +3,7 @@
 通知依收件人各自一筆，已讀以 read_at 記錄；同一事件用 dedupe_key 防止重複建立。
 目前兩種通知：
   video_completed：影片處理完成，通知上傳的教師，以及修課學生（手冊 FR-10）
-  announcement：管理員對所有啟用中的學生發送系統公告
+  announcement：舊的系統公告通知（028 起公告改放公告欄 announcements，不再建立這類通知；舊資料保留）
 另外，影片處理完成或失敗時可寄 Email 給 VIDEO_DONE_EMAILS 設定的地址（video_completed_email、video_failed_email）。
 """
 import logging
@@ -149,17 +149,6 @@ def video_failed_email(conn, video_id: int) -> int:
         "這封信由 FocusFlow 系統自動寄出，請勿直接回覆。\n"
     )
     return _send_all(video_id, subject, body, "failure")
-
-
-def announce(cur, admin_id: int, title: str, content: str) -> int:
-    """系統公告：為每位啟用中的學生各建立一則通知，回傳收件人數。"""
-    cur.execute(
-        """INSERT INTO notifications (recipient_id, type, title, content, created_by)
-           SELECT user_id, 'announcement', %s, %s, %s FROM users
-           WHERE role = 'student' AND is_active""",
-        (title, content, admin_id),
-    )
-    return cur.rowcount
 
 
 def teach_assignment(cur, assignment_id: int, remind: bool = False) -> int:

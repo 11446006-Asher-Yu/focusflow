@@ -152,11 +152,15 @@ def test_video_failed_email_sent_by_worker(course, monkeypatch, sql):
     assert sql("SELECT status, error_code FROM videos WHERE video_id = %s", (vid,)) == [("failed", "internal_error")]
 
 
-def test_notification_read_and_pagination(course, client, auth):
-    admin = auth("a@example.com", "admin")
+def notify_students(sql, title, type_="announcement"):
+    """替每位學生各建一則通知（028 起管理員公告不再建立通知，測試直接寫入）。"""
+    sql("""INSERT INTO notifications (recipient_id, type, title, content)
+           SELECT user_id, %s, %s, '內容' FROM users WHERE role = 'student'""", (type_, title))
+
+
+def test_notification_read_and_pagination(course, client, sql):
     for i in range(3):
-        r = client.post("/api/admin/announcements", json={"title": f"公告{i}", "content": "內容"}, headers=admin)
-        assert r.status_code == 201 and r.json()["recipients"] == 2          # 兩位啟用中的學生
+        notify_students(sql, f"公告{i}")
     s = course["student"]
     page1 = client.get("/api/notifications?limit=2", headers=s).json()
     assert [n["title"] for n in page1["notifications"]] == ["公告2", "公告1"] and page1["unread_count"] == 3
@@ -172,14 +176,13 @@ def test_notification_read_and_pagination(course, client, auth):
     assert client.get("/api/notifications/unread-count", headers=course["other"]).json()["unread_count"] == 3
     assert client.post("/api/notifications/read-all", headers=s).json()["updated"] == 2
     assert client.get("/api/notifications/unread-count", headers=s).json()["unread_count"] == 0
-    # 教師不會收到學生公告
+    # 教師沒有這些通知
     assert client.get("/api/notifications/unread-count", headers=course["teacher"]).json()["unread_count"] == 0
 
 
-def test_notifications_filter_by_type(course, client, auth, sql):
-    """校園公告欄只抓系統公告：其他通知再多，也不會把公告擠出清單。"""
-    admin = auth("a@example.com", "admin")
-    client.post("/api/admin/announcements", json={"title": "舊公告", "content": "內容"}, headers=admin)
+def test_notifications_filter_by_type(course, client, sql):
+    """依類型篩選：其他通知再多，也不會把指定類型擠出清單。"""
+    notify_students(sql, "舊公告")
     s = course["student"]
     mine = client.get("/api/notifications?limit=1", headers=s).json()["notifications"][0]["notification_id"]
     uid = sql("SELECT recipient_id FROM notifications WHERE notification_id = %s", (mine,))[0][0]
@@ -192,14 +195,16 @@ def test_notifications_filter_by_type(course, client, auth, sql):
     assert client.get("/api/notifications?type=bogus", headers=s).status_code == 422
 
 
-def test_announcement_rules(client, auth, course):
+def test_announcement_rules(client, auth, course, sql):
     admin = auth("a@example.com", "admin")
     assert client.post("/api/admin/announcements", json={"title": " ", "content": "x"}, headers=admin).status_code == 422
     assert client.post("/api/admin/announcements", json={"title": "t", "content": "x"},
                        headers=course["teacher"]).status_code == 403
-    client.post("/api/admin/announcements", json={"title": "停課通知", "content": "下週停課"}, headers=admin)
+    r = client.post("/api/admin/announcements", json={"title": "停課通知", "content": "下週停課"}, headers=admin)
+    assert r.status_code == 201 and r.json()["announcement"]["course_id"] is None
     a = client.get("/api/admin/announcements", headers=admin).json()["announcements"]
-    assert a[0]["title"] == "停課通知" and a[0]["recipients"] == 2 and a[0]["read_count"] == 0
+    assert a[0]["title"] == "停課通知" and a[0]["author_name"]
+    assert sql("SELECT count(*) FROM notifications")[0][0] == 0           # 公告不再建立個人通知
 
 
 # ---------------------------------------------------------------- 觀看紀錄與學生儀表板
@@ -306,9 +311,8 @@ def test_teacher_reads_ai_answer_of_own_course(course, client, sql, auth):
 
 
 def test_dismiss_notifications_keeps_rows_and_dedupe(course, client, auth, sql):
-    admin = auth("a@example.com", "admin")
     for i in range(3):
-        client.post("/api/admin/announcements", json={"title": f"公告{i}", "content": "內容"}, headers=admin)
+        notify_students(sql, f"公告{i}")
     s, other = course["student"], course["other"]
     ids = [n["notification_id"] for n in client.get("/api/notifications", headers=s).json()["notifications"]]
     # 刪一則未讀的：從清單消失、未讀數減少，資料列還在（標記刪除）

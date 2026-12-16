@@ -346,6 +346,17 @@ CREATE UNIQUE INDEX uq_notifications_dedupe
     ON notifications(recipient_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX idx_notifications_inbox ON notifications(recipient_id, read_at, created_at DESC);
 
+-- 公告欄（028）：course_id 有值＝課程公告（授課老師或管理員），NULL＝全站公告（管理員）；不另建個人通知
+CREATE TABLE announcements (
+    announcement_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course_id        BIGINT        REFERENCES courses(course_id) ON DELETE CASCADE,
+    author_id        BIGINT        REFERENCES users(user_id)     ON DELETE SET NULL,
+    title            VARCHAR(120)  NOT NULL,
+    content          VARCHAR(2000) NOT NULL,
+    created_at       TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_announcements_course ON announcements (course_id, created_at DESC);
+
 -- 使用紀錄（儀表板統計用；稽核歷史，刪除課程時保留）
 CREATE TABLE usage_logs (
     log_id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

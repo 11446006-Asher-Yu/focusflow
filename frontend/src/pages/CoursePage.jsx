@@ -16,6 +16,7 @@ import { PracticePanel } from './PracticePage.jsx'
 import { FileInput } from '../ui.jsx'
 import { CourseCoinsPanel } from './CoinsManage.jsx'
 import { PeerQuestionList } from './PeerPage.jsx'
+import AnnouncementsPanel from './AnnouncementsPanel.jsx'
 
 const MAX_MB = 500
 // 逐字稿來源（v0.15）：有字幕就直接用字幕，不做語音辨識
@@ -34,6 +35,7 @@ const TABS = [
   { key: 'quiz', label: '觀念測驗', area: 'quiz' },
   { key: 'teach', label: '教 AI 學弟' },
   { key: 'mailbox', label: '交流信箱' },
+  { key: 'announcements', label: '公告' },
   { key: 'coins', label: '學分幣' },
   { key: 'settings', label: '設定' },
 ]
@@ -187,6 +189,9 @@ export default function CoursePage() {
           <p className="muted small">學生在這門課互相提問與回答。點問題進去可以推薦好的回答（學生會拿到學分幣），也可以隱藏不當內容（已發的學分幣會扣回）。</p>
           <PeerQuestionList courseId={courseId} role="teacher" initialFilter="open" onError={setError} onLoaded={countOpen} />
         </section>}
+        {tab === 'announcements' && <AnnouncementsPanel listUrl={`/api/courses/${courseId}/announcements`}
+          postUrl={`/api/courses/${courseId}/announcements`} heading="課程公告"
+          hint="公告會貼在這門課的校園公告欄，修課學生走到公告欄就看得到（不會另外發個人通知）。全站公告也會一起顯示在公告欄。" />}
         {tab === 'coins' && <CourseCoinsPanel courseId={courseId} />}
 
         {tab === 'settings' && <div className="narrow-page">

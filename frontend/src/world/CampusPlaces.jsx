@@ -7,15 +7,17 @@ import CampusMailbox from './CampusMailbox.jsx'
 import './studio.css'
 
 const endpoints = {
-  notices: '/api/notifications?limit=50&type=announcement',   // 只抓系統公告，其他通知再多也不會把公告擠掉
   exhibit: '/api/campus/exhibition',
   studios: '/api/campus/neighbors',
 }
 
 // 交流信箱：選了某一門課就看那門課最新的待解決問題；「全部課程」或公共校園則列出可以進去的課
 const singleCourse = (courseId) => /^\d+$/.test(String(courseId ?? ''))
-function placeEndpoint(id) {
-  return id === 'mailbox' ? '/api/courses' : endpoints[id]
+// 公告欄：在某一門課裡＝這門課的公告＋全站公告；公共校園或「全部課程」＝自己所有課的公告＋全站公告
+function placeEndpoint(id, courseId) {
+  if (id === 'mailbox') return '/api/courses'
+  if (id === 'notices') return singleCourse(courseId) ? `/api/announcements?course_id=${courseId}` : '/api/announcements'
+  return endpoints[id]
 }
 
 function MailboxPreview({ data, courseId, questionId }) {
@@ -49,11 +51,14 @@ export function PlaceIcon({ name }) {
 }
 
 function NoticeList({ list }) {
-  if (!list.length) return <p>目前沒有新公告。</p>
+  if (!list.length) return <p>目前沒有公告。</p>
   return (
     <div className="campus-notices">
-      {list.map((item) => <article key={item.notification_id}>
+      {list.map((item) => <article key={item.announcement_id}>
         <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</time>
+        <span className={`campus-notice-scope${item.course_id ? '' : ' site'}`}>
+          {item.course_id ? item.course_title : '全站公告'}{item.author_name ? `・${item.author_name}` : ''}
+        </span>
         <h3>{item.title}</h3>
         <p>{item.content}</p>
       </article>)}
@@ -69,9 +74,9 @@ export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
     const window = ref.current
     if (!window.open) window.showModal()
     let current = true
-    api(placeEndpoint(place.id)).then((response) => { if (current) setResult(response) })
+    api(placeEndpoint(place.id, courseId)).then((response) => { if (current) setResult(response) })
     return () => { current = false }
-  }, [place.id])
+  }, [place.id, courseId])
 
   const data = result?.data
   const visitors = place.id === 'studios' ? data?.neighbors?.filter((person) => person.can_visit) : null
@@ -85,7 +90,7 @@ export default function CampusPlaces({ place, onClose, campusPath, courseId }) {
       {place.id === 'studios' && <Link className="campus-my-studio" to="/studio" state={{ campus: campusPath }}>進入我的工作室</Link>}
       {!result && <p role="status">載入中…</p>}
       {result && !result.ok && <p role="alert">{errorMessage(result)}</p>}
-      {result?.ok && place.id === 'notices' && <NoticeList list={data.notifications.filter((item) => item.type === 'announcement')} />}
+      {result?.ok && place.id === 'notices' && <NoticeList list={data.announcements} />}
       {result?.ok && place.id === 'exhibit' && <>
         <p className="campus-exhibit-date">{data.week.replaceAll('-', '/')} 起展出</p>
         {data.artwork.length ? <div className="studio-art-wall">

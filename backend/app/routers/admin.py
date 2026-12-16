@@ -3,7 +3,7 @@
 每個請求都經 require_roles("admin") 重新查詢帳號狀態，管理員被停用後下一個請求即失效。
   統計：全站使用者、課程、影片、提問數與近期事件，以及系統服務狀態
   使用者：搜尋、修改姓名／角色／啟用狀態（不能停用自己或拿掉自己的管理員身分）
-  公告：為每位啟用中的學生建立一則通知，回傳收件人數
+  全站公告：顯示在每個校園公告欄（028 起不再替每位學生建立通知；課程公告在 routers/announcements.py）
   問題回報的處理在 routers/feedback.py（/api/admin/feedback）
 """
 from typing import Annotated, Literal
@@ -12,10 +12,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field, field_validator
 
-from .. import notify, youtube
+from .. import youtube
 from ..config import settings
 from ..db import pool
 from ..deps import USER_PUBLIC_COLUMNS, require_roles
+from .announcements import COLUMNS as ANNOUNCEMENT_COLUMNS, FROM as ANNOUNCEMENT_FROM, AnnouncementIn, get_announcement
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -155,36 +156,22 @@ def update_user(user_id: int, body: UserPatch, user: Admin):
     return {"user": row}
 
 
-# ---------------------------------------------------------------- 系統公告
-
-class AnnouncementIn(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
-    content: str = Field(min_length=1, max_length=2000)
-
-    @field_validator("title", "content")
-    @classmethod
-    def strip(cls, v):
-        v = v.strip()
-        if not v:
-            raise ValueError("不可空白")
-        return v
-
+# ---------------------------------------------------------------- 全站公告（公告欄）
 
 @router.post("/announcements", status_code=201)
 def send_announcement(body: AnnouncementIn, user: Admin):
-    with pool.connection() as conn, conn.cursor() as cur:
-        n = notify.announce(cur, user["user_id"], body.title, body.content)
-    return {"recipients": n}
+    """發布全站公告：每個校園公告欄都會顯示（不建立個人通知）。刪除用 DELETE /api/announcements/{id}。"""
+    with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("""INSERT INTO announcements (course_id, author_id, title, content)
+                       VALUES (NULL, %s, %s, %s) RETURNING announcement_id""",
+                    (user["user_id"], body.title, body.content))
+        return {"announcement": get_announcement(cur, cur.fetchone()["announcement_id"])}
 
 
 @router.get("/announcements")
 def list_announcements(user: Admin):
-    """最近發過的公告（同一次發送合併成一筆）與已讀人數。"""
+    """最近的全站公告。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("""SELECT n.title, n.content, min(n.created_at) AS sent_at, count(*) AS recipients,
-                              count(n.read_at) AS read_count, max(u.name) AS sent_by
-                       FROM notifications n LEFT JOIN users u ON u.user_id = n.created_by
-                       WHERE n.type = 'announcement'
-                       GROUP BY n.title, n.content, n.created_by, date_trunc('second', n.created_at)
-                       ORDER BY sent_at DESC LIMIT 10""")
+        cur.execute(f"""SELECT {ANNOUNCEMENT_COLUMNS} FROM {ANNOUNCEMENT_FROM}
+                        WHERE a.course_id IS NULL ORDER BY a.created_at DESC, a.announcement_id DESC LIMIT 20""")
         return {"announcements": cur.fetchall()}

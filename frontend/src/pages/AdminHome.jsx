@@ -19,7 +19,7 @@ const UPLOAD_STATUS = { pending: '等待', uploading: '上傳中', uploaded: '�
 const TABS = [
   { key: 'overview', label: '全站概況', Panel: OverviewPanel },
   { key: 'feedback', label: '問題回報', Panel: FeedbackPanel },
-  { key: 'announcement', label: '系統公告', Panel: AnnouncementPanel },
+  { key: 'announcement', label: '全站公告', Panel: AnnouncementPanel },
   { key: 'users', label: '使用者', Panel: UsersPanel },
   { key: 'coins', label: '學分幣', Panel: AdminCoinsPanel },
   { key: 'comments', label: '展覽留言', Panel: AdminComments },
