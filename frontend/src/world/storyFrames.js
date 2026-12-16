@@ -197,10 +197,10 @@ export function storySheet(motion, clip, outfit, preferNative = false) {
 export const IDLE_BREATH = .012
 export const idleBreath = (frame) => 1 + IDLE_BREATH * Math.sin(2 * Math.PI * (frame % STORY_FRAMES) / STORY_FRAMES)
 
-export function paintStoryFrame(context, sheet, frame) {
+export function paintStoryFrame(context, sheet, frame, options) {
   if (sheet.paint) {
     resizeFrame(context, sheet.width, sheet.height)
-    sheet.paint(context, frame)
+    sheet.paint(context, frame, options)
     return
   }
   if (sheet.crop) {

@@ -1,13 +1,15 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import StoryActor from './StoryActor.jsx'
+import { storySheet } from './storyFrames.js'
 import CampusPresence from './CampusPresence.jsx'
 import TouchJoystick from './TouchJoystick.jsx'
 import { PlaceIcon } from './CampusPlaces.jsx'
 import { CAMPUS_PLACES } from './campusPlaces.js'
 import campusMap from './maps/campus-v2.png'
 import MapForeground from './MapForeground.jsx'
-import { CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
+import { CAMPUS_ASPECT, CAMPUS_FOREGROUND, groundDepth } from './campusGeometry.js'
+import { academyDistance } from './academyGait.js'
 import {
   advanceTo, avatarSpanOnMap, clampZoom, DEFAULT_PACE, fitMapCamera, groundScale, keepPersonalSpace, movementKey,
   nearbyScene, pointOnMap, residentMayStep, residentPose, routeTo, spawnAt, walk, walkable, walkToward,
@@ -131,6 +133,7 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const route = useRef([])
   const placeOnArrival = useRef(null)
   const motion = useRef(false)
+  const stride = useRef(0)
   const lastSaved = useRef(0)
   const viewport = useRef(null)
   const plane = useRef(null)
@@ -152,6 +155,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
   const camera = overview && size ? fitMapCamera(position, size, true) : followCamera
   const followWidth = followCamera?.width
   const actorWidth = size?.actorWidth
+  const academy = cast.player.outfit?.style === 'academy'
+  const outfit = cast.player.outfit
   const signs = useRef({})
   const [signWidths, setSignWidths] = useState({})
   useLayoutEffect(() => {      // 招牌維持螢幕尺寸；縮放後重新量測，避免放大按鈕被邊緣切掉。
@@ -191,6 +196,18 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
 
   const updatePosition = useCallback((next) => {
     const moving = next.x !== player.current.x || next.y !== player.current.y
+    if (moving && academy) {
+      if (!storySheet('player', `walk-${next.facing}`, outfit, true).ready
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (motion.current) {
+          motion.current = false
+          setWalking(false)
+        }
+        return false
+      }
+      const span = avatarSpanOnMap(followWidth, actorWidth, next.y)
+      stride.current += academyDistance(player.current, next, span, 1 / CAMPUS_ASPECT)
+    }
     if (moving || next.facing !== player.current.facing) {
       player.current = next
       setPosition(next)
@@ -203,7 +220,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
       motion.current = moving
       setWalking(moving)
     }
-  }, [visitKey, scene.id])
+    return true
+  }, [visitKey, scene.id, academy, outfit, followWidth, actorWidth])
 
   const start = useCallback((id, direction) => {
     if (held.current.has(id)) return
@@ -351,8 +369,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         const stuck = tried && next.x === player.current.x && next.y === player.current.y
         const blocked = meeting ? next !== step : stuck
         if (blocked) route.current = [target]
-        updatePosition(next)
-        if (blocked || (next.x === target.x && next.y === target.y)) {
+        const updated = updatePosition(next)
+        if (updated && (blocked || (next.x === target.x && next.y === target.y))) {
           route.current.shift()
           if (!route.current.length) {
             setDestination(null)
@@ -429,7 +447,8 @@ export default function CampusMap({ scene, cast, sceneLink, visitKey, expanded, 
         <ResidentAvatars followWidth={followWidth} actorWidth={actorWidth} nearbyId={interaction?.id} player={player} storyMarks={storyMarks} />
         <span className="world-player-marker" ref={playerMarker} data-facing={position.facing} data-walking={walking} data-pace={pace}
           style={markerStyle(position)} aria-hidden="true">
-          <StoryActor motion="player" facing={position.facing} walking={walking} outfit={cast.player.outfit} preloadWalks nativeWalk />
+          <StoryActor motion="player" facing={position.facing} walking={walking}
+            outfit={cast.player.outfit} travel={stride} preloadWalks nativeWalk />
         </span>
         <MapForeground picture={campusMap} layers={CAMPUS_FOREGROUND} depthScale={10} />
         </div>

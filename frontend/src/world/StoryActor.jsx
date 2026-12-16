@@ -1,19 +1,21 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { DIRECTIONS_DRAWN, FRAME_HEIGHT, FRAME_WIDTH, SIGNATURE, STORY_FRAMES, previewClip, storyFrame } from './storyMotion.js'
 import { paintStoryFrame, preloadNativeWalks, storySheet } from './storyFrames.js'
+import { academyEase, academyFrame, academyPhase } from './academyGait.js'
 import './story-actor.css'
 
 const GLANCE_PERIOD = 8 * STORY_FRAMES
 
 export default function StoryActor({
   motion, facing = 'down', walking = false, action = 'rest', cue, outfit, previewFrame, preloadWalks = false,
-  nativeWalk = false,
+  nativeWalk = false, travel,
 }) {
   const canvas = useRef(null)
   const isPreview = previewFrame !== undefined
   const nativePlayer = nativeWalk && motion === 'player'
+  const academy = nativePlayer && outfit?.style === 'academy'
   const requestedClip = previewClip(facing, walking, action)
-  const currentPose = useEffectEvent(() => ({ facing, walking, action, cue, outfit }))
+  const currentPose = useEffectEvent(() => ({ facing, walking, action, cue, outfit, distance: travel?.current }))
   const startWalk = useEffectEvent(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const sheet = storySheet(motion, `walk-${facing}`, outfit, nativeWalk)
@@ -22,8 +24,8 @@ export default function StoryActor({
   })
 
   useLayoutEffect(() => {
-    if (motion === 'player' && walking && !isPreview) startWalk()
-  }, [motion, walking, facing, isPreview])
+    if (motion === 'player' && walking && !isPreview && !academy) startWalk()
+  }, [motion, walking, facing, isPreview, academy])
 
   useEffect(() => {
     if (!isPreview) return
@@ -53,6 +55,11 @@ export default function StoryActor({
     let actionStart
     let staticSheet
     let staticFacing
+    let gaitIndex = 6
+    let gaitWeight = 0
+    let settleFrom = 0
+    let settleStart = 0
+    let turnStart = -10
 
     if (preloadWalks && !reduce.matches) {
       const { facing: initialFacing, outfit: initialOutfit } = currentPose()
@@ -82,6 +89,31 @@ export default function StoryActor({
       }
 
       staticSheet = undefined
+      if (academy) {
+        if (pose.walking) {
+          if (!previousPose?.walking) {
+            walkStart = frame
+            settleFrom = gaitWeight
+          } else if (pose.facing !== previousPose.facing) turnStart = frame
+          const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit, true)
+          if (stride.ready) {
+            sheet = stride
+            gaitIndex = pose.distance === undefined
+              ? (frame - walkStart + 6) % STORY_FRAMES
+              : academyFrame(academyPhase(pose.distance))
+            const turn = .68 + .32 * academyEase(frame - turnStart, 4)
+            gaitWeight = (settleFrom + (1 - settleFrom) * academyEase(frame - walkStart + 1)) * turn
+          }
+        } else {
+          if (previousPose?.walking) {
+            settleStart = frame
+            settleFrom = gaitWeight
+          }
+          gaitWeight = settleFrom * (1 - academyEase(frame - settleStart + 1))
+        }
+        if (sheet.ready) paintStoryFrame(context, sheet, gaitIndex, { weight: gaitWeight, idleFrame: frame })
+        return
+      }
       if (pose.walking) {
         const stride = storySheet(motion, `walk-${pose.facing}`, pose.outfit, nativePlayer)
         if (stride.ready) {
@@ -120,7 +152,7 @@ export default function StoryActor({
       const frame = storyFrame(now - start)
       if (frame !== previousFrame) {
         const pose = currentPose()
-        if (pose.walking && (!previousPose?.walking || pose.facing !== previousPose.facing)) walkStart = frame
+        if (!academy && pose.walking && (!previousPose?.walking || pose.facing !== previousPose.facing)) walkStart = frame
         const changed = !previousPose || pose.facing !== previousPose.facing || pose.walking !== previousPose.walking ||
           pose.action !== previousPose.action || pose.cue !== previousPose.cue || pose.outfit !== previousPose.outfit
         if (changed) {
@@ -136,7 +168,7 @@ export default function StoryActor({
 
     request = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(request)
-  }, [isPreview, motion, preloadWalks, nativeWalk, nativePlayer])
+  }, [isPreview, motion, preloadWalks, nativeWalk, nativePlayer, academy])
 
   return (
     <span className="character-figure story-actor" aria-hidden="true"
