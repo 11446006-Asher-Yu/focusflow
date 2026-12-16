@@ -148,6 +148,16 @@ def ready(cur) -> bool:
 
 # ---------------------------------------------------------------- 上傳
 
+def _google_reason(r: httpx.Response) -> str | None:
+    """Google API 錯誤回應裡的 reason（例如 uploadLimitExceeded、quotaExceeded）；讀不到就回傳 None。"""
+    try:
+        err = r.json().get("error") or {}
+        reason = (err.get("errors") or [{}])[0].get("reason") or err.get("status")
+    except (ValueError, AttributeError, IndexError):
+        return None
+    return str(reason)[:60] if reason else None
+
+
 def upload(path: Path, title: str, refresh_token: str, client: httpx.Client) -> UploadResult:
     """可續傳上傳（resumable）：先建立工作階段，再一次送出整個檔案。"""
     if not path.is_file():
@@ -166,9 +176,17 @@ def upload(path: Path, title: str, refresh_token: str, client: httpx.Client) -> 
     except httpx.HTTPError:
         raise YouTubeError("youtube_unreachable", "無法連線到 YouTube", retryable=True) from None
     if r.status_code != 200 or not r.headers.get("location"):
-        quota = r.status_code == 403 and "quota" in r.text.lower()
+        reason = _google_reason(r)
+        log.warning("youtube: create upload rejected: HTTP %s reason=%s", r.status_code, reason or "-")
+        if reason == "uploadLimitExceeded":
+            raise YouTubeError("youtube_upload_limit",
+                               "這個 YouTube 頻道的上傳次數已達上限（uploadLimitExceeded），請過一段時間再重試",
+                               retryable=True)
+        quota = r.status_code == 403 and (reason in ("quotaExceeded", "dailyLimitExceeded")
+                                          or "quota" in r.text.lower())
         raise YouTubeError("youtube_quota_exceeded" if quota else "youtube_rejected",
-                           "今天的 YouTube 上傳額度已用完" if quota else f"YouTube 拒絕建立上傳（HTTP {r.status_code}）",
+                           "今天的 YouTube 上傳額度已用完" if quota
+                           else f"YouTube 拒絕建立上傳（HTTP {r.status_code}{'：' + reason if reason else ''}）",
                            retryable=True)
 
     # 從這裡開始影片內容會送出：任何失敗都可能已在 YouTube 上建立影片，不自動重試

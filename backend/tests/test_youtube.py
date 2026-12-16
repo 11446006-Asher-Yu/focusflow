@@ -39,13 +39,17 @@ def connect_channel(sql):
     sql("INSERT INTO youtube_credentials (refresh_token, channel_id, channel_title) VALUES ('rt-1', 'UC1', '測試頻道')")
 
 
-def mock_google(put_status=200, init_status=200, token_status=200, put_error=False, privacy="unlisted", seen=None):
+def mock_google(put_status=200, init_status=200, token_status=200, put_error=False, privacy="unlisted", seen=None,
+                init_reason=None):
     def handler(request: httpx.Request):
         if seen is not None:
             seen.append(request)
         if request.url.host == "oauth2.googleapis.com":
             return httpx.Response(token_status, json={"access_token": "at-1"} if token_status == 200 else {})
         if request.method == "POST" and request.url.path == "/upload/youtube/v3/videos":
+            if init_status != 200 and init_reason:
+                return httpx.Response(init_status, json={"error": {"code": init_status,
+                                                                   "errors": [{"reason": init_reason}]}})
             if init_status != 200:
                 return httpx.Response(init_status, text="error")
             return httpx.Response(200, headers={"location": "https://upload.example/session/1"})
@@ -91,6 +95,8 @@ def test_enqueue_disabled(sql, video):
 @pytest.mark.parametrize("kw,code,retryable", [
     ({"token_status": 400}, "youtube_auth_invalid", True),
     ({"init_status": 500}, "youtube_rejected", True),
+    ({"init_status": 400, "init_reason": "uploadLimitExceeded"}, "youtube_upload_limit", True),
+    ({"init_status": 403, "init_reason": "quotaExceeded"}, "youtube_quota_exceeded", True),
     ({"put_error": True}, "youtube_upload_interrupted", False),            # 影片可能已送出
     ({"put_status": 500}, "youtube_upload_failed", False),
 ])
@@ -220,3 +226,12 @@ def test_ready_endpoint(client, yt, sql, auth):
     assert client.get("/api/youtube/ready", headers=teacher).json() == {"ready": False}     # 尚未連線
     connect_channel(sql)
     assert client.get("/api/youtube/ready", headers=teacher).json() == {"ready": True}
+
+
+def test_rejected_message_keeps_reason(yt, sql, video):
+    connect_channel(sql)
+    with psycopg.connect(settings.database_url, autocommit=True) as conn, conn.cursor() as cur:
+        youtube.enqueue(cur, video["vid"])
+        youtube.run_one(conn, youtube.claim(conn), mock_google(init_status=400, init_reason="invalidTitle"))
+    assert sql("SELECT error_code, last_error FROM youtube_uploads")[0] == (
+        "youtube_rejected", "YouTube 拒絕建立上傳（HTTP 400：invalidTitle）")
