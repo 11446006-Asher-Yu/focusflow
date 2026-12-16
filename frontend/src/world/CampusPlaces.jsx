@@ -7,7 +7,7 @@ import CampusMailbox from './CampusMailbox.jsx'
 import './studio.css'
 
 const endpoints = {
-  notices: '/api/notifications?limit=50',
+  notices: '/api/notifications?limit=50&type=announcement',   // 只抓系統公告，其他通知再多也不會把公告擠掉
   exhibit: '/api/campus/exhibition',
   studios: '/api/campus/neighbors',
 }

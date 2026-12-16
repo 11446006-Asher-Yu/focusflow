@@ -176,6 +176,22 @@ def test_notification_read_and_pagination(course, client, auth):
     assert client.get("/api/notifications/unread-count", headers=course["teacher"]).json()["unread_count"] == 0
 
 
+def test_notifications_filter_by_type(course, client, auth, sql):
+    """校園公告欄只抓系統公告：其他通知再多，也不會把公告擠出清單。"""
+    admin = auth("a@example.com", "admin")
+    client.post("/api/admin/announcements", json={"title": "舊公告", "content": "內容"}, headers=admin)
+    s = course["student"]
+    mine = client.get("/api/notifications?limit=1", headers=s).json()["notifications"][0]["notification_id"]
+    uid = sql("SELECT recipient_id FROM notifications WHERE notification_id = %s", (mine,))[0][0]
+    for i in range(3):
+        sql("INSERT INTO notifications (recipient_id, type, title, content) VALUES (%s, 'coins', %s, 'x')", (uid, f"幣{i}"))
+    assert [n["title"] for n in client.get("/api/notifications?limit=2", headers=s).json()["notifications"]] == ["幣2", "幣1"]
+    r = client.get("/api/notifications?limit=2&type=announcement", headers=s).json()
+    assert [n["title"] for n in r["notifications"]] == ["舊公告"] and r["next_cursor"] is None
+    assert r["unread_count"] == 4                                                       # 未讀數仍算全部
+    assert client.get("/api/notifications?type=bogus", headers=s).status_code == 422
+
+
 def test_announcement_rules(client, auth, course):
     admin = auth("a@example.com", "admin")
     assert client.post("/api/admin/announcements", json={"title": " ", "content": "x"}, headers=admin).status_code == 422

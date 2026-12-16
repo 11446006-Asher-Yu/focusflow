@@ -1,5 +1,5 @@
 """站內通知中心（手冊 FR-18、圖 6-1-15）：只查本人的通知、游標分頁、未讀數、標記單筆或全部已讀、刪除（標記刪除，v0.21）。"""
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from psycopg.rows import dict_row
@@ -20,14 +20,18 @@ def _unread(cur, user_id: int) -> int:
 @router.get("")
 def list_notifications(user: CurrentUser,
                        cursor: Annotated[int | None, Query(gt=0)] = None,
-                       limit: Annotated[int, Query(ge=1, le=50)] = 20):
-    """cursor 是上一頁最後一則的 notification_id（新到舊）。"""
+                       limit: Annotated[int, Query(ge=1, le=50)] = 20,
+                       type: Literal["video_completed", "announcement", "teach_assignment", "coins", "peer",
+                                     "exhibit", "shop"] | None = None):
+    """cursor 是上一頁最後一則的 notification_id（新到舊）。
+    type：只列出這一類（校園公告欄只要系統公告）；未讀數仍是全部通知的未讀數。"""
     with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             f"""SELECT {COLUMNS} FROM notifications
                 WHERE recipient_id = %(u)s AND dismissed_at IS NULL AND (%(c)s::bigint IS NULL OR notification_id < %(c)s)
+                  AND (%(t)s::text IS NULL OR type = %(t)s)
                 ORDER BY notification_id DESC LIMIT %(n)s""",
-            {"u": user["user_id"], "c": cursor, "n": limit + 1},
+            {"u": user["user_id"], "c": cursor, "t": type, "n": limit + 1},
         )
         rows = cur.fetchall()
         more = len(rows) > limit
