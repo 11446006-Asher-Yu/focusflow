@@ -23,3 +23,6 @@ storage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# 期末展示腳本（只留在本機，不上 GitHub）
+docs/demo/rehearsal.md

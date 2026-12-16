@@ -19,7 +19,7 @@
 | [docs/currency-plan.md](docs/currency-plan.md) | 學分幣（貨幣系統）規劃：帳本、獎勵規則、商店 |
 | [docs/requirements.md](docs/requirements.md) | 手冊 FR-01～FR-23 逐項完成狀態、與手冊不同之處、未拍板項目 |
 | [docs/deployment.md](docs/deployment.md) | 正式環境架構、部署流程、環境變數 |
-| [docs/demo/](docs/demo/) | 期末展示用 QR code、一頁說明、展示腳本與演練清單 |
+| [docs/demo/](docs/demo/) | 期末展示用 QR code、一頁說明 |
 
 ## 完成範圍
 
