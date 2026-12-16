@@ -1,4 +1,5 @@
 import StoryActor from '../world/StoryActor.jsx'
+import AcademyPreview from './AcademyPreview.jsx'
 import {
   ACADEMY_ANIMATION, CLASSIC_ANIMATION, COAT_COLORS, HAIR_COLORS,
 } from '../world/animationAppearance.js'
@@ -9,18 +10,23 @@ const COAT_SWATCH = { indigo: '#3d4b7c', moss: '#5f7d4c', plum: '#7b4a6c' }
 const HAIR_SWATCH = { auburn: '#8d4a2e', cocoa: '#5b3b2b' }
 
 const STYLES = [
-  { look: CLASSIC_ANIMATION, title: '原版短髮', note: '俐落短髮與工作背心' },
+  { look: CLASSIC_ANIMATION, title: '原版短髮', note: '俐落短髮與橄欖色外套' },
   { look: ACADEMY_ANIMATION, title: '學院長髮', note: '長髮、寬袖外套，可加帽子眼鏡' },
 ]
 
-// 大預覽：校園地圖上實際的樣子（會自己眨眼、擺動）
+function FittingPreview({ outfit, still = false }) {
+  return outfit.style === 'academy'
+    ? <AcademyPreview outfit={outfit} />
+    : <StoryActor motion="player" outfit={outfit} nativeWalk previewFrame={still ? 0 : undefined} />
+}
+
 export function AnimationStage({ outfit }) {
   return (
     <section className="me-preview" aria-label="人物預覽">
       <div className="me-stage">
-        <StoryActor motion="player" outfit={outfit} />
+        <FittingPreview outfit={outfit} />
       </div>
-      <p className="me-preview-note">這是你在校園地圖上的樣子</p>
+      <p className="me-preview-note">目前的造型預覽</p>
     </section>
   )
 }
@@ -49,7 +55,7 @@ export function AnimationOptions({ outfit, onChange, busy }) {
         {STYLES.map(({ look, title, note }) => (
           <button key={look.style} type="button" role="radio" aria-checked={outfit.style === look.style}
             className="me-style" onClick={() => onChange(outfit.style === look.style ? outfit : look)}>
-            <span className="me-style-figure"><StoryActor motion="player" outfit={look} previewFrame={0} /></span>
+            <span className="me-style-figure"><FittingPreview outfit={look} still /></span>
             <strong>{title}</strong>
             <small>{note}</small>
           </button>

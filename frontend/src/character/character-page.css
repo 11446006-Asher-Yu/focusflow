@@ -23,8 +23,18 @@
 }
 .me-stage::after { content: ""; position: absolute; bottom: 30px; left: 50%; width: 92px; height: 14px; border-radius: 50%; background: #3d55402a; transform: translateX(-50%); }
 .me-stage .story-actor { position: relative; z-index: 1; }
-/* 原始圖格 120×150，放大不超過約 1.3 倍以免糊 */
 .me-stage .story-actor { display: block; width: 150px; }
+.me-stage .me-academy-preview canvas {
+  animation: me-preview-breathe 1.4s ease-in-out infinite alternate;
+  transform-origin: center 97%;
+}
+@keyframes me-preview-breathe {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(1.016); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .me-stage .me-academy-preview canvas { animation: none; }
+}
 .me-preview-note { margin: 0; padding: 11px 16px; border-top: 1px solid var(--me-line); font-size: 14px; color: #5d6f66; text-align: center; }
 
 .atelier-controls { display: grid; gap: 18px; padding: 18px; }
