@@ -1,0 +1,1192 @@
+{
+  "schemaVersion": 1,
+  "scope": "Side-profile proportion guides for all current FocusFlow story characters and the two player movement looks.",
+  "coordinateSystems": {
+    "profilePX": {
+      "origin": "top-left of 200 by 516 profile plate",
+      "x": "right",
+      "y": "down",
+      "hairTopY": 28,
+      "groundY": 486
+    },
+    "atlasPX": {
+      "origin": "top-left of original file",
+      "x": "right",
+      "y": "down"
+    },
+    "relativeToHeight": {
+      "origin": "near ankle projected onto ground",
+      "x": "right",
+      "y": "up",
+      "scale": "100 units from furthest visible hair point to ground; excludes optional headwear"
+    }
+  },
+  "note": "Near-side joints are visual estimates based on authored sprites. Keep lengths fixed in the rig per character. Ratios are not medical or body measurements. Use another direction to author the far-side limb and rotations.",
+  "characters": [
+    {
+      "id": "classic",
+      "name": "玩家・原版短髮",
+      "facing": "right",
+      "footwear": "短靴",
+      "source": {
+        "asset": "frontend/src/world/actors/player-idle.png",
+        "atlasCrop": {
+          "left": 746,
+          "top": 16,
+          "width": 183,
+          "height": 575
+        },
+        "trimWithinCrop": {
+          "left": 6,
+          "top": 7,
+          "width": 170,
+          "height": 561
+        },
+        "scaleX": 0.8176470588235294,
+        "scaleY": 0.8163992869875223,
+        "displayOffset": {
+          "left": 31,
+          "top": 28
+        },
+        "sourceFrameHeight": 561
+      },
+      "landmarks": {
+        "hairTop": {
+          "label": "髮頂",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            105,
+            28
+          ],
+          "atlasPX": [
+            842.5,
+            23
+          ],
+          "relativeToHeight": [
+            4.15,
+            100
+          ]
+        },
+        "crown": {
+          "label": "估測顱頂",
+          "confidence": "沿顱骨估測",
+          "profilePX": [
+            104,
+            60
+          ],
+          "atlasPX": [
+            841.28,
+            62.2
+          ],
+          "relativeToHeight": [
+            3.93,
+            93.01
+          ]
+        },
+        "chin": {
+          "label": "下巴",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            133,
+            149
+          ],
+          "atlasPX": [
+            876.75,
+            171.21
+          ],
+          "relativeToHeight": [
+            10.26,
+            73.58
+          ]
+        },
+        "shoulder": {
+          "label": "肩",
+          "confidence": "衣下推定",
+          "profilePX": [
+            102,
+            197
+          ],
+          "atlasPX": [
+            838.83,
+            230.01
+          ],
+          "relativeToHeight": [
+            3.49,
+            63.1
+          ]
+        },
+        "elbow": {
+          "label": "肘",
+          "confidence": "依袖形推定",
+          "profilePX": [
+            100,
+            254
+          ],
+          "atlasPX": [
+            836.39,
+            299.83
+          ],
+          "relativeToHeight": [
+            3.06,
+            50.66
+          ]
+        },
+        "wrist": {
+          "label": "腕",
+          "confidence": "依袖口與手部推定",
+          "profilePX": [
+            102,
+            301
+          ],
+          "atlasPX": [
+            838.83,
+            357.4
+          ],
+          "relativeToHeight": [
+            3.49,
+            40.39
+          ]
+        },
+        "hip": {
+          "label": "髖",
+          "confidence": "衣下推定",
+          "profilePX": [
+            103,
+            318
+          ],
+          "atlasPX": [
+            840.06,
+            378.22
+          ],
+          "relativeToHeight": [
+            3.71,
+            36.68
+          ]
+        },
+        "knee": {
+          "label": "膝",
+          "confidence": "依褲腿與側走圖推定",
+          "profilePX": [
+            89,
+            383
+          ],
+          "atlasPX": [
+            822.94,
+            457.84
+          ],
+          "relativeToHeight": [
+            0.66,
+            22.49
+          ]
+        },
+        "ankle": {
+          "label": "踝",
+          "confidence": "依鞋口推定",
+          "profilePX": [
+            86,
+            452
+          ],
+          "atlasPX": [
+            819.27,
+            542.35
+          ],
+          "relativeToHeight": [
+            0,
+            7.42
+          ]
+        },
+        "soleTop": {
+          "label": "鞋底上緣",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            100,
+            476
+          ],
+          "atlasPX": [
+            836.39,
+            571.75
+          ],
+          "relativeToHeight": [
+            3.06,
+            2.18
+          ]
+        },
+        "soleBottom": {
+          "label": "鞋底接地線",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            100,
+            486
+          ],
+          "atlasPX": [
+            836.39,
+            584
+          ],
+          "relativeToHeight": [
+            3.06,
+            0
+          ]
+        }
+      },
+      "measurements": {
+        "shoulderToHip": {
+          "label": "肩到髖",
+          "percentOfVisibleHeight": 26.42,
+          "sourcePX": 148.22
+        },
+        "thigh": {
+          "label": "髖到膝",
+          "percentOfVisibleHeight": 14.52,
+          "sourcePX": 81.44
+        },
+        "shin": {
+          "label": "膝到踝",
+          "percentOfVisibleHeight": 15.08,
+          "sourcePX": 84.59
+        },
+        "footwearDepth": {
+          "label": "踝到地面",
+          "percentOfVisibleHeight": 7.42,
+          "sourcePX": 41.65
+        },
+        "soleThickness": {
+          "label": "鞋底厚度",
+          "percentOfVisibleHeight": 2.18,
+          "sourcePX": 12.25
+        }
+      }
+    },
+    {
+      "id": "academy",
+      "name": "玩家・院長造型",
+      "facing": "right",
+      "footwear": "短靴",
+      "source": {
+        "asset": "frontend/src/world/actors/academy-sequences/academy-rest-right.webp",
+        "atlasCrop": {
+          "left": 0,
+          "top": 0,
+          "width": 480,
+          "height": 600
+        },
+        "trimWithinCrop": {
+          "left": 159,
+          "top": 58,
+          "width": 141,
+          "height": 526
+        },
+        "scaleX": 0.8723404255319149,
+        "scaleY": 0.870722433460076,
+        "displayOffset": {
+          "left": 39,
+          "top": 28
+        },
+        "sourceFrameHeight": 526
+      },
+      "landmarks": {
+        "hairTop": {
+          "label": "髮頂",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            118,
+            28
+          ],
+          "atlasPX": [
+            249.56,
+            58
+          ],
+          "relativeToHeight": [
+            2.18,
+            100
+          ]
+        },
+        "crown": {
+          "label": "估測顱頂",
+          "confidence": "沿顱骨估測",
+          "profilePX": [
+            117,
+            47
+          ],
+          "atlasPX": [
+            248.41,
+            79.82
+          ],
+          "relativeToHeight": [
+            1.97,
+            95.85
+          ]
+        },
+        "chin": {
+          "label": "下巴",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            147,
+            111
+          ],
+          "atlasPX": [
+            282.8,
+            153.32
+          ],
+          "relativeToHeight": [
+            8.52,
+            81.88
+          ]
+        },
+        "shoulder": {
+          "label": "肩",
+          "confidence": "衣下推定",
+          "profilePX": [
+            116,
+            145
+          ],
+          "atlasPX": [
+            247.27,
+            192.37
+          ],
+          "relativeToHeight": [
+            1.75,
+            74.45
+          ]
+        },
+        "elbow": {
+          "label": "肘",
+          "confidence": "依袖形推定",
+          "profilePX": [
+            114,
+            220
+          ],
+          "atlasPX": [
+            244.98,
+            278.51
+          ],
+          "relativeToHeight": [
+            1.31,
+            58.08
+          ]
+        },
+        "wrist": {
+          "label": "腕",
+          "confidence": "依袖口與手部推定",
+          "profilePX": [
+            119,
+            267
+          ],
+          "atlasPX": [
+            250.71,
+            332.48
+          ],
+          "relativeToHeight": [
+            2.4,
+            47.82
+          ]
+        },
+        "hip": {
+          "label": "髖",
+          "confidence": "衣下推定",
+          "profilePX": [
+            111,
+            288
+          ],
+          "atlasPX": [
+            241.54,
+            356.6
+          ],
+          "relativeToHeight": [
+            0.66,
+            43.23
+          ]
+        },
+        "knee": {
+          "label": "膝",
+          "confidence": "依褲腿與側走圖推定",
+          "profilePX": [
+            103,
+            362
+          ],
+          "atlasPX": [
+            232.37,
+            441.59
+          ],
+          "relativeToHeight": [
+            -1.09,
+            27.07
+          ]
+        },
+        "ankle": {
+          "label": "踝",
+          "confidence": "依鞋口推定",
+          "profilePX": [
+            108,
+            447
+          ],
+          "atlasPX": [
+            238.1,
+            539.21
+          ],
+          "relativeToHeight": [
+            0,
+            8.52
+          ]
+        },
+        "soleTop": {
+          "label": "鞋底上緣",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            126,
+            476
+          ],
+          "atlasPX": [
+            258.73,
+            572.52
+          ],
+          "relativeToHeight": [
+            3.93,
+            2.18
+          ]
+        },
+        "soleBottom": {
+          "label": "鞋底接地線",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            126,
+            486
+          ],
+          "atlasPX": [
+            258.73,
+            584
+          ],
+          "relativeToHeight": [
+            3.93,
+            0
+          ]
+        }
+      },
+      "measurements": {
+        "shoulderToHip": {
+          "label": "肩到髖",
+          "percentOfVisibleHeight": 31.24,
+          "sourcePX": 164.33
+        },
+        "thigh": {
+          "label": "髖到膝",
+          "percentOfVisibleHeight": 16.25,
+          "sourcePX": 85.48
+        },
+        "shin": {
+          "label": "膝到踝",
+          "percentOfVisibleHeight": 18.59,
+          "sourcePX": 97.79
+        },
+        "footwearDepth": {
+          "label": "踝到地面",
+          "percentOfVisibleHeight": 8.52,
+          "sourcePX": 44.79
+        },
+        "soleThickness": {
+          "label": "鞋底厚度",
+          "percentOfVisibleHeight": 2.18,
+          "sourcePX": 11.48
+        }
+      }
+    },
+    {
+      "id": "teacher",
+      "name": "老師",
+      "facing": "right",
+      "footwear": "皮鞋",
+      "source": {
+        "asset": "frontend/src/world/actors/teacher.png",
+        "atlasCrop": {
+          "left": 192,
+          "top": 0,
+          "width": 192,
+          "height": 240
+        },
+        "trimWithinCrop": {
+          "left": 62,
+          "top": 17,
+          "width": 61,
+          "height": 215
+        },
+        "scaleX": 2.1311475409836067,
+        "scaleY": 2.130232558139535,
+        "displayOffset": {
+          "left": 35,
+          "top": 28
+        },
+        "sourceFrameHeight": 215
+      },
+      "landmarks": {
+        "hairTop": {
+          "label": "髮頂",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            107,
+            28
+          ],
+          "atlasPX": [
+            287.78,
+            17
+          ],
+          "relativeToHeight": [
+            1.97,
+            100
+          ]
+        },
+        "crown": {
+          "label": "估測顱頂",
+          "confidence": "沿顱骨估測",
+          "profilePX": [
+            105,
+            43
+          ],
+          "atlasPX": [
+            286.85,
+            24.04
+          ],
+          "relativeToHeight": [
+            1.53,
+            96.72
+          ]
+        },
+        "chin": {
+          "label": "下巴",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            143,
+            131
+          ],
+          "atlasPX": [
+            304.68,
+            65.35
+          ],
+          "relativeToHeight": [
+            9.83,
+            77.51
+          ]
+        },
+        "shoulder": {
+          "label": "肩",
+          "confidence": "衣下推定",
+          "profilePX": [
+            104,
+            163
+          ],
+          "atlasPX": [
+            286.38,
+            80.37
+          ],
+          "relativeToHeight": [
+            1.31,
+            70.52
+          ]
+        },
+        "elbow": {
+          "label": "肘",
+          "confidence": "依袖形推定",
+          "profilePX": [
+            110,
+            228
+          ],
+          "atlasPX": [
+            289.19,
+            110.89
+          ],
+          "relativeToHeight": [
+            2.62,
+            56.33
+          ]
+        },
+        "wrist": {
+          "label": "腕",
+          "confidence": "依袖口與手部推定",
+          "profilePX": [
+            115,
+            286
+          ],
+          "atlasPX": [
+            291.54,
+            138.11
+          ],
+          "relativeToHeight": [
+            3.71,
+            43.67
+          ]
+        },
+        "hip": {
+          "label": "髖",
+          "confidence": "衣下推定",
+          "profilePX": [
+            108,
+            278
+          ],
+          "atlasPX": [
+            288.25,
+            134.36
+          ],
+          "relativeToHeight": [
+            2.18,
+            45.41
+          ]
+        },
+        "knee": {
+          "label": "膝",
+          "confidence": "依褲腿與側走圖推定",
+          "profilePX": [
+            102,
+            366
+          ],
+          "atlasPX": [
+            285.44,
+            175.67
+          ],
+          "relativeToHeight": [
+            0.87,
+            26.2
+          ]
+        },
+        "ankle": {
+          "label": "踝",
+          "confidence": "依鞋口推定",
+          "profilePX": [
+            98,
+            455
+          ],
+          "atlasPX": [
+            283.56,
+            217.45
+          ],
+          "relativeToHeight": [
+            0,
+            6.77
+          ]
+        },
+        "soleTop": {
+          "label": "鞋底上緣",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            121,
+            479
+          ],
+          "atlasPX": [
+            294.35,
+            228.71
+          ],
+          "relativeToHeight": [
+            5.02,
+            1.53
+          ]
+        },
+        "soleBottom": {
+          "label": "鞋底接地線",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            121,
+            486
+          ],
+          "atlasPX": [
+            294.35,
+            232
+          ],
+          "relativeToHeight": [
+            5.02,
+            0
+          ]
+        }
+      },
+      "measurements": {
+        "shoulderToHip": {
+          "label": "肩到髖",
+          "percentOfVisibleHeight": 25.12,
+          "sourcePX": 54.02
+        },
+        "thigh": {
+          "label": "髖到膝",
+          "percentOfVisibleHeight": 19.26,
+          "sourcePX": 41.41
+        },
+        "shin": {
+          "label": "膝到踝",
+          "percentOfVisibleHeight": 19.45,
+          "sourcePX": 41.82
+        },
+        "footwearDepth": {
+          "label": "踝到地面",
+          "percentOfVisibleHeight": 6.77,
+          "sourcePX": 14.55
+        },
+        "soleThickness": {
+          "label": "鞋底厚度",
+          "percentOfVisibleHeight": 1.53,
+          "sourcePX": 3.29
+        }
+      }
+    },
+    {
+      "id": "librarian",
+      "name": "阿棠",
+      "facing": "right",
+      "footwear": "便鞋",
+      "source": {
+        "asset": "frontend/src/world/actors/librarian.png",
+        "atlasCrop": {
+          "left": 192,
+          "top": 0,
+          "width": 192,
+          "height": 240
+        },
+        "trimWithinCrop": {
+          "left": 65,
+          "top": 37,
+          "width": 58,
+          "height": 194
+        },
+        "scaleX": 2.3620689655172415,
+        "scaleY": 2.3608247422680413,
+        "displayOffset": {
+          "left": 32,
+          "top": 28
+        },
+        "sourceFrameHeight": 194
+      },
+      "landmarks": {
+        "hairTop": {
+          "label": "髮頂",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            116,
+            28
+          ],
+          "atlasPX": [
+            292.56,
+            37
+          ],
+          "relativeToHeight": [
+            1.75,
+            100
+          ]
+        },
+        "crown": {
+          "label": "估測顱頂",
+          "confidence": "沿顱骨估測",
+          "profilePX": [
+            120,
+            45
+          ],
+          "atlasPX": [
+            294.26,
+            44.2
+          ],
+          "relativeToHeight": [
+            2.62,
+            96.29
+          ]
+        },
+        "chin": {
+          "label": "下巴",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            147,
+            121
+          ],
+          "atlasPX": [
+            305.69,
+            76.39
+          ],
+          "relativeToHeight": [
+            8.52,
+            79.69
+          ]
+        },
+        "shoulder": {
+          "label": "肩",
+          "confidence": "衣下推定",
+          "profilePX": [
+            111,
+            160
+          ],
+          "atlasPX": [
+            290.45,
+            92.91
+          ],
+          "relativeToHeight": [
+            0.66,
+            71.18
+          ]
+        },
+        "elbow": {
+          "label": "肘",
+          "confidence": "依袖形推定",
+          "profilePX": [
+            117,
+            228
+          ],
+          "atlasPX": [
+            292.99,
+            121.72
+          ],
+          "relativeToHeight": [
+            1.97,
+            56.33
+          ]
+        },
+        "wrist": {
+          "label": "腕",
+          "confidence": "依袖口與手部推定",
+          "profilePX": [
+            122,
+            289
+          ],
+          "atlasPX": [
+            295.1,
+            147.55
+          ],
+          "relativeToHeight": [
+            3.06,
+            43.01
+          ]
+        },
+        "hip": {
+          "label": "髖",
+          "confidence": "衣下推定",
+          "profilePX": [
+            112,
+            292
+          ],
+          "atlasPX": [
+            290.87,
+            148.83
+          ],
+          "relativeToHeight": [
+            0.87,
+            42.36
+          ]
+        },
+        "knee": {
+          "label": "膝",
+          "confidence": "裙下推定，參照側走姿勢",
+          "profilePX": [
+            106,
+            376
+          ],
+          "atlasPX": [
+            288.33,
+            184.41
+          ],
+          "relativeToHeight": [
+            -0.44,
+            24.02
+          ]
+        },
+        "ankle": {
+          "label": "踝",
+          "confidence": "依鞋口推定",
+          "profilePX": [
+            108,
+            454
+          ],
+          "atlasPX": [
+            289.18,
+            217.45
+          ],
+          "relativeToHeight": [
+            0,
+            6.99
+          ]
+        },
+        "soleTop": {
+          "label": "鞋底上緣",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            123,
+            478
+          ],
+          "atlasPX": [
+            295.53,
+            227.61
+          ],
+          "relativeToHeight": [
+            3.28,
+            1.75
+          ]
+        },
+        "soleBottom": {
+          "label": "鞋底接地線",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            123,
+            486
+          ],
+          "atlasPX": [
+            295.53,
+            231
+          ],
+          "relativeToHeight": [
+            3.28,
+            0
+          ]
+        }
+      },
+      "measurements": {
+        "shoulderToHip": {
+          "label": "肩到髖",
+          "percentOfVisibleHeight": 28.82,
+          "sourcePX": 55.92
+        },
+        "thigh": {
+          "label": "髖到膝",
+          "percentOfVisibleHeight": 18.39,
+          "sourcePX": 35.67
+        },
+        "shin": {
+          "label": "膝到踝",
+          "percentOfVisibleHeight": 17.04,
+          "sourcePX": 33.05
+        },
+        "footwearDepth": {
+          "label": "踝到地面",
+          "percentOfVisibleHeight": 6.99,
+          "sourcePX": 13.55
+        },
+        "soleThickness": {
+          "label": "鞋底厚度",
+          "percentOfVisibleHeight": 1.75,
+          "sourcePX": 3.39
+        }
+      }
+    },
+    {
+      "id": "junior",
+      "name": "小傅",
+      "facing": "right",
+      "footwear": "布鞋",
+      "source": {
+        "asset": "frontend/src/world/actors/junior.png",
+        "atlasCrop": {
+          "left": 192,
+          "top": 0,
+          "width": 192,
+          "height": 240
+        },
+        "trimWithinCrop": {
+          "left": 62,
+          "top": 36,
+          "width": 60,
+          "height": 196
+        },
+        "scaleX": 2.3333333333333335,
+        "scaleY": 2.336734693877551,
+        "displayOffset": {
+          "left": 30,
+          "top": 28
+        },
+        "sourceFrameHeight": 196
+      },
+      "landmarks": {
+        "hairTop": {
+          "label": "髮頂",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            59,
+            28
+          ],
+          "atlasPX": [
+            266.43,
+            36
+          ],
+          "relativeToHeight": [
+            -10.48,
+            100
+          ]
+        },
+        "crown": {
+          "label": "估測顱頂",
+          "confidence": "沿顱骨估測",
+          "profilePX": [
+            118,
+            58
+          ],
+          "atlasPX": [
+            291.71,
+            48.84
+          ],
+          "relativeToHeight": [
+            2.4,
+            93.45
+          ]
+        },
+        "chin": {
+          "label": "下巴",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            140,
+            136
+          ],
+          "atlasPX": [
+            301.14,
+            82.22
+          ],
+          "relativeToHeight": [
+            7.21,
+            76.42
+          ]
+        },
+        "shoulder": {
+          "label": "肩",
+          "confidence": "衣下推定",
+          "profilePX": [
+            107,
+            176
+          ],
+          "atlasPX": [
+            287,
+            99.34
+          ],
+          "relativeToHeight": [
+            0,
+            67.69
+          ]
+        },
+        "elbow": {
+          "label": "肘",
+          "confidence": "依袖形推定",
+          "profilePX": [
+            103,
+            246
+          ],
+          "atlasPX": [
+            285.29,
+            129.29
+          ],
+          "relativeToHeight": [
+            -0.87,
+            52.4
+          ]
+        },
+        "wrist": {
+          "label": "腕",
+          "confidence": "依袖口與手部推定",
+          "profilePX": [
+            108,
+            294
+          ],
+          "atlasPX": [
+            287.43,
+            149.83
+          ],
+          "relativeToHeight": [
+            0.22,
+            41.92
+          ]
+        },
+        "hip": {
+          "label": "髖",
+          "confidence": "衣下推定",
+          "profilePX": [
+            112,
+            291
+          ],
+          "atlasPX": [
+            289.14,
+            148.55
+          ],
+          "relativeToHeight": [
+            1.09,
+            42.58
+          ]
+        },
+        "knee": {
+          "label": "膝",
+          "confidence": "依褲腿與側走圖推定",
+          "profilePX": [
+            104,
+            376
+          ],
+          "atlasPX": [
+            285.71,
+            184.93
+          ],
+          "relativeToHeight": [
+            -0.66,
+            24.02
+          ]
+        },
+        "ankle": {
+          "label": "踝",
+          "confidence": "依鞋口推定",
+          "profilePX": [
+            107,
+            453
+          ],
+          "atlasPX": [
+            287,
+            217.88
+          ],
+          "relativeToHeight": [
+            0,
+            7.21
+          ]
+        },
+        "soleTop": {
+          "label": "鞋底上緣",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            131,
+            476
+          ],
+          "atlasPX": [
+            297.29,
+            227.72
+          ],
+          "relativeToHeight": [
+            5.24,
+            2.18
+          ]
+        },
+        "soleBottom": {
+          "label": "鞋底接地線",
+          "confidence": "參考圖輪廓",
+          "profilePX": [
+            131,
+            486
+          ],
+          "atlasPX": [
+            297.29,
+            232
+          ],
+          "relativeToHeight": [
+            5.24,
+            0
+          ]
+        }
+      },
+      "measurements": {
+        "shoulderToHip": {
+          "label": "肩到髖",
+          "percentOfVisibleHeight": 25.13,
+          "sourcePX": 49.26
+        },
+        "thigh": {
+          "label": "髖到膝",
+          "percentOfVisibleHeight": 18.64,
+          "sourcePX": 36.54
+        },
+        "shin": {
+          "label": "膝到踝",
+          "percentOfVisibleHeight": 16.82,
+          "sourcePX": 32.98
+        },
+        "footwearDepth": {
+          "label": "踝到地面",
+          "percentOfVisibleHeight": 7.21,
+          "sourcePX": 14.12
+        },
+        "soleThickness": {
+          "label": "鞋底厚度",
+          "percentOfVisibleHeight": 2.18,
+          "sourcePX": 4.28
+        }
+      }
+    }
+  ]
+}

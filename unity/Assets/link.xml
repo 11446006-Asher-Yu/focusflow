@@ -1,0 +1,4 @@
+<linker>
+  <!-- Public message receivers and JSON fields are invoked by the browser host. -->
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+</linker>

@@ -1,0 +1,1648 @@
+{
+  "schemaVersion": 1,
+  "facing": "right",
+  "kind": "walk-key-poses",
+  "note": "The guide coordinates preserve the original projected lengths. The illustrated key poses are visually checked against them. The guides are draft pivot locations and are not an exact tracing of the illustrated artwork.",
+  "characters": [
+    {
+      "id": "classic",
+      "name": "玩家・原版短髮",
+      "sourceProportionGuide": "side-profile-landmarks.json",
+      "poses": [
+        {
+          "phase": "contact",
+          "name": "落腳",
+          "artFile": "right-walk-keys/classic-contact.webp",
+          "artSizePX": [
+            351,
+            678
+          ],
+          "artBottomRowOpaqueX": [
+            245,
+            251
+          ],
+          "guide": {
+            "phase": "contact",
+            "label": "1　CONTACT",
+            "hip": [
+              104,
+              321.168
+            ],
+            "shoulder": [
+              112.441,
+              200.459
+            ],
+            "elbow": [
+              98.643,
+              255.8
+            ],
+            "wrist": [
+              83.327,
+              300.279
+            ],
+            "farShoulder": [
+              104.441,
+              196.459
+            ],
+            "farElbow": [
+              123.01,
+              250.386
+            ],
+            "farWrist": [
+              144.366,
+              292.302
+            ],
+            "knee": [
+              131.65,
+              381.637
+            ],
+            "ankle": [
+              146.022,
+              449.19
+            ],
+            "foot": [
+              [
+                134.841,
+                486
+              ],
+              [
+                197.665,
+                473.788
+              ]
+            ],
+            "farHip": [
+              99,
+              317.168
+            ],
+            "farKnee": [
+              109.782,
+              382.779
+            ],
+            "farAnkle": [
+              66.044,
+              436.23
+            ],
+            "farFoot": [
+              [
+                35.772,
+                459.969
+              ],
+              [
+                94.238,
+                486
+              ]
+            ],
+            "chin": [
+              143.441,
+              152.459
+            ],
+            "crown": [
+              114.441,
+              63.459
+            ],
+            "ankleAngle": -11,
+            "farAnkleAngle": 24,
+            "contact": "near-heel-and-far-toe",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "8cff90d8-a3c3-4cf3-a688-4d3bb67a600a",
+            "crop": {
+              "left": 226,
+              "top": 15,
+              "width": 351,
+              "height": 678
+            }
+          }
+        },
+        {
+          "phase": "load",
+          "name": "承重",
+          "artFile": "right-walk-keys/classic-load.webp",
+          "artSizePX": [
+            279,
+            675
+          ],
+          "artBottomRowOpaqueX": [
+            172,
+            243
+          ],
+          "guide": {
+            "phase": "load",
+            "label": "2　WEIGHT",
+            "hip": [
+              104,
+              321.561
+            ],
+            "shoulder": [
+              116.648,
+              201.22
+            ],
+            "elbow": [
+              107.726,
+              257.553
+            ],
+            "wrist": [
+              108.547,
+              304.588
+            ],
+            "farShoulder": [
+              108.648,
+              197.22
+            ],
+            "farElbow": [
+              120.507,
+              253.008
+            ],
+            "farWrist": [
+              139.641,
+              295.984
+            ],
+            "knee": [
+              127.096,
+              383.911
+            ],
+            "ankle": [
+              115.522,
+              452
+            ],
+            "foot": [
+              [
+                97.522,
+                486
+              ],
+              [
+                161.522,
+                486
+              ]
+            ],
+            "farHip": [
+              99,
+              317.561
+            ],
+            "farKnee": [
+              113.017,
+              382.557
+            ],
+            "farAnkle": [
+              60.622,
+              427.555
+            ],
+            "farFoot": [
+              [
+                28.034,
+                448
+              ],
+              [
+                83.459,
+                480
+              ]
+            ],
+            "chin": [
+              147.648,
+              153.22
+            ],
+            "crown": [
+              118.648,
+              64.22
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 30,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "8cff90d8-a3c3-4cf3-a688-4d3bb67a600a",
+            "crop": {
+              "left": 924,
+              "top": 19,
+              "width": 279,
+              "height": 675
+            }
+          }
+        },
+        {
+          "phase": "lift",
+          "name": "抬腳",
+          "artFile": "right-walk-keys/classic-lift.webp",
+          "artSizePX": [
+            499,
+            1432
+          ],
+          "artBottomRowOpaqueX": [
+            198,
+            232
+          ],
+          "guide": {
+            "phase": "lift",
+            "label": "3　LIFT",
+            "hip": [
+              104,
+              318.877
+            ],
+            "shoulder": [
+              112.441,
+              198.168
+            ],
+            "elbow": [
+              124.299,
+              253.957
+            ],
+            "wrist": [
+              143.433,
+              296.932
+            ],
+            "farShoulder": [
+              104.441,
+              194.168
+            ],
+            "farElbow": [
+              89.679,
+              249.26
+            ],
+            "farWrist": [
+              76.712,
+              294.48
+            ],
+            "knee": [
+              100.044,
+              385.25
+            ],
+            "ankle": [
+              82.311,
+              452
+            ],
+            "foot": [
+              [
+                64.311,
+                486
+              ],
+              [
+                128.311,
+                486
+              ]
+            ],
+            "farHip": [
+              99,
+              314.877
+            ],
+            "farKnee": [
+              143.7,
+              364.1
+            ],
+            "farAnkle": [
+              122.978,
+              429.984
+            ],
+            "farFoot": [
+              [
+                103.223,
+                462.995
+              ],
+              [
+                167.135,
+                466.344
+              ]
+            ],
+            "chin": [
+              143.441,
+              150.168
+            ],
+            "crown": [
+              114.441,
+              61.168
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 3,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "55636eaf-2c6b-48b3-b53f-d290141f720d",
+            "crop": {
+              "left": 249,
+              "top": 41,
+              "width": 499,
+              "height": 1432
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "academy",
+      "name": "玩家・院長造型",
+      "sourceProportionGuide": "side-profile-landmarks.json",
+      "poses": [
+        {
+          "phase": "contact",
+          "name": "落腳",
+          "artFile": "right-walk-keys/academy-contact.webp",
+          "artSizePX": [
+            357,
+            699
+          ],
+          "artBottomRowOpaqueX": [
+            257,
+            260
+          ],
+          "guide": {
+            "phase": "contact",
+            "label": "1　CONTACT",
+            "hip": [
+              112,
+              293.191
+            ],
+            "shoulder": [
+              121.981,
+              150.452
+            ],
+            "elbow": [
+              103.831,
+              223.25
+            ],
+            "wrist": [
+              88.443,
+              267.94
+            ],
+            "farShoulder": [
+              113.981,
+              146.452
+            ],
+            "farElbow": [
+              138.408,
+              217.391
+            ],
+            "farWrist": [
+              159.866,
+              259.505
+            ],
+            "knee": [
+              143.327,
+              360.709
+            ],
+            "ankle": [
+              161.469,
+              443.9
+            ],
+            "foot": [
+              [
+                149.278,
+                486
+              ],
+              [
+                212.102,
+                473.788
+              ]
+            ],
+            "farHip": [
+              107,
+              289.191
+            ],
+            "farKnee": [
+              116.553,
+              363.007
+            ],
+            "farAnkle": [
+              67.318,
+              432.475
+            ],
+            "farFoot": [
+              [
+                33.184,
+                459.969
+              ],
+              [
+                91.651,
+                486
+              ]
+            ],
+            "chin": [
+              152.981,
+              116.452
+            ],
+            "crown": [
+              122.981,
+              52.452
+            ],
+            "ankleAngle": -11,
+            "farAnkleAngle": 24,
+            "contact": "near-heel-and-far-toe",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "36aecea9-1ee0-4fdd-9038-0573d873215e",
+            "crop": {
+              "left": 227,
+              "top": 14,
+              "width": 357,
+              "height": 699
+            }
+          }
+        },
+        {
+          "phase": "load",
+          "name": "承重",
+          "artFile": "right-walk-keys/academy-load.webp",
+          "artSizePX": [
+            302,
+            693
+          ],
+          "artBottomRowOpaqueX": [
+            196,
+            274
+          ],
+          "guide": {
+            "phase": "load",
+            "label": "2　WEIGHT",
+            "hip": [
+              112,
+              293.445
+            ],
+            "shoulder": [
+              126.957,
+              151.142
+            ],
+            "elbow": [
+              115.22,
+              225.245
+            ],
+            "wrist": [
+              116.045,
+              272.503
+            ],
+            "farShoulder": [
+              118.957,
+              147.142
+            ],
+            "farElbow": [
+              134.556,
+              220.529
+            ],
+            "farWrist": [
+              153.78,
+              263.708
+            ],
+            "knee": [
+              138.793,
+              362.887
+            ],
+            "ankle": [
+              125.564,
+              447
+            ],
+            "foot": [
+              [
+                105.564,
+                486
+              ],
+              [
+                169.564,
+                486
+              ]
+            ],
+            "farHip": [
+              107,
+              289.445
+            ],
+            "farKnee": [
+              119.857,
+              362.758
+            ],
+            "farAnkle": [
+              60.935,
+              424.225
+            ],
+            "farFoot": [
+              [
+                24.114,
+                448
+              ],
+              [
+                79.54,
+                480
+              ]
+            ],
+            "chin": [
+              157.957,
+              117.142
+            ],
+            "crown": [
+              127.957,
+              53.142
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 30,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "36aecea9-1ee0-4fdd-9038-0573d873215e",
+            "crop": {
+              "left": 906,
+              "top": 20,
+              "width": 302,
+              "height": 693
+            }
+          }
+        },
+        {
+          "phase": "lift",
+          "name": "抬腳",
+          "artFile": "right-walk-keys/academy-lift.webp",
+          "artSizePX": [
+            520,
+            1439
+          ],
+          "artBottomRowOpaqueX": [
+            55,
+            175
+          ],
+          "guide": {
+            "phase": "lift",
+            "label": "3　LIFT",
+            "hip": [
+              112,
+              290.286
+            ],
+            "shoulder": [
+              121.981,
+              147.547
+            ],
+            "elbow": [
+              137.58,
+              220.934
+            ],
+            "wrist": [
+              156.805,
+              264.113
+            ],
+            "farShoulder": [
+              113.981,
+              143.547
+            ],
+            "farElbow": [
+              94.563,
+              216.017
+            ],
+            "farWrist": [
+              81.535,
+              261.452
+            ],
+            "knee": [
+              107.947,
+              364.607
+            ],
+            "ankle": [
+              86.468,
+              447
+            ],
+            "foot": [
+              [
+                66.468,
+                486
+              ],
+              [
+                130.468,
+                486
+              ]
+            ],
+            "farHip": [
+              107,
+              286.286
+            ],
+            "farKnee": [
+              158.548,
+              339.978
+            ],
+            "farAnkle": [
+              134.341,
+              421.612
+            ],
+            "farFoot": [
+              [
+                112.327,
+                459.512
+              ],
+              [
+                176.24,
+                462.861
+              ]
+            ],
+            "chin": [
+              152.981,
+              113.547
+            ],
+            "crown": [
+              122.981,
+              49.547
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 3,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "6a576a02-fb7b-464a-b674-fefa0af46083",
+            "crop": {
+              "left": 252,
+              "top": 36,
+              "width": 520,
+              "height": 1439
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "teacher",
+      "name": "老師",
+      "sourceProportionGuide": "side-profile-landmarks.json",
+      "poses": [
+        {
+          "phase": "contact",
+          "name": "落腳",
+          "artFile": "right-walk-keys/teacher-contact.webp",
+          "artSizePX": [
+            386,
+            692
+          ],
+          "artBottomRowOpaqueX": [
+            299,
+            304
+          ],
+          "guide": {
+            "phase": "contact",
+            "label": "1　CONTACT",
+            "hip": [
+              109,
+              285.267
+            ],
+            "shoulder": [
+              117.027,
+              170.477
+            ],
+            "elbow": [
+              101.235,
+              233.815
+            ],
+            "wrist": [
+              82.282,
+              288.858
+            ],
+            "farShoulder": [
+              109.027,
+              166.477
+            ],
+            "farElbow": [
+              130.279,
+              228.197
+            ],
+            "farWrist": [
+              156.708,
+              280.067
+            ],
+            "knee": [
+              145.554,
+              365.54
+            ],
+            "ankle": [
+              163.961,
+              452.707
+            ],
+            "foot": [
+              [
+                155.152,
+                486
+              ],
+              [
+                217.976,
+                473.788
+              ]
+            ],
+            "farHip": [
+              104,
+              281.267
+            ],
+            "farKnee": [
+              115.65,
+              368.698
+            ],
+            "farAnkle": [
+              59.358,
+              437.75
+            ],
+            "farFoot": [
+              [
+                33.046,
+                459.969
+              ],
+              [
+                91.513,
+                486
+              ]
+            ],
+            "chin": [
+              156.027,
+              138.477
+            ],
+            "crown": [
+              118.027,
+              50.477
+            ],
+            "ankleAngle": -11,
+            "farAnkleAngle": 24,
+            "contact": "near-heel-and-far-toe",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "6df6cac2-54ce-47dd-8cb0-b13948fea568",
+            "crop": {
+              "left": 210,
+              "top": 14,
+              "width": 386,
+              "height": 692
+            }
+          }
+        },
+        {
+          "phase": "load",
+          "name": "承重",
+          "artFile": "right-walk-keys/teacher-load.webp",
+          "artSizePX": [
+            308,
+            690
+          ],
+          "artBottomRowOpaqueX": [
+            206,
+            275
+          ],
+          "guide": {
+            "phase": "load",
+            "label": "2　WEIGHT",
+            "hip": [
+              109,
+              284.398
+            ],
+            "shoulder": [
+              121.028,
+              169.959
+            ],
+            "elbow": [
+              110.817,
+              234.432
+            ],
+            "wrist": [
+              111.833,
+              292.638
+            ],
+            "farShoulder": [
+              113.028,
+              165.959
+            ],
+            "farElbow": [
+              126.6,
+              229.809
+            ],
+            "farWrist": [
+              150.278,
+              282.991
+            ],
+            "knee": [
+              139.324,
+              367.226
+            ],
+            "ankle": [
+              124.07,
+              455
+            ],
+            "foot": [
+              [
+                109.07,
+                486
+              ],
+              [
+                173.07,
+                486
+              ]
+            ],
+            "farHip": [
+              104,
+              280.398
+            ],
+            "farKnee": [
+              117.161,
+              367.615
+            ],
+            "farAnkle": [
+              52.266,
+              428.653
+            ],
+            "farFoot": [
+              [
+                23.775,
+                448
+              ],
+              [
+                79.201,
+                480
+              ]
+            ],
+            "chin": [
+              160.028,
+              137.959
+            ],
+            "crown": [
+              122.028,
+              49.959
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 30,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "6df6cac2-54ce-47dd-8cb0-b13948fea568",
+            "crop": {
+              "left": 915,
+              "top": 18,
+              "width": 308,
+              "height": 690
+            }
+          }
+        },
+        {
+          "phase": "lift",
+          "name": "抬腳",
+          "artFile": "right-walk-keys/teacher-lift.webp",
+          "artSizePX": [
+            580,
+            1381
+          ],
+          "artBottomRowOpaqueX": [
+            479,
+            501
+          ],
+          "guide": {
+            "phase": "lift",
+            "label": "3　LIFT",
+            "hip": [
+              109,
+              280.888
+            ],
+            "shoulder": [
+              117.027,
+              166.099
+            ],
+            "elbow": [
+              130.599,
+              229.949
+            ],
+            "wrist": [
+              154.277,
+              283.131
+            ],
+            "farShoulder": [
+              109.027,
+              162.099
+            ],
+            "farElbow": [
+              92.132,
+              225.151
+            ],
+            "farWrist": [
+              76.086,
+              281.111
+            ],
+            "knee": [
+              103.626,
+              368.928
+            ],
+            "ankle": [
+              80.633,
+              455
+            ],
+            "foot": [
+              [
+                65.633,
+                486
+              ],
+              [
+                129.633,
+                486
+              ]
+            ],
+            "farHip": [
+              104,
+              276.888
+            ],
+            "farKnee": [
+              162.888,
+              342.556
+            ],
+            "farAnkle": [
+              133.821,
+              426.77
+            ],
+            "farFoot": [
+              [
+                117.219,
+                456.943
+              ],
+              [
+                181.132,
+                460.292
+              ]
+            ],
+            "chin": [
+              156.027,
+              134.099
+            ],
+            "crown": [
+              118.027,
+              46.099
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 3,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "21f70cbc-be27-4974-8b09-c20615368809",
+            "crop": {
+              "left": 210,
+              "top": 43,
+              "width": 580,
+              "height": 1381
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "librarian",
+      "name": "阿棠",
+      "sourceProportionGuide": "side-profile-landmarks.json",
+      "poses": [
+        {
+          "phase": "contact",
+          "name": "落腳",
+          "artFile": "right-walk-keys/librarian-contact.webp",
+          "artSizePX": [
+            372,
+            681
+          ],
+          "artBottomRowOpaqueX": [
+            57,
+            299
+          ],
+          "guide": {
+            "phase": "contact",
+            "label": "1　CONTACT",
+            "hip": [
+              113,
+              297.74
+            ],
+            "shoulder": [
+              122.208,
+              166.057
+            ],
+            "elbow": [
+              105.694,
+              232.294
+            ],
+            "wrist": [
+              85.767,
+              290.164
+            ],
+            "farShoulder": [
+              114.208,
+              162.057
+            ],
+            "farElbow": [
+              136.433,
+              226.602
+            ],
+            "farWrist": [
+              164.219,
+              281.136
+            ],
+            "knee": [
+              147.542,
+              374.544
+            ],
+            "ankle": [
+              163.294,
+              450.963
+            ],
+            "foot": [
+              [
+                150.749,
+                486
+              ],
+              [
+                208.665,
+                474.742
+              ]
+            ],
+            "farHip": [
+              108,
+              293.74
+            ],
+            "farKnee": [
+              113.941,
+              377.744
+            ],
+            "farAnkle": [
+              67.573,
+              440.497
+            ],
+            "farFoot": [
+              [
+                37.2,
+                462.003
+              ],
+              [
+                91.099,
+                486
+              ]
+            ],
+            "chin": [
+              158.208,
+              127.057
+            ],
+            "crown": [
+              131.208,
+              51.057
+            ],
+            "ankleAngle": -11,
+            "farAnkleAngle": 24,
+            "contact": "near-heel-and-far-toe",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "c304dfca-1147-4a3b-b314-1e4a4a1305c0",
+            "crop": {
+              "left": 305,
+              "top": 14,
+              "width": 372,
+              "height": 681
+            }
+          }
+        },
+        {
+          "phase": "load",
+          "name": "承重",
+          "artFile": "right-walk-keys/librarian-load.webp",
+          "artSizePX": [
+            301,
+            679
+          ],
+          "artBottomRowOpaqueX": [
+            194,
+            264
+          ],
+          "guide": {
+            "phase": "load",
+            "label": "2　WEIGHT",
+            "hip": [
+              113,
+              297.884
+            ],
+            "shoulder": [
+              126.798,
+              166.604
+            ],
+            "elbow": [
+              116.119,
+              234.027
+            ],
+            "wrist": [
+              117.187,
+              295.223
+            ],
+            "farShoulder": [
+              118.798,
+              162.604
+            ],
+            "farElbow": [
+              132.991,
+              229.376
+            ],
+            "farWrist": [
+              157.885,
+              285.289
+            ],
+            "knee": [
+              141.052,
+              377.289
+            ],
+            "ankle": [
+              126.79,
+              454
+            ],
+            "foot": [
+              [
+                107.79,
+                486
+              ],
+              [
+                166.79,
+                486
+              ]
+            ],
+            "farHip": [
+              108,
+              293.884
+            ],
+            "farKnee": [
+              116.776,
+              377.64
+            ],
+            "farAnkle": [
+              61.083,
+              432.287
+            ],
+            "farFoot": [
+              [
+                28.629,
+                450.5
+              ],
+              [
+                79.724,
+                480
+              ]
+            ],
+            "chin": [
+              162.798,
+              127.604
+            ],
+            "crown": [
+              135.798,
+              51.604
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 30,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "c304dfca-1147-4a3b-b314-1e4a4a1305c0",
+            "crop": {
+              "left": 914,
+              "top": 16,
+              "width": 301,
+              "height": 679
+            }
+          }
+        },
+        {
+          "phase": "lift",
+          "name": "抬腳",
+          "artFile": "right-walk-keys/librarian-lift.webp",
+          "artSizePX": [
+            773,
+            2020
+          ],
+          "artBottomRowOpaqueX": [
+            303,
+            322
+          ],
+          "guide": {
+            "phase": "lift",
+            "label": "3　LIFT",
+            "hip": [
+              113,
+              294.672
+            ],
+            "shoulder": [
+              122.208,
+              162.99
+            ],
+            "elbow": [
+              136.401,
+              229.763
+            ],
+            "wrist": [
+              161.295,
+              285.676
+            ],
+            "farShoulder": [
+              114.208,
+              158.99
+            ],
+            "farElbow": [
+              96.54,
+              224.928
+            ],
+            "farWrist": [
+              79.67,
+              283.762
+            ],
+            "knee": [
+              107.511,
+              378.707
+            ],
+            "ankle": [
+              87.042,
+              454
+            ],
+            "foot": [
+              [
+                68.042,
+                486
+              ],
+              [
+                127.042,
+                486
+              ]
+            ],
+            "farHip": [
+              108,
+              290.672
+            ],
+            "farKnee": [
+              162.278,
+              355.061
+            ],
+            "farAnkle": [
+              135.714,
+              428.426
+            ],
+            "farFoot": [
+              [
+                115.065,
+                459.387
+              ],
+              [
+                173.984,
+                462.475
+              ]
+            ],
+            "chin": [
+              158.208,
+              123.99
+            ],
+            "crown": [
+              131.208,
+              47.99
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 3,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "0d897758-b09b-4604-8a66-a74c2f0cc474",
+            "crop": {
+              "left": 3,
+              "top": 1,
+              "width": 773,
+              "height": 2020
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "junior",
+      "name": "小傅",
+      "sourceProportionGuide": "side-profile-landmarks.json",
+      "poses": [
+        {
+          "phase": "contact",
+          "name": "落腳",
+          "artFile": "right-walk-keys/junior-contact.webp",
+          "artSizePX": [
+            357,
+            681
+          ],
+          "artBottomRowOpaqueX": [
+            252,
+            255
+          ],
+          "guide": {
+            "phase": "contact",
+            "label": "1　CONTACT",
+            "hip": [
+              113,
+              295.43
+            ],
+            "shoulder": [
+              121.03,
+              180.601
+            ],
+            "elbow": [
+              104.067,
+              248.633
+            ],
+            "wrist": [
+              88.356,
+              294.263
+            ],
+            "farShoulder": [
+              113.03,
+              176.601
+            ],
+            "farElbow": [
+              135.857,
+              242.896
+            ],
+            "farWrist": [
+              157.766,
+              285.895
+            ],
+            "knee": [
+              147.911,
+              373.341
+            ],
+            "ankle": [
+              163.355,
+              448.836
+            ],
+            "foot": [
+              [
+                145.111,
+                486
+              ],
+              [
+                228.549,
+                469.781
+              ]
+            ],
+            "farHip": [
+              108,
+              291.43
+            ],
+            "farKnee": [
+              120.855,
+              375.832
+            ],
+            "farAnkle": [
+              67.518,
+              431.449
+            ],
+            "farFoot": [
+              [
+                31.258,
+                451.427
+              ],
+              [
+                108.909,
+                486
+              ]
+            ],
+            "chin": [
+              154.03,
+              140.601
+            ],
+            "crown": [
+              132.03,
+              62.601
+            ],
+            "ankleAngle": -11,
+            "farAnkleAngle": 24,
+            "contact": "near-heel-and-far-toe",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "4e1f7560-efbf-4785-8d4b-17a0bae06f2a",
+            "crop": {
+              "left": 229,
+              "top": 16,
+              "width": 357,
+              "height": 681
+            }
+          }
+        },
+        {
+          "phase": "load",
+          "name": "承重",
+          "artFile": "right-walk-keys/junior-load.webp",
+          "artSizePX": [
+            306,
+            671
+          ],
+          "artBottomRowOpaqueX": [
+            228,
+            233
+          ],
+          "guide": {
+            "phase": "load",
+            "label": "2　WEIGHT",
+            "hip": [
+              113,
+              296.697
+            ],
+            "shoulder": [
+              125.032,
+              182.219
+            ],
+            "elbow": [
+              114.064,
+              251.47
+            ],
+            "wrist": [
+              114.906,
+              299.723
+            ],
+            "farShoulder": [
+              117.032,
+              178.219
+            ],
+            "farElbow": [
+              131.61,
+              246.801
+            ],
+            "farWrist": [
+              151.239,
+              290.889
+            ],
+            "knee": [
+              141.169,
+              377.292
+            ],
+            "ankle": [
+              126.807,
+              453
+            ],
+            "foot": [
+              [
+                101.807,
+                486
+              ],
+              [
+                186.807,
+                486
+              ]
+            ],
+            "farHip": [
+              108,
+              292.697
+            ],
+            "farKnee": [
+              123.714,
+              376.614
+            ],
+            "farAnkle": [
+              61.021,
+              421.421
+            ],
+            "farFoot": [
+              [
+                22.87,
+                437.5
+              ],
+              [
+                96.483,
+                480
+              ]
+            ],
+            "chin": [
+              158.032,
+              142.219
+            ],
+            "crown": [
+              136.032,
+              64.219
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 30,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "4e1f7560-efbf-4785-8d4b-17a0bae06f2a",
+            "crop": {
+              "left": 918,
+              "top": 27,
+              "width": 306,
+              "height": 671
+            }
+          }
+        },
+        {
+          "phase": "lift",
+          "name": "抬腳",
+          "artFile": "right-walk-keys/junior-lift.webp",
+          "artSizePX": [
+            735,
+            2088
+          ],
+          "artBottomRowOpaqueX": [
+            330,
+            366
+          ],
+          "guide": {
+            "phase": "lift",
+            "label": "3　LIFT",
+            "hip": [
+              113,
+              293.481
+            ],
+            "shoulder": [
+              121.03,
+              178.653
+            ],
+            "elbow": [
+              135.607,
+              247.235
+            ],
+            "wrist": [
+              155.236,
+              291.323
+            ],
+            "farShoulder": [
+              113.03,
+              174.653
+            ],
+            "farElbow": [
+              94.883,
+              242.378
+            ],
+            "farWrist": [
+              81.581,
+              288.768
+            ],
+            "knee": [
+              107.329,
+              378.668
+            ],
+            "ankle": [
+              87.011,
+              453
+            ],
+            "foot": [
+              [
+                62.011,
+                486
+              ],
+              [
+                147.011,
+                486
+              ]
+            ],
+            "farHip": [
+              108,
+              289.481
+            ],
+            "farKnee": [
+              163.41,
+              354.433
+            ],
+            "farAnkle": [
+              135.741,
+              426.352
+            ],
+            "farFoot": [
+              [
+                109.048,
+                457.999
+              ],
+              [
+                193.931,
+                462.447
+              ]
+            ],
+            "chin": [
+              154.03,
+              138.653
+            ],
+            "crown": [
+              132.03,
+              60.653
+            ],
+            "ankleAngle": 0,
+            "farAnkleAngle": 3,
+            "contact": "near-flat",
+            "contactPlaneY": 486,
+            "segmentUnits": "profilePX"
+          },
+          "sourceKeyArt": {
+            "generationId": "d2c0e6d2-8667-4ac2-9e32-4a4a444b6a3b",
+            "crop": {
+              "left": 3,
+              "top": 1,
+              "width": 735,
+              "height": 2088
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

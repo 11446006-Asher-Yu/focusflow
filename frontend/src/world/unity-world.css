@@ -1,0 +1,11 @@
+.unity-world { position: absolute; inset: 0; background: #eee5d0; overflow: hidden; }
+.unity-world-frame { display: block; width: 100%; height: 100%; border: 0; }
+.unity-world-error { position: absolute; inset: auto 1rem 1rem; padding: 1rem; border-radius: 10px; background: #fff8e9; color: #5a3125; }
+.unity-campus-map { position: relative; }
+.unity-studio-map { aspect-ratio: 3172 / 1984; }
+.studio-page.is-expanded .studio-map.unity-studio-map { inset: 0; width: 100%; height: 100%; aspect-ratio: auto; translate: none !important; transform: none; }
+.unity-map-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.unity-place-sign, .unity-peer-name { position: absolute; transform: translate(-50%, -100%); transition: left .05s linear, top .05s linear; white-space: nowrap; }
+.unity-place-sign { pointer-events: auto; display: flex; align-items: center; gap: 5px; padding: 7px 11px; border: 1px solid #e6dfbd; border-radius: 10px; background: #30503ee8; color: #fff7dc; font-size: 13px; }
+.unity-place-sign svg { width: 12px; height: 12px; }
+.unity-peer-name { margin-top: -60px; padding: 2px 6px; border-radius: 8px; background: #fff9dcda; color: #304a3b; font-size: 12px; }
